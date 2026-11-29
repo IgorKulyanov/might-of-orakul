@@ -11,7 +11,9 @@ import {
   createBattle,
   endEnemyTurn,
   endPlayerTurn,
+  floodWithLeviathan,
   healWithAngel,
+  lureWithAngler,
   mageFlexReady,
   moveUnitToEmptySlot,
   playCard,
@@ -90,6 +92,13 @@ const KNOWN_ABILITIES = new Set<CreatureAbility>([
   "scorpion_poison",
   "mana_steal",
   "riposte",
+  "kill_refresh",
+  "water_ally_rush",
+  "manta_cover",
+  "angler_lure",
+  "hippo_burn",
+  "hippo_heal",
+  "leviathan_flood",
 ]);
 
 const KNOWN_EFFECTS = new Set<SpellEffect["type"]>([
@@ -1696,6 +1705,209 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
     if (s.you.slots[2]?.cardId !== "vampire") return "могильщик не поднял";
     if ((s.you.mana.death ?? 0) !== 0) {
       return "подъём вампира должен списать 3 смерти";
+    }
+    return null;
+  });
+
+  // —— Новая вода: келпи / мант / удильщик / гиппокамп / левиафан ——
+  assert("kelpie kill_refresh L2", () => {
+    let s = boardForCreatures();
+    s.you.slots[0] = arm({ ...dummy("kelpie", "kp1", 8), upgradeLevel: 2 });
+    s.enemy.slots[1] = dummy("tank", "t1", 1);
+    s = attackWith(s, 0, 1);
+    if (s.enemy.slots[1]) return "цель должна была погибнуть";
+    if (!s.you.slots[0]?.canAttack) return "келпи L2 не получил ещё один ход за убийство";
+    s.enemy.slots[2] = dummy("tank", "t2", 1);
+    s = attackWith(s, 0, 2);
+    if (s.you.slots[0]?.canAttack) return "бонусный ход должен быть раз за ход";
+    return null;
+  });
+
+  assert("kelpie L1 no kill_refresh", () => {
+    let s = boardForCreatures();
+    s.you.slots[0] = arm({ ...dummy("kelpie", "kp1", 8), upgradeLevel: 1 });
+    s.enemy.slots[1] = dummy("tank", "t1", 1);
+    s = attackWith(s, 0, 1);
+    if (s.you.slots[0]?.canAttack) return "келпи L1 не должен ходить ещё раз";
+    return null;
+  });
+
+  assert("kelpie water_ally_rush L3", () => {
+    let s = boardForCreatures();
+    s.youCardUpgrades = { kelpie: 3 };
+    s.you.hand = ["kelpie"];
+    s = playCard(s, 0, 2);
+    if (s.you.slots[2]?.canAttack) return "без водного союзника келпи не должен бить сразу";
+    s = boardForCreatures();
+    s.youCardUpgrades = { kelpie: 3 };
+    s.you.slots[0] = dummy("aquilite", "aq1", 4);
+    s.you.hand = ["kelpie"];
+    s = playCard(s, 0, 2);
+    if (!s.you.slots[2]?.canAttack) return "келпи L3 с водным союзником должен бить сразу";
+    s = boardForCreatures();
+    s.youCardUpgrades = { kelpie: 2 };
+    s.you.slots[0] = dummy("aquilite", "aq1", 4);
+    s.you.hand = ["kelpie"];
+    s = playCard(s, 0, 2);
+    if (s.you.slots[2]?.canAttack) return "келпи L2 не должен бить сразу";
+    return null;
+  });
+
+  assert("manta_cover reduces neighbor damage", () => {
+    const expected: Array<[1 | 2 | 3, number]> = [
+      [1, 17],
+      [2, 18],
+      [3, 17],
+    ];
+    for (const [lv, hp] of expected) {
+      const s0 = boardForCreatures();
+      s0.you.slots[0] = arm(dummy("spearman", "sp1", 5));
+      s0.enemy.slots[0] = dummy("tank", "t1", 20);
+      s0.enemy.slots[1] = { ...dummy("manta", "mn1", 14), upgradeLevel: lv };
+      const s = attackWith(s0, 0, 0);
+      const got = s.enemy.slots[0]?.health;
+      if (got !== hp) return `мант L${lv}: у соседа ${got} HP, ждали ${hp}`;
+    }
+    // Сам мант не прикрыт (одинокий мант получает полный урон)
+    const s1 = boardForCreatures();
+    s1.you.slots[1] = arm(dummy("spearman", "sp1", 5));
+    s1.enemy.slots[1] = { ...dummy("manta", "mn1", 14), upgradeLevel: 2 };
+    const s = attackWith(s1, 1, 1);
+    if (s.enemy.slots[1]?.health !== 14 - 5) {
+      return `мант не должен прикрывать сам себя: ${s.enemy.slots[1]?.health} HP`;
+    }
+    return null;
+  });
+
+  assert("manta L3 heals neighbors at end of turn", () => {
+    let s = boardForCreatures();
+    s.you.slots[0] = { ...dummy("tank", "t1", 20), health: 5 };
+    s.you.slots[1] = { ...dummy("manta", "mn1", 14), upgradeLevel: 3 };
+    s.you.slots[2] = { ...dummy("tank", "t2", 20), health: 19 };
+    s = endPlayerTurn(s);
+    if (s.you.slots[0]?.health !== 7) return `сосед слева ${s.you.slots[0]?.health}, ждали 7`;
+    if (s.you.slots[2]?.health !== 20) return `сосед справа ${s.you.slots[2]?.health}, ждали 20`;
+    return null;
+  });
+
+  assert("angler lure sets and forces target", () => {
+    let s = boardForCreatures();
+    s.you.slots[0] = arm({ ...dummy("angler", "an1", 22), upgradeLevel: 2 });
+    s.enemy.slots[2] = dummy("spearman", "sp1", 10);
+    s = lureWithAngler(s, 0, 2);
+    const lure = s.enemy.slots[2]?.lure;
+    if (!lure || lure.uid !== "an1") return "приманка не повисла на враге";
+    if (s.you.slots[0]?.canAttack) return "приманка должна тратить удар";
+    // Наш юнит с приманкой на вражеского удильщика обязан бить его
+    s = boardForCreatures();
+    s.you.slots[0] = arm(dummy("spearman", "sp1", 10));
+    s.you.slots[0]!.lure = { uid: "an9", curse: false };
+    s.enemy.slots[0] = dummy("tank", "t1", 10);
+    s.enemy.slots[3] = dummy("angler", "an9", 22);
+    const tg = validAttackTargets(s, 0);
+    if (tg.length !== 1 || tg[0] !== 3) return `цели при приманке: ${tg.join(",")}`;
+    s = attackWith(s, 0, 3);
+    if (s.enemy.slots[0]?.health !== 10) return "бил не удильщика";
+    if ((s.enemy.slots[3]?.health ?? 22) >= 22) return "удильщик не получил удар";
+    if (s.you.slots[0]?.lure) return "приманка не сгорела после удара";
+    return null;
+  });
+
+  assert("angler lure L1 has no flex, L3 curses attack", () => {
+    let s = boardForCreatures();
+    s.you.slots[0] = arm({ ...dummy("angler", "an1", 22), upgradeLevel: 1 });
+    s.enemy.slots[2] = dummy("spearman", "sp1", 10);
+    s = lureWithAngler(s, 0, 2);
+    if (s.enemy.slots[2]?.lure) return "на L1 приманки быть не должно";
+    s = boardForCreatures();
+    s.you.slots[0] = arm({ ...dummy("spearman", "sp1", 10), attack: 5 });
+    s.you.slots[0]!.lure = { uid: "an9", curse: true };
+    s.enemy.slots[3] = dummy("angler", "an9", 22);
+    s = attackWith(s, 0, 3);
+    if (s.you.slots[0]?.permAttack !== -1) return "L3: нет перманентного −1";
+    // не ниже 1
+    s = boardForCreatures();
+    s.you.slots[0] = arm({
+      ...dummy("spearman", "sp2", 10),
+      baseAttack: 1,
+      attack: 1,
+    });
+    s.you.slots[0]!.lure = { uid: "an9", curse: true };
+    s.enemy.slots[3] = dummy("angler", "an9", 22);
+    s = attackWith(s, 0, 3);
+    if (s.you.slots[0]?.permAttack !== 0) return "L3: удар не должен падать ниже 1";
+    return null;
+  });
+
+  assert("hippo_burn L2 / hippo_heal L3", () => {
+    let s = boardForCreatures();
+    s.you.slots[0] = arm({ ...dummy("hippocampus", "hp1", 24), upgradeLevel: 1 });
+    s.enemy.slots[0] = dummy("tank", "t1", 30);
+    s = attackWith(s, 0, 0);
+    if (s.enemy.slots[0]?.statuses.some((st) => st.type === "burn")) {
+      return "L1 не должен поджигать";
+    }
+    s = boardForCreatures();
+    s.you.slots[0] = arm({ ...dummy("hippocampus", "hp1", 24), upgradeLevel: 2 });
+    s.enemy.slots[0] = dummy("tank", "t1", 30);
+    s = attackWith(s, 0, 0);
+    const burn = s.enemy.slots[0]?.statuses.find((st) => st.type === "burn");
+    if (!burn || burn.turns !== 2) return "L2: нет горения на 2 хода";
+    s = boardForCreatures();
+    s.you.slots[0] = { ...dummy("hippocampus", "hp1", 24), upgradeLevel: 3, health: 10 };
+    s.you.slots[1] = dummy("aquilite", "aq1", 4);
+    s.you.slots[2] = dummy("tank", "t1", 4);
+    s = endPlayerTurn(s);
+    if (s.you.slots[0]?.health !== 12) {
+      return `L3 хил: ${s.you.slots[0]?.health}, ждали 12 (2 водных, считая себя)`;
+    }
+    return null;
+  });
+
+  assert("leviathan flood L1/L2/L3", () => {
+    const setup = (lv: 1 | 2 | 3): BattleState => {
+      const s = boardForCreatures();
+      s.you.slots[0] = { ...dummy("leviathan", "lv1", 40), upgradeLevel: lv };
+      s.you.slots[1] = dummy("tank", "t1", 20);
+      s.enemy.slots[0] = dummy("spearman", "sp1", 10);
+      s.enemy.slots[1] = dummy("aquilite", "aq1", 4);
+      return s;
+    };
+    let s = setup(1);
+    const spBefore = s.enemy.slots[0]!.attack;
+    const tankBefore = s.you.slots[1]!.attack;
+    const aqBefore = s.enemy.slots[1]!.attack;
+    s = floodWithLeviathan(s, 0);
+    if (s.enemy.slots[0]?.attack !== spBefore - 2) return "L1: не-водный враг не потерял 2 ATK";
+    if (s.enemy.slots[1]?.attack !== aqBefore) return "L1: водный не должен страдать";
+    if (s.you.slots[1]?.attack !== tankBefore - 2) return "Затопление бьёт и своих не-водных (−2)";
+    const layers = (s.enemy.slots[0]?.statuses ?? []).filter((st) => st.type === "slow").length;
+    s = floodWithLeviathan(s, 0);
+    const layers2 = (s.enemy.slots[0]?.statuses ?? []).filter((st) => st.type === "slow").length;
+    if (layers2 !== layers || s.enemy.slots[0]?.attack !== spBefore - 2) {
+      return "L1: второй каст за бой не должен сработать";
+    }
+    s = setup(2);
+    s = floodWithLeviathan(s, 0);
+    s = floodWithLeviathan(s, 0);
+    s = floodWithLeviathan(s, 0);
+    if ((s.you.slots[0]?.floodUses ?? 0) !== 2) return "L2: ждали ровно 2 каста";
+    if (s.enemy.slots[0]?.attack !== spBefore - 2) return "L2: касты не должны складываться";
+    // L3: слой постоянный, новые не-водные подхватывают, смерть левиафана снимает
+    s = setup(3);
+    s = floodWithLeviathan(s, 0);
+    const slow = s.enemy.slots[0]?.statuses.find((st) => st.type === "slow");
+    if (!slow?.persistent) return "L3: слой должен быть постоянным";
+    s.you.hand = ["tank"];
+    s = playCard(s, 0, 3);
+    const fresh = s.you.slots[3];
+    if (!fresh?.statuses.some((st) => st.type === "slow" && st.persistent)) {
+      return "L3: новое не-водное существо не получило Затопление";
+    }
+    s.you.slots[0]!.health = 0;
+    s = endPlayerTurn(s);
+    if (s.enemy.slots[0]?.statuses.some((st) => st.type === "slow")) {
+      return "L3: после смерти левиафана слои должны сняться";
     }
     return null;
   });

@@ -8,7 +8,9 @@ import {
   endEnemyTurn,
   endPlayerTurn,
   enrichSpellFx,
+  floodWithLeviathan,
   healWithAngel,
+  lureWithAngler,
   moveUnitToEmptySlot,
   normalizeBattleFx,
   playCard,
@@ -292,6 +294,10 @@ export type PvpAction =
   | { kind: "summonAquilite"; fromSlot: number; toSlot: number }
   | { kind: "sleepMermaid"; fromSlot: number; toSlot: number }
   | { kind: "sleepSuccubus"; fromSlot: number; toSlot: number }
+  /** Удильщик ур.2+: Приманка на врага. */
+  | { kind: "lureAngler"; fromSlot: number; toSlot: number }
+  /** Левиафан: Затопление (не тратит удар). */
+  | { kind: "floodLeviathan"; fromSlot: number }
   | { kind: "stunBanshee"; fromSlot: number; toSlot: number }
   | { kind: "swapBalthazar"; fromSlot: number; a: number; b: number }
   | { kind: "summonSkeleton"; fromSlot: number; toSlot: number }
@@ -384,8 +390,17 @@ export function fxForPvpAction(
         toSlot: action.toSlot,
         hitSlots: [action.toSlot],
       });
+    case "floodLeviathan":
+      return normalizeBattleFx({
+        side: "you",
+        kind: "spell",
+        fromSlot: action.fromSlot,
+        cardId: viewedAsYou.you.slots[action.fromSlot]?.cardId,
+        school: "water",
+      });
     case "sleepMermaid":
     case "sleepSuccubus":
+    case "lureAngler":
     case "stunBanshee":
       return normalizeBattleFx({
         side: "you",
@@ -540,6 +555,10 @@ export function applyPvpAction(
       return sleepWithMermaid(viewedAsYou, action.fromSlot, action.toSlot);
     case "sleepSuccubus":
       return sleepWithSuccubus(viewedAsYou, action.fromSlot, action.toSlot);
+    case "lureAngler":
+      return lureWithAngler(viewedAsYou, action.fromSlot, action.toSlot);
+    case "floodLeviathan":
+      return floodWithLeviathan(viewedAsYou, action.fromSlot);
     case "stunBanshee":
       return stunWithBanshee(viewedAsYou, action.fromSlot, action.toSlot);
     case "swapBalthazar":

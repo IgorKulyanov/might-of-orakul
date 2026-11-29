@@ -55,6 +55,8 @@ type Props = {
   permHealth?: number;
   packBonus?: number;
   statuses?: StatusEffect[];
+  /** Приманка удильщика: следующий удар этого существа пойдёт в удильщика. */
+  lured?: boolean;
   canAttack?: boolean;
   /** Разрешить просмотр описания */
   flippable?: boolean;
@@ -96,6 +98,7 @@ export function CardView({
   permHealth = 0,
   packBonus = 0,
   statuses = [],
+  lured = false,
   canAttack,
   flippable = true,
   manaCostOverride,
@@ -220,6 +223,15 @@ export function CardView({
         layers > 1
           ? `Замедление: ${layers} слоя, суммарно −${n} атаки (макс. ${maxTurns} х.)`
           : `Замедление: −${n} атаки ещё ${maxTurns || 1} ход.`,
+      tone: "warn",
+    });
+  }
+  if (lured) {
+    marks.push({
+      key: "lure",
+      icon: "🎣",
+      label: "приманка",
+      title: "Приманка удильщика: следующий удар обязан пойти в удильщика",
       tone: "warn",
     });
   }

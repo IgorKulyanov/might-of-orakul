@@ -83,6 +83,13 @@ const ABILITY_WEIGHT = {
   immune_spells: 24,
   immune_hell_death: 18,
   immune_death: 12,
+  kill_refresh: 16,
+  water_ally_rush: 10,
+  manta_cover: 26,
+  angler_lure: 26,
+  hippo_burn: 14,
+  hippo_heal: 14,
+  leviathan_flood: 40,
 };
 
 const PATTERN_WEIGHT = {

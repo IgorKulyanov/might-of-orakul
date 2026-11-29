@@ -38,6 +38,11 @@ import {
   endEnemyTurn,
   endPlayerTurn,
   healWithAngel,
+  anglerFlexReady,
+  floodWithLeviathan,
+  leviathanFloodLeft,
+  leviathanFloodReady,
+  lureWithAngler,
   leshyEnemySwapReady,
   leshyFlexReady,
   mageFlexReady,
@@ -905,6 +910,7 @@ function BoardCard({
         permHealth={creature.permHealth}
         packBonus={creature.packBonus}
         statuses={creature.statuses}
+        lured={!!creature.lure}
         canAttack={ready}
         upgradeLevel={
           creature.upgradeLevel ??
@@ -1946,6 +1952,13 @@ export function Battle({
     state.selectedSlot != null && mermaidFlexReady(state, state.selectedSlot);
   const succubusReady =
     state.selectedSlot != null && succubusFlexReady(state, state.selectedSlot);
+  const anglerReady =
+    state.selectedSlot != null && anglerFlexReady(state, state.selectedSlot);
+  // Затопление не тратит удар: кнопка доступна, пока у левиафана есть касты.
+  const floodSlot = state.you.slots.findIndex((_, i) =>
+    leviathanFloodReady(state, i),
+  );
+  const floodLeft = floodSlot >= 0 ? leviathanFloodLeft(state, floodSlot) : 0;
   const infernoReady =
     state.selectedSlot != null && infernoFlexReady(state, state.selectedSlot);
   const bansheeReady =
@@ -2712,6 +2725,30 @@ export function Battle({
       return;
     }
 
+    // Удильщик: Приманка — враг следующим ударом обязан бить удильщика.
+    // «Умение» — в т.ч. напротив; иначе приманка только на не-напротив (там удар).
+    if (
+      anglerReady &&
+      enemyUnit &&
+      (wantSkill || i !== from)
+    ) {
+      void runLocked(async () => {
+        await playFx(
+          {
+            side: "you",
+            kind: "spell",
+            fromSlot: from,
+            toSlot: i,
+            cardId: state.you.slots[from]!.cardId,
+          },
+          (s) => lureWithAngler(s, from, i),
+          900,
+          { kind: "lureAngler", fromSlot: from, toSlot: i },
+        );
+      });
+      return;
+    }
+
     // Режим «умение»: банши — оглушить любое существо (в т.ч. напротив)
     if (wantSkill && bansheeReady && enemyUnit) {
       void runLocked(async () => {
@@ -2818,7 +2855,11 @@ export function Battle({
     // В режиме умения не бить — только скилл
     if (
       wantSkill &&
-      (bansheeReady || mermaidReady || succubusReady || infernoReady)
+      (bansheeReady ||
+        mermaidReady ||
+        succubusReady ||
+        infernoReady ||
+        anglerReady)
     ) {
       pushHint("Режим умения: кликни подходящую цель врага (можно напротив)");
       return;
@@ -3473,6 +3514,18 @@ export function Battle({
           ? "Режим умения: кликни врага (не женщину), можно напротив — усыпить"
           : "Режим удара: напротив = бить. Переключи на «Умение», чтобы усыпить напротив";
       }
+      if (ab === "angler_lure") {
+        return anglerReady
+          ? flexIntent === "skill"
+            ? "Режим умения: кликни врага (можно напротив) — Приманка: его следующий удар пойдёт в удильщика"
+            : "Режим удара: напротив = бить. Другой враг = Приманка (или «Приманка» для напротив)"
+          : "Удильщик: бьёт только напротив (Приманка — с ур.2)";
+      }
+      if (ab === "leviathan_flood") {
+        return floodLeft > 0
+          ? `Левиафан: напротив = удар; кнопка «Затопление» (осталось ${floodLeft}) — не-водные −2 к удару`
+          : "Левиафан: бьёт напротив (Затопление уже использовано)";
+      }
       if (ab === "succubus_flex") {
         return flexIntent === "skill"
           ? "Режим умения: кликни мужчину врага (можно напротив) — усыпить"
@@ -3748,6 +3801,7 @@ export function Battle({
           {(bansheeReady ||
             mermaidReady ||
             succubusReady ||
+            anglerReady ||
             infernoReady ||
             leshyEnemyReady) &&
           !busy &&
@@ -3771,7 +3825,42 @@ export function Battle({
                     ? "Статы"
                     : bansheeReady
                       ? "Оглушить"
-                      : "Усыпить"}
+                      : anglerReady
+                        ? "Приманка"
+                        : "Усыпить"}
+              </button>
+            </div>
+          ) : null}
+          {floodSlot >= 0 &&
+          !busy &&
+          !state.winner &&
+          state.active === "you" ? (
+            <div className="flex-intent-bar" role="group" aria-label="Затопление">
+              <button
+                type="button"
+                className="ghost is-on"
+                title="Все существа не воды (свои и чужие) −2 к удару. Не тратит удар левиафана."
+                onClick={() => {
+                  const from = floodSlot;
+                  const lev = state.you.slots[from];
+                  if (!lev) return;
+                  void runLocked(async () => {
+                    await playFx(
+                      {
+                        side: "you",
+                        kind: "spell",
+                        fromSlot: from,
+                        cardId: lev.cardId,
+                        school: "water",
+                      },
+                      (s) => floodWithLeviathan(s, from),
+                      1100,
+                      { kind: "floodLeviathan", fromSlot: from },
+                    );
+                  });
+                }}
+              >
+                🌊 Затопление ({floodLeft})
               </button>
             </div>
           ) : null}
@@ -3972,6 +4061,11 @@ export function Battle({
                               creatureGender(s.cardId) === "male") ||
                             (!busy &&
                               bansheeReady &&
+                              state.selectedSlot != null &&
+                              (flexIntent === "skill" ||
+                                i !== state.selectedSlot)) ||
+                            (!busy &&
+                              anglerReady &&
                               state.selectedSlot != null &&
                               (flexIntent === "skill" ||
                                 i !== state.selectedSlot)) ||

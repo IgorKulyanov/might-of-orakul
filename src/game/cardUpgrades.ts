@@ -133,6 +133,11 @@ export const WATER_UPGRADE_IDS = [
   "clawfiend",
   "kraken",
   "mermaid",
+  "kelpie",
+  "manta",
+  "angler",
+  "hippocampus",
+  "leviathan",
 ] as const;
 
 export const HELL_UPGRADE_IDS = [
@@ -324,6 +329,37 @@ export const CARD_UPGRADE_DEFS: Record<string, CardUpgradeDef> = {
     bonusAtk: [0, 0, 0],
     bonusHp: [0, 0, 0],
     abilityFrom: { mermaid_flex: 2 },
+    defaultLevel: 1,
+  },
+  kelpie: {
+    // JSON = 4/8 на всех уровнях; растёт только умениями.
+    bonusAtk: [0, 0, 0],
+    bonusHp: [0, 0, 0],
+    abilityFrom: { kill_refresh: 2, water_ally_rush: 3 },
+    defaultLevel: 1,
+  },
+  manta: {
+    bonusAtk: [0, 0, 0],
+    bonusHp: [0, 0, 0],
+    abilityFrom: { manta_cover: 1 },
+    defaultLevel: 1,
+  },
+  angler: {
+    bonusAtk: [0, 0, 0],
+    bonusHp: [0, 0, 0],
+    abilityFrom: { angler_lure: 2 },
+    defaultLevel: 1,
+  },
+  hippocampus: {
+    bonusAtk: [0, 0, 0],
+    bonusHp: [0, 0, 0],
+    abilityFrom: { hippo_burn: 2, hippo_heal: 3 },
+    defaultLevel: 1,
+  },
+  leviathan: {
+    bonusAtk: [0, 0, 0],
+    bonusHp: [0, 0, 0],
+    abilityFrom: { leviathan_flood: 1 },
     defaultLevel: 1,
   },
   spearman: {
@@ -1271,6 +1307,51 @@ export function krakenWaterHpBonus(level: CardUpgradeLevel): boolean {
 /** Русалка: длительность сна. */
 export function mermaidSleepTurns(level: CardUpgradeLevel): number {
   return level >= 3 ? 2 : 1;
+}
+
+/** Мант: доля урона, которую гасит соседям слева/справа (0.25 / 0.5 / 0.3). */
+export function mantaCoverReduction(level: CardUpgradeLevel): number {
+  if (level <= 1) return 0.25;
+  if (level === 2) return 0.5;
+  return 0.3;
+}
+
+/** Мант ур.3: лечит соседей в конце своего хода. */
+export function mantaNeighborHeal(level: CardUpgradeLevel): number {
+  return level >= 3 ? 2 : 0;
+}
+
+/** Удильщик ур.3: приманенный враг после удара навсегда −1 к удару. */
+export function anglerLureCurses(level: CardUpgradeLevel): boolean {
+  return level >= 3;
+}
+
+/** Гиппокамп ур.2+: горение при ударе по существу (мягче огнемёта: 3 урона × 2 хода). */
+export function hippoBurnAmount(level: CardUpgradeLevel): number {
+  return level >= 2 ? 3 : 0;
+}
+
+export const HIPPO_BURN_TURNS = 2;
+
+/** Гиппокамп ур.3: лечение за каждое своё водное существо на столе. */
+export function hippoHealPerWater(level: CardUpgradeLevel): number {
+  return level >= 3 ? 1 : 0;
+}
+
+/** Левиафан: сколько раз за бой можно Затопить. */
+export function leviathanFloodMax(level: CardUpgradeLevel): number {
+  return level === 2 ? 2 : 1;
+}
+
+/** Левиафан: на сколько ATK режет Затопление. */
+export const LEVIATHAN_FLOOD_ATK = 2;
+
+/** Левиафан ур.1–2: сколько ходов держится Затопление. */
+export const LEVIATHAN_FLOOD_TURNS = 2;
+
+/** Левиафан ур.3: Затопление держится, пока левиафан жив. */
+export function leviathanFloodPersistent(level: CardUpgradeLevel): boolean {
+  return level >= 3;
 }
 
 /** Имп / ифрит: доп. урон герою при атаке. */

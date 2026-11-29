@@ -498,6 +498,121 @@
       "unitLevel": 5
     },
     {
+      "id": "kelpie",
+      "name": "Келпи",
+      "school": "water",
+      "kind": "creature",
+      "manaCost": {
+        "water": 2
+      },
+      "attack": 4,
+      "health": 8,
+      "attackPattern": "ranged",
+      "text": "Стрелок. Мало маны.\\nУр.1 — метает копьё.\\nУр.2 — если убил — ходит ещё раз.\\nУр.3 — как 2; если на столе есть своё существо воды — выходит и сразу может бить.",
+      "rarity": "common",
+      "premium": false,
+      "art": "вода/kelpie.png",
+      "ability": "kill_refresh",
+      "abilities": [
+        "water_ally_rush"
+      ],
+      "priceGold": 50,
+      "gender": "male",
+      "unitLevel": 1,
+      "priceDiamonds": 2
+    },
+    {
+      "id": "manta",
+      "name": "Мант",
+      "school": "water",
+      "kind": "creature",
+      "manaCost": {
+        "water": 3
+      },
+      "attack": 3,
+      "health": 14,
+      "attackPattern": "melee",
+      "text": "Прикрывает соседей слева и справа. Бьёт слабо перед собой.\\nУр.1 — соседи получают на четверть меньше урона.\\nУр.2 — соседи получают вдвое меньше урона.\\nУр.3 — соседи получают на 30% меньше урона; в конце своего хода лечит каждого из них на 2.",
+      "rarity": "rare",
+      "premium": false,
+      "art": "вода/manta.png",
+      "ability": "manta_cover",
+      "priceGold": 160,
+      "gender": "none",
+      "unitLevel": 2,
+      "priceDiamonds": 6
+    },
+    {
+      "id": "angler",
+      "name": "Удильщик",
+      "school": "water",
+      "kind": "creature",
+      "manaCost": {
+        "water": 3,
+        "death": 1
+      },
+      "attack": 3,
+      "health": 22,
+      "attackPattern": "melee",
+      "text": "Толстый. Бьёт слабо.\\nУр.1 — только удар.\\nУр.2 — удар или Приманка: выбранный враг следующим ударом обязан бить удильщика.\\nУр.3 — как 2; после удара по приманке у того врага навсегда −1 к удару (не ниже 1).",
+      "rarity": "rare",
+      "premium": false,
+      "art": "вода/angler.png",
+      "ability": "angler_lure",
+      "priceGold": 340,
+      "gender": "none",
+      "unitLevel": 3,
+      "priceDiamonds": 14
+    },
+    {
+      "id": "hippocampus",
+      "name": "Гиппокамп",
+      "school": "water",
+      "kind": "creature",
+      "manaCost": {
+        "water": 4,
+        "hell": 1
+      },
+      "attack": 7,
+      "health": 24,
+      "attackPattern": "melee",
+      "text": "Сильный боец. Вода и немного ада.\\nУр.1 — просто бьёт.\\nУр.2 — при ударе по существу — огонь на 2 хода.\\nУр.3 — как 2; в конце своего хода лечит себя на 1 за каждое своё существо воды на столе (себя считают).",
+      "rarity": "epic",
+      "premium": false,
+      "art": "вода/hippocampus.png",
+      "ability": "hippo_burn",
+      "abilities": [
+        "hippo_heal"
+      ],
+      "priceGold": 620,
+      "gender": "male",
+      "unitLevel": 4,
+      "priceDiamonds": 26
+    },
+    {
+      "id": "leviathan",
+      "name": "Левиафан",
+      "school": "water",
+      "kind": "creature",
+      "manaCost": {
+        "water": 5,
+        "nature": 1,
+        "death": 1
+      },
+      "attack": 6,
+      "health": 40,
+      "attackPattern": "melee",
+      "text": "Легенда. Бьёт одну цель.\\nУр.1 — раз за бой Затопление: все существа не воды −2 к удару на 2 хода.\\nУр.2 — Затопление можно два раза за бой.\\nУр.3 — Затопление один раз за бой, пока левиафан жив.",
+      "rarity": "legendary",
+      "premium": false,
+      "art": "вода/leviathan.png",
+      "ability": "leviathan_flood",
+      "priceGold": 1200,
+      "gender": "none",
+      "unitLevel": 5,
+      "priceDiamonds": 48
+    },
+    {
       "id": "fire_lizard",
       "name": "Огненный ящер",
       "school": "hell",

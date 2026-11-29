@@ -102,6 +102,16 @@ import {
   waterGolemLifesteal,
   waterSpiritDrawOnKill,
   zombieDeathTrick,
+  anglerLureCurses,
+  hippoBurnAmount,
+  hippoHealPerWater,
+  HIPPO_BURN_TURNS,
+  LEVIATHAN_FLOOD_ATK,
+  LEVIATHAN_FLOOD_TURNS,
+  leviathanFloodMax,
+  leviathanFloodPersistent,
+  mantaCoverReduction,
+  mantaNeighborHeal,
   type CardUpgradeLevel,
 } from "./cardUpgrades";
 import {
@@ -421,6 +431,8 @@ function expireSlow(p: PlayerState): void {
     if (!s.statuses.some((st) => st.type === "slow")) continue;
     s.statuses = s.statuses.flatMap((st) => {
       if (st.type !== "slow") return [st];
+      // Затопление левиафана ур.3 живёт, пока жив источник (см. syncLeviathanFlood).
+      if (st.persistent) return [st];
       const left = (st.turns ?? 1) - 1;
       return left > 0 ? [{ ...st, turns: left }] : [];
     });
@@ -716,12 +728,53 @@ function findTankByUid(
   return null;
 }
 
+/**
+ * Мант: существа в соседних слотах (слева/справа от манта) получают меньше урона.
+ * Сам мант не прикрыт. Несколько мантов не складываются — берётся сильнейшее.
+ */
+function mantaCoveredDamage(
+  raw: number,
+  def: CreatureInstance,
+  row: Slot[] | undefined,
+  log: string[],
+): number {
+  if (raw <= 0 || !row) return raw;
+  const idx = row.findIndex((s) => s?.uid === def.uid);
+  if (idx < 0) return raw;
+  let best = 0;
+  let by = "";
+  for (const j of [idx - 1, idx + 1]) {
+    if (j < 0 || j >= row.length) continue;
+    const m = row[j];
+    if (!m || m.health <= 0 || m.uid === def.uid) continue;
+    if (!hasAbility(m.cardId, "manta_cover", m)) continue;
+    const frac = mantaCoverReduction(hostUpgradeLevel(m, m.cardId));
+    if (frac > best) {
+      best = frac;
+      by = getCard(m.cardId).name;
+    }
+  }
+  if (best <= 0) return raw;
+  const reduced = Math.max(1, Math.floor(raw * (1 - best)));
+  if (reduced !== raw) {
+    log.unshift(
+      `🌊 ${by} прикрывает ${getCard(def.cardId).name}: ${raw} → ${reduced}`,
+    );
+  }
+  return reduced;
+}
+
 function dealToCreature(
   def: CreatureInstance,
   raw: number,
   log: string[],
   allySlots?: Slot[],
-  opts?: { ignoreShield?: boolean; shieldPierce?: number },
+  opts?: {
+    ignoreShield?: boolean;
+    shieldPierce?: number;
+    /** Ряд цели для прикрытия манта, если allySlots не передан (AoE / заклинания). */
+    coverSlots?: Slot[];
+  },
 ): number {
   // Страж: урон с подопечного уходит (доля) на того, кто «берёт удар»
   if (raw > 0 && def.guardedByUid && allySlots) {
@@ -733,11 +786,18 @@ function dealToCreature(
       log.unshift(
         `⛓ ${getCard(tank.cardId).name} принимает ${Math.round(share * 100)}% удара за ${getCard(def.cardId).name}`,
       );
-      if (toTank > 0) dealToCreature(tank, toTank, log, undefined, opts);
+      if (toTank > 0) {
+        dealToCreature(tank, toTank, log, undefined, {
+          ...opts,
+          coverSlots: undefined,
+        });
+      }
       if (toWard <= 0) return toTank;
       raw = toWard;
     }
   }
+  // Мант: соседи слева/справа получают меньше урона (до щита).
+  raw = mantaCoveredDamage(raw, def, allySlots ?? opts?.coverSlots, log);
   const mitigated = mitigatedDamage(raw, def);
   const pierce = Math.max(
     0,
@@ -807,6 +867,7 @@ function reclaimLingeringSpell(
 }
 
 function pruneLingering(state: BattleState): void {
+  syncLeviathanFlood(state);
   for (const side of ["you", "enemy"] as const) {
     const p = state[side];
     const keep: LingeringSpell[] = [];
@@ -1345,6 +1406,12 @@ export function validAttackTargets(
   const okUnit = (t: CreatureInstance) =>
     canPhysicallyAttack(atk.cardId, t.cardId, t) && !isAttackBanned(me, t.cardId);
 
+  // Приманка удильщика: следующий удар обязан идти по нему (AoE и так заденет).
+  if (pattern !== "aoe_all") {
+    const lureSlot = lureSlotFor(atk, me, foe);
+    if (lureSlot != null) return [lureSlot];
+  }
+
   if (pattern === "melee") {
     if (foe[fromSlot] && okUnit(foe[fromSlot]!)) {
       targets.push(fromSlot);
@@ -1638,6 +1705,7 @@ function meleeStrike(
   if (victimDead) {
     tryOrcKillExtraTurn(atk, defenderOwner, toSlot, log);
   }
+  tryKillRefresh(atk, victimDead, log);
   tryWaterOnHit(atk, attackerOwner, defenderOwner, toSlot, aDmg, log, state);
   tryHellOnHit(atk, defenderOwner, toSlot, log, state);
   tryIfritRetaliate(def, atk, log);
@@ -1701,6 +1769,247 @@ function tryOrcKillExtraTurn(
   if (atk.health <= 0) return;
   atk.canAttack = true;
   log.unshift(`${getCard(atk.cardId).name}: ярость — ещё один удар!`);
+}
+
+/** Келпи ур.2+: убил существо — ходит ещё раз (раз за ход). */
+function tryKillRefresh(
+  atk: CreatureInstance,
+  victimDead: boolean,
+  log: string[],
+): void {
+  if (!victimDead || atk.health <= 0) return;
+  if (!hasAbility(atk.cardId, "kill_refresh", atk)) return;
+  if (atk.killRefreshUsed) return;
+  if (
+    atk.statuses.some(
+      (st) => st.type === "traitor" || st.type === "bunker" || st.type === "sleep",
+    )
+  ) {
+    return;
+  }
+  atk.killRefreshUsed = true;
+  atk.canAttack = true;
+  log.unshift(`${getCard(atk.cardId).name}: добыча! Ходит ещё раз`);
+}
+
+/** Келпи ур.3: на столе есть своё водное существо — выходит и сразу может бить. */
+function trySummonRush(
+  owner: PlayerState,
+  unit: CreatureInstance,
+  log: string[],
+): void {
+  if (!hasAbility(unit.cardId, "water_ally_rush", unit)) return;
+  const ally = owner.slots.some(
+    (s) =>
+      !!s &&
+      s.uid !== unit.uid &&
+      s.health > 0 &&
+      getCard(s.cardId).school === "water",
+  );
+  if (!ally) return;
+  unit.canAttack = true;
+  log.unshift(
+    `${getCard(unit.cardId).name}: водный союзник рядом — бьёт сразу`,
+  );
+}
+
+/** Конец своего хода: мант лечит соседей, гиппокамп — себя. */
+function tickEndTurnHeals(p: PlayerState, log: string[]): void {
+  for (let i = 0; i < p.slots.length; i++) {
+    const m = p.slots[i];
+    if (!m || m.health <= 0 || !hasAbility(m.cardId, "manta_cover", m)) continue;
+    const heal = mantaNeighborHeal(hostUpgradeLevel(m, m.cardId));
+    if (heal <= 0) continue;
+    for (const j of [i - 1, i + 1]) {
+      const n = j >= 0 && j < p.slots.length ? p.slots[j] : null;
+      if (!n || n.health <= 0) continue;
+      const cap = effectiveBase(n).hp;
+      const before = n.health;
+      n.health = Math.min(cap, n.health + heal);
+      if (n.health > before) {
+        log.unshift(
+          `${getCard(m.cardId).name}: лечит ${getCard(n.cardId).name} +${n.health - before} HP`,
+        );
+      }
+    }
+  }
+  const waters = p.slots.filter(
+    (s) => !!s && s.health > 0 && getCard(s.cardId).school === "water",
+  ).length;
+  for (const h of p.slots) {
+    if (!h || h.health <= 0 || !hasAbility(h.cardId, "hippo_heal", h)) continue;
+    const per = hippoHealPerWater(hostUpgradeLevel(h, h.cardId));
+    if (per <= 0) continue;
+    const cap = effectiveBase(h).hp;
+    const before = h.health;
+    h.health = Math.min(cap, h.health + per * waters);
+    if (h.health > before) {
+      log.unshift(
+        `${getCard(h.cardId).name}: прилив +${h.health - before} HP (водных: ${waters})`,
+      );
+    }
+  }
+}
+
+/** Слот удильщика, который этот юнит обязан бить (иначе null — приманка не действует). */
+function lureSlotFor(
+  atk: CreatureInstance,
+  me: PlayerState,
+  foeSlots: Slot[],
+): number | null {
+  const lure = atk.lure;
+  if (!lure) return null;
+  const i = foeSlots.findIndex((s) => s?.uid === lure.uid && s.health > 0);
+  if (i < 0) return null;
+  const t = foeSlots[i]!;
+  if (!canPhysicallyAttack(atk.cardId, t.cardId, t)) return null;
+  if (isAttackBanned(me, t.cardId)) return null;
+  return i;
+}
+
+/** Приманка отработала: снять; ур.3 — навсегда −1 к удару (не ниже 1). */
+function finishLure(
+  atk: CreatureInstance,
+  hitLure: boolean,
+  log: string[],
+): void {
+  const lure = atk.lure;
+  if (!lure) return;
+  atk.lure = undefined;
+  if (!hitLure || !lure.curse || atk.health <= 0) return;
+  if (effectiveBase(atk).atk <= 1) return;
+  atk.permAttack -= 1;
+  atk.attack = Math.max(0, atk.attack - 1);
+  log.unshift(
+    `🎣 ${getCard(atk.cardId).name}: приманка — навсегда −1 к удару (теперь ${effectiveBase(atk).atk})`,
+  );
+}
+
+/** Принудительный удар по удильщику (всё, кроме aoe_all, бьёт только его / центр на нём). */
+function lureStrike(
+  me: PlayerState,
+  foe: PlayerState,
+  fromSlot: number,
+  lureSlot: number,
+  log: string[],
+  state?: BattleState,
+): void {
+  const atk = me.slots[fromSlot];
+  const bait = foe.slots[lureSlot];
+  if (!atk || !bait) return;
+  log.unshift(
+    `🎣 ${getCard(atk.cardId).name} не может устоять — бьёт ${getCard(bait.cardId).name}`,
+  );
+  const pattern = patternOf(atk.cardId, atk);
+  if (pattern === "ranged" || atk.statuses.some((st) => st.type === "sniper")) {
+    rangedHit(me, foe, fromSlot, lureSlot, log, state);
+  } else if (pattern === "cleave3" || pattern === "lane_cleave3") {
+    cleaveHit(me, foe, fromSlot, lureSlot, log, state);
+  } else {
+    meleeStrike(me, foe, fromSlot, lureSlot, log, state);
+  }
+}
+
+/** Слой Затопления на существо (повторный каст обновляет срок, не складывается). */
+function applyFloodLayer(
+  u: CreatureInstance,
+  srcUid: string,
+  persistent: boolean,
+): void {
+  const existing = u.statuses.find(
+    (st) => st.type === "slow" && st.fromUid === srcUid,
+  );
+  if (existing) {
+    existing.turns = persistent
+      ? 99
+      : Math.max(existing.turns ?? 1, LEVIATHAN_FLOOD_TURNS);
+    existing.persistent = persistent || undefined;
+    return;
+  }
+  u.attack = Math.max(0, u.attack - LEVIATHAN_FLOOD_ATK);
+  u.statuses.push({
+    type: "slow",
+    amount: LEVIATHAN_FLOOD_ATK,
+    turns: persistent ? 99 : LEVIATHAN_FLOOD_TURNS,
+    fromUid: srcUid,
+    ...(persistent ? { persistent: true } : {}),
+  });
+}
+
+function leviathanFloodCastsLeft(lev: CreatureInstance): number {
+  const max = leviathanFloodMax(hostUpgradeLevel(lev, lev.cardId));
+  return Math.max(0, max - (lev.floodUses ?? 0));
+}
+
+/** Затопление: все существа не воды (обе стороны) −2 ATK. Возвращает число задетых. */
+function castFlood(
+  state: BattleState,
+  lev: CreatureInstance,
+  log: string[],
+): number {
+  const persistent = leviathanFloodPersistent(
+    hostUpgradeLevel(lev, lev.cardId),
+  );
+  lev.floodUses = (lev.floodUses ?? 0) + 1;
+  let n = 0;
+  for (const side of ["you", "enemy"] as const) {
+    for (const u of state[side].slots) {
+      if (!u || u.health <= 0) continue;
+      if (getCard(u.cardId).school === "water") continue;
+      applyFloodLayer(u, lev.uid, persistent);
+      n += 1;
+    }
+  }
+  log.unshift(
+    persistent
+      ? `🌊 ${getCard(lev.cardId).name}: Затопление — не-водные −${LEVIATHAN_FLOOD_ATK} к удару, пока левиафан жив (${n})`
+      : `🌊 ${getCard(lev.cardId).name}: Затопление — не-водные −${LEVIATHAN_FLOOD_ATK} к удару на ${LEVIATHAN_FLOOD_TURNS} хода (${n})`,
+  );
+  return n;
+}
+
+/**
+ * Левиафан ур.3: слои Затопления живут, пока жив источник;
+ * новые не-водные существа получают слой; со смертью левиафана слои снимаются.
+ */
+function syncLeviathanFlood(state: BattleState): void {
+  const active = new Set<string>();
+  for (const side of ["you", "enemy"] as const) {
+    for (const u of state[side].slots) {
+      if (
+        u &&
+        u.health > 0 &&
+        (u.floodUses ?? 0) > 0 &&
+        hasAbility(u.cardId, "leviathan_flood", u) &&
+        leviathanFloodPersistent(hostUpgradeLevel(u, u.cardId))
+      ) {
+        active.add(u.uid);
+      }
+    }
+  }
+  for (const side of ["you", "enemy"] as const) {
+    for (const u of state[side].slots) {
+      if (!u) continue;
+      const gone = u.statuses.filter(
+        (st) =>
+          st.type === "slow" &&
+          st.persistent &&
+          !!st.fromUid &&
+          !active.has(st.fromUid),
+      );
+      if (gone.length) {
+        u.statuses = u.statuses.filter((st) => !gone.includes(st));
+        u.attack += gone.reduce((sum, st) => sum + st.amount, 0);
+      }
+      if (u.health <= 0 || getCard(u.cardId).school === "water") continue;
+      for (const srcUid of active) {
+        const has = u.statuses.some(
+          (st) => st.type === "slow" && st.fromUid === srcUid,
+        );
+        if (!has) applyFloodLayer(u, srcUid, true);
+      }
+    }
+  }
 }
 
 /** Голем ада: сосед цели тоже чуть горит. */
@@ -1806,6 +2115,15 @@ function applyOnHitExtras(
     log.unshift(
       `${getCard(def.cardId).name}: горит! −${burnAmt} HP/ход, 3 хода`,
     );
+  }
+  if (def && def.health > 0 && hasAbility(atk.cardId, "hippo_burn", atk)) {
+    const amt = hippoBurnAmount(hostUpgradeLevel(atk, atk.cardId));
+    if (amt > 0) {
+      applyBurnStatus(def, amt, HIPPO_BURN_TURNS);
+      log.unshift(
+        `${getCard(def.cardId).name}: горит! −${amt} HP/ход, ${HIPPO_BURN_TURNS} хода`,
+      );
+    }
   }
   if (def && def.health > 0 && hasAbility(atk.cardId, "basilisk_gaze", atk)) {
     const turns = basiliskGazeTurns(hostUpgradeLevel(atk, atk.cardId));
@@ -1921,6 +2239,7 @@ function rangedHit(
   if (victimDead) {
     tryOrcKillExtraTurn(atk, defenderOwner, toSlot, log);
   }
+  tryKillRefresh(atk, victimDead, log);
   if (victim && victim.health > 0) {
     tryRiposte(defenderOwner, attackerOwner, fromSlot, victim, log, state);
   }
@@ -2090,7 +2409,9 @@ function applySpellEffects(
           );
           break;
         }
-        const dealt = dealToCreature(u, eff.amount, log);
+        const dealt = dealToCreature(u, eff.amount, log, undefined, {
+          coverSlots: foe.slots,
+        });
         log.unshift(
           `${caster.name}: ${getCard(u.cardId).name} получает ${dealt} → ${u.health} HP`,
         );
@@ -2110,7 +2431,9 @@ function applySpellEffects(
             );
             return;
           }
-          dealToCreature(s, eff.amount, log);
+          dealToCreature(s, eff.amount, log, undefined, {
+            coverSlots: foe.slots,
+          });
           removeIfDead(foe, i, log, state);
         });
         log.unshift(`${caster.name}: ${eff.amount} всем вражеским существам`);
@@ -2121,7 +2444,9 @@ function applySpellEffects(
           side.slots.forEach((s, i) => {
             if (!s) return;
             if (getCard(s.cardId).school !== "death") return;
-            dealToCreature(s, eff.amount, log);
+            dealToCreature(s, eff.amount, log, undefined, {
+              coverSlots: side.slots,
+            });
             names.push(getCard(s.cardId).name);
             removeIfDead(side, i, log, state);
           });
@@ -2211,7 +2536,9 @@ function applySpellEffects(
           );
         break;
     }
-        const dealt = dealToCreature(u, eff.amount, log);
+        const dealt = dealToCreature(u, eff.amount, log, undefined, {
+          coverSlots: foe.slots,
+        });
         log.unshift(
           `${caster.name}: ${getCard(u.cardId).name} получает ${dealt} → ${u.health} HP`,
         );
@@ -3366,6 +3693,8 @@ export function playCard(
     spawned.paidMana = { ...cost };
     me.slots[slotIndex] = spawned;
     syncBoardAuras(me, next.log);
+    trySummonRush(me, spawned, next.log);
+    syncLeviathanFlood(next);
     const up = hostUpgradeLevel(spawned, cardId);
     if (card.school === "nature") {
       const catalogHp = Math.max(1, card.health ?? 1);
@@ -3876,6 +4205,8 @@ export function reviveWithGravedigger(
   src.canAttack = false;
   next.selectedSlot = null;
   syncBoardAuras(me, next.log);
+  trySummonRush(me, raised, next.log);
+  syncLeviathanFlood(next);
   next.log = [
     `${getCard(src.cardId).name} поднимает ${getCard(cardId).name} (−${manaCostTotal(cost)} маны, осталось ${manaCostTotal(me.mana)}) из грейва${
       gravediggerReviveBuff(lv) ? " (+1/+1)" : ""
@@ -4543,6 +4874,84 @@ export function sleepWithMermaid(
   return next;
 }
 
+export function anglerFlexReady(state: BattleState, fromSlot: number): boolean {
+  const u = state.you.slots[fromSlot];
+  return !!u && u.canAttack && abilityOf(u.cardId, u) === "angler_lure";
+}
+
+/** Удильщик (ур.2+): вместо удара — Приманка: враг следующим ударом обязан бить удильщика. */
+export function lureWithAngler(
+  state: BattleState,
+  fromSlot: number,
+  toSlot: number,
+): BattleState {
+  if (state.winner || state.active !== "you") return state;
+  const next = structuredClone(state) as BattleState;
+  const me = next.you;
+  const foe = next.enemy;
+  const src = me.slots[fromSlot];
+  const tgt = foe.slots[toSlot];
+  if (!src || !src.canAttack || abilityOf(src.cardId, src) !== "angler_lure") {
+    return state;
+  }
+  if (!tgt) {
+    next.log = ["Нужна цель для приманки", ...next.log].slice(0, 10);
+    return next;
+  }
+  if (!canPhysicallyAttack(tgt.cardId, src.cardId, src)) {
+    next.log = [
+      `${getCard(tgt.cardId).name} не сможет бить удильщика — приманка бесполезна`,
+      ...next.log,
+    ].slice(0, 10);
+    return next;
+  }
+  const curse = anglerLureCurses(hostUpgradeLevel(src, src.cardId));
+  tgt.lure = { uid: src.uid, curse };
+  src.canAttack = false;
+  next.selectedSlot = null;
+  next.log = [
+    `🎣 ${getCard(src.cardId).name}: Приманка на ${getCard(tgt.cardId).name} — следующим ударом бьёт удильщика${
+      curse ? " (потом −1 к удару навсегда)" : ""
+    }`,
+    ...next.log,
+  ].slice(0, 10);
+  return next;
+}
+
+/** Сколько Затоплений ещё доступно этому левиафану в бою. */
+export function leviathanFloodLeft(state: BattleState, fromSlot: number): number {
+  const u = state.you.slots[fromSlot];
+  if (!u || abilityOf(u.cardId, u) !== "leviathan_flood") return 0;
+  return leviathanFloodCastsLeft(u);
+}
+
+/** Затопление не тратит удар — доступно, пока остались касты. */
+export function leviathanFloodReady(state: BattleState, fromSlot: number): boolean {
+  return leviathanFloodLeft(state, fromSlot) > 0;
+}
+
+/** Левиафан: Затопление — все существа не воды −2 ATK (отдельно от удара). */
+export function floodWithLeviathan(
+  state: BattleState,
+  fromSlot: number,
+): BattleState {
+  if (state.winner || state.active !== "you") return state;
+  const next = structuredClone(state) as BattleState;
+  const src = next.you.slots[fromSlot];
+  if (!src || abilityOf(src.cardId, src) !== "leviathan_flood") return state;
+  if (leviathanFloodCastsLeft(src) <= 0) {
+    next.log = [
+      `${getCard(src.cardId).name}: Затопление уже использовано`,
+      ...next.log,
+    ].slice(0, 10);
+    return next;
+  }
+  castFlood(next, src, next.log);
+  pruneLingering(next);
+  next.log = next.log.slice(0, 10);
+  return next;
+}
+
 /** Сукуб: усыпить любую мужскую карту. */
 export function sleepWithSuccubus(
   state: BattleState,
@@ -4593,6 +5002,9 @@ export function forwardAttackTarget(
   const atk = state.you.slots[fromSlot];
   if (!atk?.canAttack) return null;
   const valid = validAttackTargets(state, fromSlot);
+  if (atk.lure && valid.length === 1 && typeof valid[0] === "number") {
+    return valid[0];
+  }
   if (state.enemy.slots[fromSlot] && valid.includes(fromSlot)) {
     return fromSlot;
   }
@@ -4643,7 +5055,19 @@ export function attackWith(
     }
   }
 
-  if (target === "hero") {
+  const lureCtx = atk.lure;
+  const lureSlot =
+    lureCtx && pattern !== "aoe_all"
+      ? lureSlotFor(atk, me, foe.slots)
+      : null;
+  const aoeHitsLure =
+    !!lureCtx &&
+    pattern === "aoe_all" &&
+    foe.slots.some((s) => s?.uid === lureCtx.uid && s.health > 0);
+
+  if (lureSlot != null) {
+    lureStrike(me, foe, fromSlot, lureSlot, next.log, next);
+  } else if (target === "hero") {
     if (
       (pattern === "melee" || pattern === "melee_lane3") &&
       foe.slots[fromSlot]
@@ -4693,7 +5117,9 @@ export function attackWith(
     foe.slots.forEach((s) => {
       if (!s) return;
       if (!canPhysicallyAttack(atk.cardId, s.cardId, s)) return;
-      dealToCreature(s, atk.attack, next.log);
+      dealToCreature(s, atk.attack, next.log, undefined, {
+        coverSlots: foe.slots,
+      });
       names.push(getCard(s.cardId).name);
     });
     atk.canAttack = false;
@@ -4705,6 +5131,7 @@ export function attackWith(
     tryVampireGrow(me, fromSlot, next.log);
   }
 
+  if (lureCtx) finishLure(atk, lureSlot != null || aoeHitsLure, next.log);
   tryElfDoubleShot(me.slots[fromSlot]);
   next.selectedSlot = null;
   pruneLingering(next);
@@ -4726,6 +5153,7 @@ function refreshCanAttack(p: PlayerState): void {
   p.slots.forEach((s) => {
     if (!s) return;
     s.elfExtraUsed = false;
+    s.killRefreshUsed = false;
     if (s.statuses.some((st) => st.type === "traitor")) {
       s.canAttack = false;
       return;
@@ -5341,6 +5769,7 @@ export function endPlayerTurn(state: BattleState): BattleState {
   if (state.winner || state.active !== "you") return state;
   const next = structuredClone(state) as BattleState;
   tickOracleSkillPassivesEnd(next, next.you, next.log);
+  tickEndTurnHeals(next.you, next.log);
   tickTraitorAfterCasterTurn(next, next.you, next.log);
   tickEndOwnerEffects(next.you, next.log);
   clearEchoSpells(next);
@@ -5384,6 +5813,7 @@ export function endEnemyTurn(state: BattleState): BattleState {
   if (state.winner || state.active !== "enemy") return state;
   const next = structuredClone(state) as BattleState;
   tickOracleSkillPassivesEnd(next, next.enemy, next.log);
+  tickEndTurnHeals(next.enemy, next.log);
   tickTraitorAfterCasterTurn(next, next.enemy, next.log);
   tickEndOwnerEffects(next.enemy, next.log);
   // Эхо врага НЕ снимаем здесь — игрок должен видеть серые карты весь свой ход
@@ -6228,6 +6658,8 @@ export function takeAiStep(
     | { type: "gravedigger"; toSlot: number; graveIndex: number }
     | { type: "leshy"; side: "ally" | "foe"; toSlot: number }
     | { type: "arbiter" }
+    | { type: "lure"; toSlot: number }
+    | { type: "flood" }
     | { type: "balthazar"; a: number; b: number };
 
   type AiChoice =
@@ -6827,6 +7259,68 @@ export function takeAiStep(
           }
         }
       }
+
+      if (ab === "angler_lure" && skill.advancedFlex) {
+        // Приманка: стянуть самого опасного врага на толстого удильщика.
+        if (atk.health * 2 >= effectiveBase(atk).hp) {
+          let lureT = -1;
+          let lureSc = -1;
+          for (let j = 0; j < 5; j++) {
+            const s = foe.slots[j];
+            if (!s || s.lure) continue;
+            if (!canPhysicallyAttack(s.cardId, atk.cardId, atk)) continue;
+            let sc = aiThreatOf(s) + s.attack * 2;
+            if (mission.openLanes.includes(j)) sc += 10;
+            // Уже стоящий напротив — приманка почти ничего не меняет.
+            if (j === i) sc -= 14;
+            if (sc > lureSc) {
+              lureSc = sc;
+              lureT = j;
+            }
+          }
+          if (lureT >= 0 && lureSc >= 12) {
+            choices.push({
+              kind: "flex",
+              slot: i,
+              score: (46 + lureSc * 0.5) * fm,
+              flex: { type: "lure", toSlot: lureT },
+            });
+          }
+        }
+      }
+    }
+
+    // Левиафан: Затопление не тратит удар — кастуем, когда остальные уже сходили.
+    for (let i = 0; i < 5; i++) {
+      const lev = me.slots[i];
+      if (!lev || lev.health <= 0) continue;
+      if (abilityOf(lev.cardId, lev) !== "leviathan_flood") continue;
+      if (leviathanFloodCastsLeft(lev) <= 0) continue;
+      const nonWater = (u: CreatureInstance) =>
+        getCard(u.cardId).school !== "water";
+      const stillToAct = me.slots.some(
+        (u) => !!u && u.canAttack && nonWater(u),
+      );
+      if (stillToAct) continue;
+      let foeLoss = 0;
+      let ownLoss = 0;
+      for (const u of foe.slots) {
+        if (u && u.health > 0 && nonWater(u)) {
+          foeLoss += Math.min(LEVIATHAN_FLOOD_ATK, u.attack);
+        }
+      }
+      for (const u of me.slots) {
+        if (u && u.health > 0 && nonWater(u)) {
+          ownLoss += Math.min(LEVIATHAN_FLOOD_ATK, u.attack);
+        }
+      }
+      if (foeLoss < 3 || foeLoss - ownLoss < 2) continue;
+      choices.push({
+        kind: "flex",
+        slot: i,
+        score: (52 + (foeLoss - ownLoss) * 5) * fm,
+        flex: { type: "flood" },
+      });
     }
   }
 
@@ -6974,6 +7468,8 @@ export function takeAiStep(
     spawned.paidMana = { ...cost };
     me.slots[best.slot] = spawned;
     syncBoardAuras(me, next.log);
+    trySummonRush(me, spawned, next.log);
+    syncLeviathanFlood(next);
     const up = hostUpgradeLevel(spawned, id);
     if (card.school === "nature") {
       me.natureSummonHpTotal =
@@ -7104,9 +7600,52 @@ export function takeAiStep(
   if (best.kind === "flex") {
     const i = best.slot;
     const atk = me.slots[i];
-    if (!atk || !atk.canAttack) return null;
     const flex = best.flex;
+    if (!atk) return null;
+    // Затопление левиафана не тратит удар — каст возможен и без canAttack.
+    if (flex.type !== "flood" && !atk.canAttack) return null;
     const name = getCard(atk.cardId).name;
+
+    if (flex.type === "flood") {
+      if (leviathanFloodCastsLeft(atk) <= 0) return null;
+      castFlood(next, atk, next.log);
+      pruneLingering(next);
+      next.log = next.log.slice(0, 10);
+      return {
+        state: next,
+        fx: {
+          side: "enemy",
+          kind: "spell",
+          fromSlot: i,
+          cardId: atk.cardId,
+          school: "water",
+        },
+      };
+    }
+
+    if (flex.type === "lure") {
+      const t = foe.slots[flex.toSlot];
+      if (!t) return null;
+      t.lure = {
+        uid: atk.uid,
+        curse: anglerLureCurses(hostUpgradeLevel(atk, atk.cardId)),
+      };
+      atk.canAttack = false;
+      next.log.unshift(
+        `🎣 Соперник: ${name} ставит приманку на ${getCard(t.cardId).name}`,
+      );
+      next.log = next.log.slice(0, 10);
+      return {
+        state: next,
+        fx: {
+          side: "enemy",
+          kind: "spell",
+          fromSlot: i,
+          toSlot: flex.toSlot,
+          cardId: atk.cardId,
+        },
+      };
+    }
 
     if (flex.type === "angel_buff") {
       const t = me.slots[flex.toSlot];
@@ -7265,13 +7804,16 @@ export function takeAiStep(
       if (manaCostTotal(cost) <= 0 || !canPay(me.mana, cost)) return null;
       payMana(me.mana, cost);
       me.graveyard.splice(pick.index, 1);
-      me.slots[flex.toSlot] = spawnCreature(
+      const raisedAi = spawnCreature(
         cardId,
         next.rules,
         battleUpgradeLevel(next, "enemy", cardId),
       );
+      me.slots[flex.toSlot] = raisedAi;
       atk.canAttack = false;
       syncBoardAuras(me, next.log);
+      trySummonRush(me, raisedAi, next.log);
+      syncLeviathanFlood(next);
       next.log.unshift(
         `Соперник: ${name} поднимает ${getCard(cardId).name} (−${manaCostTotal(cost)} маны)`,
       );
@@ -7390,7 +7932,21 @@ export function takeAiStep(
     let hitSlots: number[] = [];
     let hitHero = false;
 
-    if (pattern === "melee") {
+    // Приманка удильщика: бьёт только его (AoE заденет и так).
+    const lureCtx = atk.lure;
+    const lureSlot =
+      lureCtx && pattern !== "aoe_all"
+        ? lureSlotFor(atk, me, foe.slots)
+        : null;
+    const aoeHitsLure =
+      !!lureCtx &&
+      pattern === "aoe_all" &&
+      foe.slots.some((s) => s?.uid === lureCtx.uid && s.health > 0);
+
+    if (lureSlot != null) {
+      lureStrike(me, foe, i, lureSlot, next.log, next);
+      hitSlots = [lureSlot];
+    } else if (pattern === "melee") {
       const block = foe.slots[i];
       if (block && canPhysicallyAttack(atk.cardId, block.cardId, block)) {
         meleeStrike(me, foe, i, i, next.log, next);
@@ -7453,7 +8009,9 @@ export function takeAiStep(
       const names: string[] = [];
       foe.slots.forEach((s, idx) => {
         if (!s || !canPhysicallyAttack(atk.cardId, s.cardId, s)) return;
-        dealToCreature(s, atk.attack, next.log);
+        dealToCreature(s, atk.attack, next.log, undefined, {
+          coverSlots: foe.slots,
+        });
         names.push(getCard(s.cardId).name);
         hitSlots.push(idx);
       });
@@ -7526,6 +8084,7 @@ export function takeAiStep(
       }
     }
 
+    if (lureCtx) finishLure(atk, lureSlot != null || aoeHitsLure, next.log);
     pruneLingering(next);
     next.log = next.log.slice(0, 10);
     checkWinner(next);
