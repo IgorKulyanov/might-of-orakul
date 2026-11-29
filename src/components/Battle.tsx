@@ -212,6 +212,11 @@ type Props = {
     youRolled?: boolean;
     foeRolled?: boolean;
     ended?: boolean;
+    /** Связь: ты / соперник. */
+    selfOnline?: boolean;
+    foeOnline?: boolean;
+    /** До какого момента ждём возврат соперника (epoch ms). */
+    reconnectDeadline?: number | null;
     rollDice?: () => void;
     /** Подтянуть стол с сервера, пока крутится кубик. */
     sync?: () => void;
@@ -1294,7 +1299,16 @@ export function Battle({
     setState(next);
     rememberDeaths(before, next);
     setPhase(next.active === "you" ? "you" : "enemy");
-    setPvpAwaiting(false);
+    // Не снимаем блок по каждому sync-снимку — только если стол реально сдвинулся.
+    const moved =
+      matchOver ||
+      before.active !== next.active ||
+      before.turn !== next.turn ||
+      before.log[0] !== next.log[0] ||
+      before.you.hp !== next.you.hp ||
+      before.enemy.hp !== next.enemy.hp ||
+      before.you.mana !== next.you.mana;
+    if (moved) setPvpAwaiting(false);
     if (!matchOver && lock.current && next.active === "you") return;
     setBusy(false);
     lock.current = false;
@@ -1406,7 +1420,6 @@ export function Battle({
     if (deferFoeFx) {
       pendingExternalRef.current = externalState;
       setPhase(externalState.active === "you" ? "you" : "enemy");
-      setPvpAwaiting(false);
       return;
     }
     commitExternalState(externalState);
@@ -3641,6 +3654,41 @@ export function Battle({
           >
             {sfxOff ? "🔇" : "🔊"}
           </button>
+          {network && !state.winner ? (
+            <div
+              className={`pvp-timer-pill ${
+                network.selfOnline === false ? "is-urgent" : ""
+              }`}
+              title="Твоя связь с сервером"
+            >
+              {network.selfOnline === false ? "ты: нет связи" : "ты: онлайн"}
+            </div>
+          ) : null}
+          {network && !state.winner ? (
+            <div
+              className={`pvp-timer-pill ${
+                network.foeOnline === false ? "is-urgent is-foe" : "is-foe"
+              }`}
+              title={
+                network.foeOnline === false
+                  ? "Соперник без связи — ждём возврата"
+                  : "Соперник на связи"
+              }
+            >
+              {network.foeOnline === false
+                ? `враг: ждём${
+                    network.reconnectDeadline
+                      ? ` ${Math.max(
+                          0,
+                          Math.ceil(
+                            (network.reconnectDeadline - Date.now()) / 1000,
+                          ),
+                        )}с`
+                      : ""
+                  }`
+                : "враг: онлайн"}
+            </div>
+          ) : null}
           {network && turnLeftSec != null && !state.winner ? (
             <div
               className={`pvp-timer-pill ${

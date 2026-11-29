@@ -102,13 +102,22 @@ export type PvpClientMsg =
   | { type: "roll_dice" }
   /** Клиент просит актуальный снимок стола (жеребьёвка / пропущенный пакет). */
   | { type: "sync" }
-  | { type: "action"; action: PvpAction };
+  | { type: "action"; action: PvpAction; actionId?: string }
+  /**
+   * Возврат в свой бой после F5/обрыва — без проверки колоды.
+   * Сервер ищет место по userId в комнате code.
+   */
+  | { type: "rejoin"; code: string; token: string }
+  /** Пульс клиента — сервер отвечает pong. */
+  | { type: "ping"; t?: number };
 
 /** Лимит хода PvP (сек) и сколько авто-пропусков до поражения. */
 export const PVP_TURN_SEC = 60;
 export const PVP_MAX_TIMEOUTS = 5;
 /** После броска обоих — сколько держим результат на экране. */
 export const PVP_OPENING_MS = 2400;
+/** Сколько ждём возврата в бой после обрыва (сервер и клиент). */
+export const PVP_RECONNECT_MS = 90_000;
 
 export type OpeningDice = {
   host: number;
@@ -228,9 +237,18 @@ export type PvpServerMsg =
        */
       fx?: BattleFx;
       fxSeq?: number;
+      /** Ты на связи (этот сокет). */
+      youOnline?: boolean;
+      /** Соперник на связи. */
+      foeOnline?: boolean;
+      /** Когда соперник пропал (epoch ms), если offline. */
+      foeOfflineSince?: number | null;
+      /** До какого момента ждём возврат соперника (epoch ms). */
+      reconnectDeadline?: number | null;
     }
   | { type: "error"; message: string }
   | { type: "peer_left"; message: string }
+  | { type: "pong"; t?: number }
   | {
       /** В очереди поиска: старт ±PVP_MATCH_LEVEL_DELTA, потом расширение. */
       type: "queued";

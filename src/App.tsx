@@ -135,11 +135,17 @@ import {
 import { PvpSocket } from "./game/pvpClient";
 import {
   PVP_MAX_TIMEOUTS,
+  PVP_RECONNECT_MS,
   PVP_TURN_SEC,
   type PvpSeat,
   type PvpServerMsg,
   type SeatOpeningDice,
 } from "./game/pvpProtocol";
+import {
+  clearPvpRoom,
+  loadPvpRoom,
+  savePvpRoom,
+} from "./game/pvpSession";
 import { startBattleMusic, startMenuMusic, unlockSfx } from "./game/sfx";
 import { detectTelegramUser } from "./game/telegram";
 import type { BattleState, Faction, OwnedState } from "./game/types";
@@ -157,6 +163,13 @@ type PvpClock = {
   needRoll: boolean;
   youRolled: boolean;
   foeRolled: boolean;
+};
+
+type PvpLink = {
+  selfOnline: boolean;
+  foeOnline: boolean;
+  foeOfflineSince: number | null;
+  reconnectDeadline: number | null;
 };
 
 type Screen =
@@ -943,12 +956,21 @@ export default function App() {
     youRolled: false,
     foeRolled: false,
   });
+  const [pvpLink, setPvpLink] = useState<PvpLink>({
+    selfOnline: true,
+    foeOnline: true,
+    foeOfflineSince: null,
+    reconnectDeadline: null,
+  });
   const pvpSocketRef = useRef<PvpSocket | null>(null);
   const pvpSettledRef = useRef(false);
   const pvpBattleSeqRef = useRef(0);
   /** Код комнаты — для возврата в бой после звонка/свёртки. */
   const pvpRoomCodeRef = useRef<string | null>(null);
   const pvpReconnectingRef = useRef(false);
+  /** Блокировка двойной отправки хода, пока сервер не подтвердил новый seq. */
+  const pvpSendLockRef = useRef<{ seq: number; at: number } | null>(null);
+  const pvpAutoRejoinTriedRef = useRef(false);
   const userRef = useRef(user);
   userRef.current = user;
   /** Не перезапускать FX на догон-пакетах с тем же fxSeq (300/900ms / sync). */
@@ -980,15 +1002,35 @@ export default function App() {
     if (msg.type === "battle") {
       const finished = Boolean(msg.matchEnded) || Boolean(msg.state.winner);
       if (pvpSettledRef.current && !finished) return;
-      if (finished) pvpSettledRef.current = true;
+      if (finished) {
+        pvpSettledRef.current = true;
+        clearPvpRoom();
+      }
       const seq = msg.battleSeq ?? 0;
       // Старый снимок не разблокирует ход: только clock/state с seq >= текущего.
       if (seq > 0 && seq < pvpBattleSeqRef.current && !finished) return;
       if (seq > pvpBattleSeqRef.current) pvpBattleSeqRef.current = seq;
+      const lock = pvpSendLockRef.current;
+      if (lock && seq > lock.seq) pvpSendLockRef.current = null;
+      if (msg.code) {
+        pvpRoomCodeRef.current = msg.code;
+        savePvpRoom(msg.code, msg.youAre, userRef.current?.login);
+      }
+      setPvpSeat(msg.youAre);
       setPvpState({
         ...msg.state,
         // Сервер — истина по чьему ходу; не оставляем «залипший» ход с прошлого пакета.
         active: msg.state.active,
+      });
+      setPvpLink({
+        selfOnline: msg.youOnline !== false,
+        foeOnline: msg.foeOnline !== false,
+        foeOfflineSince: msg.foeOfflineSince ?? null,
+        reconnectDeadline:
+          msg.reconnectDeadline ??
+          (msg.foeOfflineSince != null
+            ? msg.foeOfflineSince + PVP_RECONNECT_MS
+            : null),
       });
       if (
         msg.fx &&
@@ -1020,9 +1062,14 @@ export default function App() {
             (msg.youWon ? "Победа!" : "Поражение"))
           : c.endMessage,
       }));
+      if (screenRef.current !== "battle_pvp") {
+        setScreen("battle_pvp");
+      }
     }
     if (msg.type === "ended") {
       pvpSettledRef.current = true;
+      clearPvpRoom();
+      pvpSendLockRef.current = null;
       setPvpClock((c) => ({
         ...c,
         turnEndsAt: null,
@@ -1044,6 +1091,14 @@ export default function App() {
       });
     }
     if (msg.type === "peer_left" || msg.type === "error") {
+      const deadRoom =
+        /комната не найдена|бой уже закончился|не твой бой/i.test(
+          msg.message || "",
+        );
+      if (deadRoom) {
+        clearPvpRoom();
+        pvpRoomCodeRef.current = null;
+      }
       setPvpState((s) =>
         s
           ? {
@@ -1052,27 +1107,49 @@ export default function App() {
             }
           : s,
       );
+      if (/соперник без связи|ждём/i.test(msg.message || "")) {
+        setPvpLink((l) => ({
+          ...l,
+          foeOnline: false,
+          foeOfflineSince: l.foeOfflineSince ?? Date.now(),
+          reconnectDeadline:
+            l.reconnectDeadline ?? Date.now() + PVP_RECONNECT_MS,
+        }));
+      }
+      if (/соперник вернулся/i.test(msg.message || "")) {
+        setPvpLink((l) => ({
+          ...l,
+          foeOnline: true,
+          foeOfflineSince: null,
+          reconnectDeadline: null,
+        }));
+      }
     }
   };
 
-  /** После звонка/свёртки: новый сокет + join по коду комнаты. */
+  /** После звонка/свёртки/F5: новый сокет + rejoin по коду комнаты. */
   const reconnectPvpBattle = async () => {
     if (pvpReconnectingRef.current || pvpSettledRef.current) return;
-    if (screenRef.current !== "battle_pvp") return;
-    const code = pvpRoomCodeRef.current;
+    const code =
+      pvpRoomCodeRef.current ||
+      loadPvpRoom(userRef.current?.login)?.code ||
+      null;
     const t = token ?? getToken();
     if (!code || !t) return;
     const live = pvpSocketRef.current;
-    if (live?.connected) {
+    if (live?.connected && screenRef.current === "battle_pvp") {
       try {
+        live.ping();
         live.sync();
         unlockSfx();
+        setPvpLink((l) => ({ ...l, selfOnline: true }));
       } catch {
         /* fall through to full reconnect */
       }
       if (live.connected) return;
     }
     pvpReconnectingRef.current = true;
+    setPvpLink((l) => ({ ...l, selfOnline: false }));
     setPvpState((s) =>
       s
         ? {
@@ -1093,20 +1170,12 @@ export default function App() {
         void reconnectPvpBattle();
       });
       await next.connect(t, handlePvpServerMsg);
-      const o = ownedRef.current;
-      const u = userRef.current;
-      next.join({
-        mode: "join",
-        code,
-        token: t,
-        heroId: activeHeroId(o),
-        deck: battleDeck(o),
-        name: u?.displayName ?? u?.login ?? "Игрок",
-        level: playerLevel(o),
-        skills: o.oracleSkillLoadout,
-      });
+      pvpRoomCodeRef.current = code;
+      next.rejoin(code, t);
+      setPvpLink((l) => ({ ...l, selfOnline: true }));
       unlockSfx();
     } catch {
+      setPvpLink((l) => ({ ...l, selfOnline: false }));
       setPvpState((s) =>
         s
           ? {
@@ -1123,21 +1192,33 @@ export default function App() {
     }
   };
 
-  // Пока бой — тянем стол; при обрыве/возврате с звонка — reconnect.
+  // Пока бой — тянем стол + пульс; при обрыве/возврате с звонка — reconnect.
   useEffect(() => {
     if (screen !== "battle_pvp") return;
     const tick = () => {
       if (pvpSettledRef.current) return;
       const sock = pvpSocketRef.current;
       if (!sock?.connected) {
+        setPvpLink((l) => ({ ...l, selfOnline: false }));
+        void reconnectPvpBattle();
+        return;
+      }
+      const age = sock.linkAgeMs();
+      if (age != null && age > 12_000) {
+        setPvpLink((l) => ({ ...l, selfOnline: false }));
         void reconnectPvpBattle();
         return;
       }
       try {
+        sock.ping();
         sock.sync();
+        setPvpLink((l) => ({ ...l, selfOnline: true }));
       } catch {
+        setPvpLink((l) => ({ ...l, selfOnline: false }));
         void reconnectPvpBattle();
       }
+      const lock = pvpSendLockRef.current;
+      if (lock && Date.now() - lock.at > 2500) pvpSendLockRef.current = null;
     };
     tick();
     const id = window.setInterval(tick, 1000);
@@ -1158,6 +1239,31 @@ export default function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen, pvpMatchKey]);
+
+  // После F5/закрытия вкладки — сразу вернуть в тот же бой.
+  useEffect(() => {
+    if (boot || !token || !user) return;
+    if (user.needsEmailVerify) return;
+    if (pvpAutoRejoinTriedRef.current) return;
+    if (screenRef.current === "battle_pvp" && pvpStateRef.current) return;
+    const stored = loadPvpRoom(user.login);
+    if (!stored) return;
+    pvpAutoRejoinTriedRef.current = true;
+    pvpRoomCodeRef.current = stored.code;
+    pvpSettledRef.current = false;
+    pvpFledRef.current = false;
+    setPvpSeat(stored.seat);
+    setPvpMatchKey((n) => n + 1);
+    setScreen("battle_pvp");
+    setPvpLink({
+      selfOnline: false,
+      foeOnline: true,
+      foeOfflineSince: null,
+      reconnectDeadline: null,
+    });
+    void reconnectPvpBattle();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boot, token, user?.login]);
 
   // Пульс «онлайн» для админки (раз в ~30с + при смене экрана).
   useEffect(() => {
@@ -1803,7 +1909,9 @@ export default function App() {
       }
       pvpFledRef.current = true;
       pvpSettledRef.current = true;
+      clearPvpRoom();
       pvpRoomCodeRef.current = null;
+      pvpSendLockRef.current = null;
       const flee = recordPvpFlee();
       const t = token ?? getToken();
       if (t) {
@@ -1839,8 +1947,16 @@ export default function App() {
       /* ignore */
     }
     pvpSocketRef.current = null;
+    clearPvpRoom();
     pvpRoomCodeRef.current = null;
+    pvpSendLockRef.current = null;
     setPvpState(null);
+    setPvpLink({
+      selfOnline: true,
+      foeOnline: true,
+      foeOfflineSince: null,
+      reconnectDeadline: null,
+    });
     setPvpClock({
       turnEndsAt: null,
       yourTimeouts: 0,
@@ -2530,6 +2646,28 @@ export default function App() {
     );
   }
 
+  if (screen === "battle_pvp" && !pvpState) {
+    return (
+      <div className="auth-screen">
+        <p className="hint">Восстанавливаем бой…</p>
+        <p className="hint" style={{ opacity: 0.75 }}>
+          Если стол не появится за ~20 сек — зайди в Мульти ещё раз.
+        </p>
+        <button
+          type="button"
+          className="ghost"
+          onClick={() => {
+            clearPvpRoom();
+            pvpRoomCodeRef.current = null;
+            setScreen("multi");
+          }}
+        >
+          ← В мульти
+        </button>
+      </div>
+    );
+  }
+
   if (screen === "battle_pvp" && pvpState && pvpSocketRef.current) {
     const sock = pvpSocketRef.current;
     return (
@@ -2546,7 +2684,13 @@ export default function App() {
         remoteFx={pvpRemoteFx}
         network={{
           sendAction: (action) => {
+            const lock = pvpSendLockRef.current;
+            if (lock && Date.now() - lock.at < 2500) return;
             try {
+              pvpSendLockRef.current = {
+                seq: pvpBattleSeqRef.current,
+                at: Date.now(),
+              };
               sock.action(action);
               // Догоняем стол у обоих — мало ли пакет battle потерялся.
               window.setTimeout(() => {
@@ -2557,7 +2701,7 @@ export default function App() {
                 }
               }, 400);
             } catch {
-              /* ignore */
+              pvpSendLockRef.current = null;
             }
           },
           turnEndsAt: pvpClock.turnEndsAt,
@@ -2571,6 +2715,9 @@ export default function App() {
           youRolled: pvpClock.youRolled,
           foeRolled: pvpClock.foeRolled,
           ended: Boolean(pvpClock.endMessage),
+          selfOnline: pvpLink.selfOnline,
+          foeOnline: pvpLink.foeOnline,
+          reconnectDeadline: pvpLink.reconnectDeadline,
           rollDice: () => {
             try {
               sock.rollDice();
@@ -2641,13 +2788,22 @@ export default function App() {
           pvpSettledRef.current = false;
           pvpBattleSeqRef.current = 0;
           pvpRemoteFxSeqRef.current = 0;
+          pvpSendLockRef.current = null;
           pvpRoomCodeRef.current = code;
           pvpReconnectingRef.current = false;
+          pvpAutoRejoinTriedRef.current = true;
           pvpSocketRef.current = socket;
+          savePvpRoom(code, youAre, userRef.current?.login);
           setPvpMatchKey((n) => n + 1);
           setPvpSeat(youAre);
           setPvpState(state);
           setPvpRemoteFx(null);
+          setPvpLink({
+            selfOnline: true,
+            foeOnline: true,
+            foeOfflineSince: null,
+            reconnectDeadline: null,
+          });
           setPvpClock({
             turnEndsAt,
             yourTimeouts,

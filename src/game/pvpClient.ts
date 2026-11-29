@@ -50,6 +50,9 @@ export class PvpSocket {
   private token: string | null = null;
   /** Какой URL реально открыт — для диагностики десинка. */
   endpoint: string | null = null;
+  /** Последнее входящее сообщение — для индикатора связи. */
+  lastMsgAt = 0;
+  private actionSeq = 0;
 
   setHandler(onMessage: (m: PvpServerMsg) => void) {
     this.onMsg = onMessage;
@@ -133,12 +136,14 @@ export class PvpSocket {
       ws.onmessage = (ev) => {
         try {
           const msg = JSON.parse(String(ev.data)) as PvpServerMsg;
+          this.lastMsgAt = Date.now();
           if (!settled && msg.type === "hello") {
             settled = true;
             window.clearTimeout(timer);
             resolve();
             return;
           }
+          if (msg.type === "pong") return;
           this.onMsg?.(msg);
         } catch {
           /* ignore */
@@ -231,11 +236,36 @@ export class PvpSocket {
     this.send({ type: "sync" });
   }
 
+  /** Вернуться в бой после F5 — без колоды/имени. */
+  rejoin(code: string, token: string) {
+    this.send({
+      type: "rejoin",
+      code: String(code).trim().toUpperCase(),
+      token,
+    });
+  }
+
+  ping() {
+    try {
+      this.send({ type: "ping", t: Date.now() });
+    } catch {
+      /* ignore */
+    }
+  }
+
   action(action: PvpAction) {
-    this.send({ type: "action", action });
+    this.actionSeq += 1;
+    const actionId = `a${this.actionSeq}_${Math.random().toString(36).slice(2, 8)}`;
+    this.send({ type: "action", action, actionId });
   }
 
   get connected() {
     return this.ws?.readyState === WebSocket.OPEN;
+  }
+
+  /** Сколько мс назад был пакет с сервера (null = ещё не было). */
+  linkAgeMs(): number | null {
+    if (!this.lastMsgAt) return null;
+    return Date.now() - this.lastMsgAt;
   }
 }

@@ -12,6 +12,7 @@ import {
   isSeatTurn,
   PVP_MAX_TIMEOUTS,
   PVP_OPENING_MS,
+  PVP_RECONNECT_MS,
   PVP_TURN_SEC,
   pvpOpeningView,
   pvpQueueBand,
@@ -71,6 +72,8 @@ type Room = {
   lastFx: { host: BattleFx | null; guest: BattleFx | null; seq: number } | null;
   /** Ход на паузе: игрок свернул игру (звонок) — ждём reconnect. */
   turnPausedForReconnect: boolean;
+  /** Недавние actionId по месту — отсекаем двойной клик. */
+  seenActions: { host: string[]; guest: string[] };
 };
 
 const rooms = new Map<string, Room>();
@@ -81,8 +84,9 @@ const ROOM_TTL_MS = 2 * 60 * 60 * 1000;
 /** Сколько держим место в лобби после обрыва (Telegram / сворачивание). */
 const LOBBY_RECONNECT_MS = 5 * 60 * 1000;
 /** В бою: звонок/сворачивание — не сдаём сразу, ждём возврата. */
-const BATTLE_RECONNECT_MS = 90_000;
+const BATTLE_RECONNECT_MS = PVP_RECONNECT_MS;
 const TURN_MS = PVP_TURN_SEC * 1000;
+const SEEN_ACTIONS_CAP = 32;
 
 function makeSeat(
   partial: Omit<SeatPlayer, "online" | "disconnectedAt" | "ready"> & {
@@ -430,6 +434,8 @@ function softDisconnectSeat(room: Room, seat: PvpSeat, ws: WebSocket) {
         type: "error",
         message: "Соперник без связи — ждём до ~1.5 мин (звонок/свёртка)",
       });
+      const peerSeat: PvpSeat = seat === "host" ? "guest" : "host";
+      send(peer.ws, battlePayload(room, peerSeat, { includeFx: false }));
     }
     return;
   }
@@ -485,6 +491,13 @@ function battlePayload(
       ? fxPack.host
       : fxPack.guest
     : null;
+  const me = seat === "host" ? room.host : room.guest;
+  const foe = seat === "host" ? room.guest : room.host;
+  const foeOnline = seatOnline(foe);
+  const foeOfflineSince =
+    !foeOnline && foe?.disconnectedAt != null ? foe.disconnectedAt : null;
+  const reconnectDeadline =
+    foeOfflineSince != null ? foeOfflineSince + BATTLE_RECONNECT_MS : null;
   return {
     type: "battle",
     code: room.code,
@@ -508,6 +521,10 @@ function battlePayload(
     endMessage: endMsg?.message,
     fx: seatFx ?? undefined,
     fxSeq: seatFx && fxPack ? fxPack.seq : undefined,
+    youOnline: seatOnline(me),
+    foeOnline,
+    foeOfflineSince,
+    reconnectDeadline,
   };
 }
 
@@ -896,6 +913,7 @@ function getOrCreate(code: string): Room | null {
       battleSeq: 0,
       lastFx: null,
       turnPausedForReconnect: false,
+      seenActions: { host: [], guest: [] },
     };
     rooms.set(code, room);
   }
@@ -953,7 +971,8 @@ function gcRooms() {
       }
       if (!rooms.has(code)) continue;
     } else if (!winnerSeat(room.battle)) {
-      // Бой: слишком долго без связи после звонка/свёртки → поражение.
+      // Бой: слишком долго без связи → поражение тому, кто пропал раньше.
+      const timedOut: { seat: PvpSeat; at: number }[] = [];
       for (const seat of ["host", "guest"] as const) {
         const p = seat === "host" ? room.host : room.guest;
         if (
@@ -962,14 +981,18 @@ function gcRooms() {
           p.disconnectedAt != null &&
           now - p.disconnectedAt > BATTLE_RECONNECT_MS
         ) {
-          pvpFail("BATTLE_RECONNECT_TIMEOUT", {
-            room: code,
-            seat,
-            ms: now - p.disconnectedAt,
-          });
-          finishForfeit(room, seat, "disconnect");
-          break;
+          timedOut.push({ seat, at: p.disconnectedAt });
         }
+      }
+      if (timedOut.length) {
+        timedOut.sort((a, b) => a.at - b.at);
+        const first = timedOut[0]!;
+        pvpFail("BATTLE_RECONNECT_TIMEOUT", {
+          room: code,
+          seat: first.seat,
+          ms: now - first.at,
+        });
+        finishForfeit(room, first.seat, "disconnect");
       }
       if (!rooms.has(code)) continue;
     }
@@ -991,7 +1014,7 @@ function gcRooms() {
   }
 }
 
-setInterval(gcRooms, 15_000).unref?.();
+setInterval(gcRooms, 5_000).unref?.();
 
 export function getPvpLiveStats(): {
   rooms: number;
@@ -1120,14 +1143,107 @@ export function attachPvp(authLookup: AuthLookup): WebSocketServer {
         return;
       }
 
-      // sync/roll_dice не режем — иначе жеребьёвка навечно просит бросок.
-      const skipRl = msg.type === "sync" || msg.type === "roll_dice";
+      // sync/roll_dice/ping/rejoin не режем — иначе жеребьёвка/возврат ломаются.
+      const skipRl =
+        msg.type === "sync" ||
+        msg.type === "roll_dice" ||
+        msg.type === "ping" ||
+        msg.type === "rejoin";
       if (!skipRl) {
         const rl = rateLimit(`ws:${connId}`, 40, 5_000);
         if (!rl.ok) {
           send(ws, { type: "error", message: "Слишком много сообщений" });
           return;
         }
+      }
+
+      if (msg.type === "ping") {
+        send(ws, { type: "pong", t: msg.t });
+        return;
+      }
+
+      if (msg.type === "rejoin") {
+        const user = resolveUser(msg.token);
+        if (!user) {
+          send(ws, {
+            type: "error",
+            message: "Нужен вход — выйди и войди в аккаунт снова",
+          });
+          return;
+        }
+        const code = String(msg.code || "")
+          .trim()
+          .toUpperCase()
+          .replace(/[^A-Z0-9]/g, "")
+          .slice(0, 8);
+        if (code.length < 3) {
+          send(ws, { type: "error", message: "Код комнаты слишком короткий" });
+          return;
+        }
+        const room = rooms.get(code) ?? null;
+        if (!room || !room.battle) {
+          send(ws, {
+            type: "error",
+            message: "Бой уже закончился или комната не найдена",
+          });
+          return;
+        }
+        const reclaimSeat: PvpSeat | null =
+          room.host?.userId === user.id
+            ? "host"
+            : room.guest?.userId === user.id
+              ? "guest"
+              : null;
+        if (!reclaimSeat) {
+          send(ws, {
+            type: "error",
+            message: "Это не твой бой — зайди своим аккаунтом",
+          });
+          return;
+        }
+        leaveCurrentRoom("leave");
+        removeFromQueue(ws);
+        const old = reclaimSeat === "host" ? room.host! : room.guest!;
+        if (old.ws !== ws && isWsOpen(old.ws)) {
+          try {
+            send(old.ws, {
+              type: "error",
+              message: "Вход с другого окна — этот канал закрыт",
+            });
+          } catch {
+            /* ignore */
+          }
+          try {
+            old.ws.close();
+          } catch {
+            /* ignore */
+          }
+        }
+        old.ws = ws;
+        old.online = true;
+        old.disconnectedAt = null;
+        bindSocketRoom(ws, code);
+        if (room.turnPausedForReconnect && !winnerSeat(room.battle)) {
+          room.turnPausedForReconnect = false;
+          scheduleTurnTimer(room);
+        }
+        send(ws, battlePayload(room, reclaimSeat));
+        if (winnerSeat(room.battle) && !room.endedSent) {
+          const win = winnerSeat(room.battle)!;
+          send(ws, endMessage(reclaimSeat, win, room.endReason ?? "combat"));
+          room.endedSent = true;
+        }
+        const peer = reclaimSeat === "host" ? room.guest : room.host;
+        if (peer && isWsOpen(peer.ws)) {
+          send(peer.ws, {
+            type: "error",
+            message: "Соперник вернулся в бой",
+          });
+          const peerSeat: PvpSeat =
+            reclaimSeat === "host" ? "guest" : "host";
+          send(peer.ws, battlePayload(room, peerSeat, { includeFx: false }));
+        }
+        return;
       }
 
       if (msg.type === "cancel_queue") {
@@ -1468,6 +1584,21 @@ export function attachPvp(authLookup: AuthLookup): WebSocketServer {
         }
         unlockOpeningIfDue(room);
         const action = msg.action as PvpAction;
+        const actionId = String(
+          (msg as { actionId?: unknown }).actionId || "",
+        ).slice(0, 64);
+        if (actionId) {
+          if (!room.seenActions) room.seenActions = { host: [], guest: [] };
+          const seen = room.seenActions[seat];
+          if (seen.includes(actionId)) {
+            send(ws, battlePayload(room, seat, { includeFx: false }));
+            return;
+          }
+          seen.push(actionId);
+          if (seen.length > SEEN_ACTIONS_CAP) {
+            seen.splice(0, seen.length - SEEN_ACTIONS_CAP);
+          }
+        }
         if (room.openingPhase !== "done") {
           send(ws, { type: "error", message: "Сначала бросьте кубики" });
           broadcastBattle(room);
@@ -1581,7 +1712,7 @@ export function attachPvp(authLookup: AuthLookup): WebSocketServer {
         /* ignore */
       }
     }
-  }, 25_000);
+  }, 10_000);
   wss.on("close", () => clearInterval(heartbeat));
 
   console.log(
