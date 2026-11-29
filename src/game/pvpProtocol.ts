@@ -35,11 +35,12 @@ import type { AttackTarget, BattleState } from "./types";
 import {
   flipBattle,
   isSeatTurn,
+  maskForSeat,
   viewForSeat,
   type PvpSeat,
 } from "./pvpFlip";
 export type { PvpSeat };
-export { flipBattle, isSeatTurn, viewForSeat };
+export { flipBattle, isSeatTurn, maskForSeat, viewForSeat };
 
 /** Стартовая разница уровней для автопоиска живого соперника. */
 export const PVP_MATCH_LEVEL_DELTA = 5;

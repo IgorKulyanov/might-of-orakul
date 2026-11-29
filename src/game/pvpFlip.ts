@@ -2,12 +2,34 @@ import type { BattleState } from "./types";
 
 export type PvpSeat = "host" | "guest";
 
+/** Заглушка в сетевом снимке: id карты не отдаём клиенту. */
+export const PVP_HIDDEN_CARD = "__hidden__";
+
 function flipSide(
   side: "you" | "enemy" | undefined,
 ): "you" | "enemy" | undefined {
   if (side === "you") return "enemy";
   if (side === "enemy") return "you";
   return side;
+}
+
+function hideDeckOrder(deck: string[]): string[] {
+  return deck.map(() => PVP_HIDDEN_CARD);
+}
+
+/**
+ * Снимок для браузера: свои карты в руке видны; чужая рука/колоды —
+ * только длина (рубашки). Истина остаётся в host-frame на сервере.
+ */
+export function maskForSeat(view: BattleState): BattleState {
+  const next = structuredClone(view) as BattleState;
+  // Порядок своей колоды тоже не светим — иначе F12 = знание добора.
+  next.you.deck = hideDeckOrder(next.you.deck);
+  next.enemy.deck = hideDeckOrder(next.enemy.deck);
+  if (next.you.revealEnemyHandTurns <= 0) {
+    next.enemy.hand = next.enemy.hand.map(() => PVP_HIDDEN_CARD);
+  }
+  return next;
 }
 
 /** Host-frame: host=you, guest=enemy. Flip so viewer is always you. */

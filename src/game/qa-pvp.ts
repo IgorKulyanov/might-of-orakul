@@ -7,12 +7,14 @@ import { botDeckForLevel } from "./botDeck";
 import {
   applyPvpAction,
   applySeatAction,
+  maskForSeat,
   pvpOpeningView,
   startPvpBattle,
   viewForSeat,
   type PvpAction,
   type PvpSeat,
 } from "./pvpProtocol";
+import { PVP_HIDDEN_CARD } from "./pvpFlip";
 import type { BattleState, ManaPool } from "./types";
 import type { QaFail } from "./qa";
 
@@ -40,7 +42,35 @@ function factionMana(s: BattleState, seat: PvpSeat): number {
   return v.you.mana[v.you.faction] ?? 0;
 }
 
+/** Браузер не должен получать чужие id карт / порядок колоды. */
+function fogOk(host: BattleState): string | null {
+  for (const seat of ["host", "guest"] as const) {
+    const raw = viewForSeat(host, seat);
+    const masked = maskForSeat(raw);
+    if (masked.you.revealEnemyHandTurns <= 0) {
+      if (
+        masked.enemy.hand.some((id) => id !== PVP_HIDDEN_CARD) &&
+        masked.enemy.hand.length > 0
+      ) {
+        return `${seat}: в снимке утекла рука врага`;
+      }
+    }
+    if (masked.enemy.deck.some((id) => id !== PVP_HIDDEN_CARD)) {
+      return `${seat}: в снимке утекла колода врага`;
+    }
+    if (masked.you.deck.some((id) => id !== PVP_HIDDEN_CARD)) {
+      return `${seat}: в снимке утекла своя колода (порядок добора)`;
+    }
+    if (masked.you.hand.join(",") !== raw.you.hand.join(",")) {
+      return `${seat}: маска испортила свою руку`;
+    }
+  }
+  return null;
+}
+
 function viewsOk(host: BattleState): string | null {
+  const fog = fogOk(host);
+  if (fog) return fog;
   const h = viewForSeat(host, "host");
   const g = viewForSeat(host, "guest");
   if (h.you.hp !== g.enemy.hp) {

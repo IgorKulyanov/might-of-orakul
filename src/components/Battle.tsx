@@ -3873,14 +3873,22 @@ export function Battle({
               {state.enemy.hand.length === 0 ? (
                 <span className="enemy-hand-reveal-empty">пусто</span>
               ) : (
-                state.enemy.hand.map((id, i) => (
-                  <div
-                    key={`enemy-hand-${i}-${id}`}
-                    className="enemy-hand-reveal-card"
-                  >
-                    <CardView cardId={id} compact flippable />
-                  </div>
-                ))
+                state.enemy.hand.map((id, i) =>
+                  !id || id === "__hidden__" ? (
+                    <div
+                      key={`enemy-hand-${i}-back`}
+                      className="enemy-hand-reveal-card is-back"
+                      aria-label="Скрытая карта"
+                    />
+                  ) : (
+                    <div
+                      key={`enemy-hand-${i}-${id}`}
+                      className="enemy-hand-reveal-card"
+                    >
+                      <CardView cardId={id} compact flippable />
+                    </div>
+                  ),
+                )
               )}
             </div>
           </div>

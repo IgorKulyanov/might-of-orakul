@@ -27,6 +27,7 @@ import {
   type PvpSeat,
   type PvpServerMsg,
 } from "../src/game/pvpProtocol.ts";
+import { maskForSeat } from "../src/game/pvpFlip.ts";
 import type { BattleState } from "../src/game/types.ts";
 import { rateLimit, sanitizeDisplayName, sanitizeHeroId } from "./security.js";
 
@@ -502,8 +503,10 @@ function battlePayload(
     type: "battle",
     code: room.code,
     youAre: seat,
-    // JSON-клон: structuredClone иногда падает на столе и рвёт broadcast.
-    state: JSON.parse(JSON.stringify(viewForSeat(battle, seat))) as BattleState,
+    // Маска: чужая рука/колоды не уходят в браузер (F12 не подглядит).
+    state: JSON.parse(
+      JSON.stringify(maskForSeat(viewForSeat(battle, seat))),
+    ) as BattleState,
     yourTurn: isSeatTurn(battle, seat),
     battleSeq: room.battleSeq,
     turnEndsAt: matchEnded ? null : room.turnEndsAt,
