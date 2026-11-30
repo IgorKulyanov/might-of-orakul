@@ -1322,6 +1322,17 @@ export default function App() {
     }
   }, [boot, token, user?.login, owned.homeFaction]);
 
+  // Сервер/другой ПК уже выбрал школу — увести с карты троп в мир.
+  useEffect(() => {
+    if (boot || !token || !user) return;
+    if (!owned.homeFaction) return;
+    setScreen((s) =>
+      s === "school_trails" || s === "school_pick" || s === "prologue"
+        ? "menu"
+        : s,
+    );
+  }, [boot, token, user?.login, owned.homeFaction]);
+
   // Музыку не автозапускаем: тихий вход. Боевой трек — только если уже включили в ⚙.
   useEffect(() => {
     if (boot) return;
@@ -1399,7 +1410,25 @@ export default function App() {
         );
         updateCachedUser(flagged);
         setUser(flagged);
-        setOwned(mergeOwnedFromServer(flagged));
+        const merged = mergeOwnedFromServer(flagged);
+        setOwned(merged);
+        // Кэш мог быть «искатель», а сервер уже в мире — не оставлять на тропах.
+        if (merged.homeFaction || flagged.owned?.homeFaction) {
+          setScreen((s) =>
+            s === "school_trails" ||
+            s === "prologue" ||
+            s === "school_pick" ||
+            s === "menu"
+              ? "menu"
+              : s,
+          );
+        } else if (!merged.homeFaction) {
+          setScreen((s) =>
+            s === "menu" || s === "cabinet" || s === "collection"
+              ? "school_trails"
+              : s,
+          );
+        }
       } catch (e) {
         const status =
           e && typeof e === "object" && "status" in e

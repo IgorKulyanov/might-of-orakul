@@ -1141,9 +1141,29 @@ app.put(
               user.login,
             );
           } else {
-            // После wipe/«в тропы» не даём вернуть школу/уровень из старого кэша.
-            // Тропы (1…5 без homeFaction) — ок: искатель играет заново.
-            if (wipeId > 0 && prevBlank && incoming?.homeFaction) {
+            // После wipe не пускаем СТАРЫЙ мир из кэша (ур.3+).
+            // Свежий выпуск с троп: ур.1 + школа + черновик этой школы — пускаем.
+            const incLevel = Number(incoming?.level) || 1;
+            const incHome = incoming?.homeFaction
+              ? String(incoming.homeFaction)
+              : "";
+            const incDraft =
+              incHome &&
+              incoming?.schoolTrailDrafts &&
+              typeof incoming.schoolTrailDrafts === "object"
+                ? incoming.schoolTrailDrafts[incHome]
+                : null;
+            const legitGraduate =
+              Boolean(incHome) &&
+              incLevel <= 1 &&
+              Array.isArray(incDraft) &&
+              incDraft.length > 0;
+            if (
+              wipeId > 0 &&
+              prevBlank &&
+              incoming?.homeFaction &&
+              !legitGraduate
+            ) {
               console.warn(
                 "[orakul] stripped post-wipe homeFaction via PUT /api/me",
                 user.login,
@@ -1154,11 +1174,7 @@ app.put(
                 heroId: "hero_life",
               };
             }
-            if (
-              wipeId > 0 &&
-              prevBlank &&
-              (Number(incoming?.level) || 1) > 1
-            ) {
+            if (wipeId > 0 && prevBlank && incLevel > 1 && !legitGraduate) {
               incoming = { ...incoming, level: 1, xp: 0 };
             }
             user.owned = sanitizeOwned(incoming, user.owned);
