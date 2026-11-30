@@ -209,15 +209,21 @@ function rebuildUnlocked(
   const starters = starterIds(heroId);
   const pool = new Set(allStarterPoolIds());
   const bought = new Set(purchased ?? []);
+  const neutrals = new Set<string>(NEUTRAL_CREATURE_IDS);
   const kept = (prevUnlocked ?? []).filter(
-    (id) => bought.has(id) || !pool.has(id) || starters.includes(id),
+    (id) =>
+      bought.has(id) ||
+      !pool.has(id) ||
+      starters.includes(id) ||
+      neutrals.has(id),
   );
-  return [...new Set([...starters, ...kept])];
+  // Тропа: 3 нейтрала всегда остаются после выбора школы.
+  return [...new Set([...NEUTRAL_CREATURE_IDS, ...starters, ...kept])];
 }
 
 /**
  * Убрать чужие бесплатные старты из коллекции (иначе кейс становится солянкой школ).
- * Купленное и карты вне стартового пула оставляем.
+ * Купленное, карты вне «старого пула» и нейтралы тропы — оставляем.
  */
 function scrubCollectionForHero(
   heroId: string,
@@ -228,13 +234,34 @@ function scrubCollectionForHero(
   const starters = new Set(starterIds(heroId));
   const pool = new Set(allStarterPoolIds());
   const bought = new Set(purchased ?? []);
+  const neutrals = new Set<string>(NEUTRAL_CREATURE_IDS);
   const cleaned: Record<string, number> = {};
   for (const [id, n] of Object.entries(collection)) {
     if ((n ?? 0) <= 0) continue;
-    if (pool.has(id) && !starters.has(id) && !bought.has(id)) continue;
+    if (
+      pool.has(id) &&
+      !starters.has(id) &&
+      !bought.has(id) &&
+      !neutrals.has(id)
+    ) {
+      continue;
+    }
     cleaned[id] = Math.min(maxCopiesForCard(id), Math.floor(Number(n)) || 0);
   }
-  return mergeCollection(cleaned, starterCollectionForFaction(faction));
+  return mergeCollection(
+    cleaned,
+    mergeCollection(neutralStarterCollection(), starterCollectionForFaction(faction)),
+  );
+}
+
+/** Если сейв/смена героя срезала нейтралов из колоды — вернуть в начало. */
+function ensureTrailNeutralsInDeck(
+  deck: string[],
+  collection: Record<string, number>,
+): string[] {
+  const hasNeutral = NEUTRAL_CREATURE_IDS.some((id) => deck.includes(id));
+  if (hasNeutral) return normalizeDeck(deck, collection);
+  return normalizeDeck([...NEUTRAL_CREATURE_IDS, ...deck], collection);
 }
 
 function withNeutralOnboardingDefaults(parsed: OwnedState): OwnedState {
@@ -346,9 +373,17 @@ function withDefaults(parsed: OwnedState): OwnedState {
     decks[id] = normalizeDeck(list ?? [], collection);
   }
   if (!decks.starter) decks.starter = [];
-  // Пустая / слишком короткая колода → стартовая школы
+  // Пустая / слишком короткая колода → нейтралы тропы + старт школы
   if (decks.starter.length < MIN_DECK_SIZE) {
-    decks.starter = normalizeDeck(starterDeckForFaction(faction), collection);
+    decks.starter = normalizeDeck(
+      [
+        ...NEUTRAL_CREATURE_IDS,
+        ...starterDeckForFaction(faction).filter((id) => id !== "hero_mana"),
+      ],
+      collection,
+    );
+  } else {
+    decks.starter = ensureTrailNeutralsInDeck(decks.starter, collection);
   }
 
   const progress = normalizeProgress({
@@ -1152,9 +1187,14 @@ export function setHero(owned: OwnedState, heroId: string): OwnedState {
   // Только если колода реально пустая/короткая — не затирать собранную при смене облика
   if ((decks.starter?.length ?? 0) < MIN_DECK_SIZE) {
     decks.starter = normalizeDeck(
-      starterDeckForFaction(hero.faction),
+      [
+        ...NEUTRAL_CREATURE_IDS,
+        ...starterDeckForFaction(hero.faction).filter((id) => id !== "hero_mana"),
+      ],
       collection,
     );
+  } else {
+    decks.starter = ensureTrailNeutralsInDeck(decks.starter, collection);
   }
   const next: OwnedState = {
     ...owned,
