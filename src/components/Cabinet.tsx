@@ -176,22 +176,6 @@ export function Cabinet({
     return () => window.removeEventListener("keydown", onKey);
   }, [skillsOpen]);
 
-  // Очки = (уровень−1) − купленные умения. Пересчёт при входе в кабинет и при открытии панели.
-  useEffect(() => {
-    const next = applySkillStateToOwned(owned, hero.faction);
-    if (
-      next.willPoints !== owned.willPoints ||
-      next.level !== owned.level ||
-      next.xp !== owned.xp ||
-      JSON.stringify(next.oracleSkillsOwned) !==
-        JSON.stringify(owned.oracleSkillsOwned)
-    ) {
-      onChange(next);
-    }
-    // один раз на вход / смену героя — не гоняем цикл на каждый owned
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hero.id, skillsOpen]);
-
   useEffect(() => {
     if (!calibrating) saveBookLayout(bookLayout);
   }, [bookLayout, calibrating]);
@@ -226,6 +210,23 @@ export function Cabinet({
   const xpNeed = xpToNextLevel(level);
   const deckId = owned.activeDeckId;
   const hero = getHero(activeHeroId(owned));
+
+  // Очки = (уровень−1) − купленные умения. Пересчёт при входе в кабинет и при открытии панели.
+  useEffect(() => {
+    const next = applySkillStateToOwned(owned, hero.faction);
+    if (
+      next.willPoints !== owned.willPoints ||
+      next.level !== owned.level ||
+      next.xp !== owned.xp ||
+      JSON.stringify(next.oracleSkillsOwned) !==
+        JSON.stringify(owned.oracleSkillsOwned)
+    ) {
+      onChange(next);
+    }
+    // один раз на вход / смену героя — не гоняем цикл на каждый owned
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hero.id, skillsOpen]);
+
   const epic = hero.tier === "epic";
   const hp = orakulBattleHp(hero.faction, level, hero.tier);
   const manaBonus =
