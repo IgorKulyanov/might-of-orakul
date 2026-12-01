@@ -1480,6 +1480,15 @@ export function Battle({
     skillId: string;
     mode: "enemy" | "ally" | "ally_empty" | "enemy_shift";
   } | null>(null);
+  /** Читаемая карточка умения (лог на мобилке скрыт — туда не пишем). */
+  const [skillInspect, setSkillInspect] = useState<{
+    id: string;
+    name: string;
+    text: string;
+    kind: "active" | "passive";
+    side: "you" | "enemy";
+    canCast: boolean;
+  } | null>(null);
   const lock = useRef(false);
   const rewarded = useRef(false);
   /** Сколько своих заклинаний сыграли в этом бою (дейлики / одноразовые). */
@@ -3650,7 +3659,8 @@ export function Battle({
     const school = summonSchoolOf("you");
     const summonPlay = isSummonPlayFx("you");
     const oracleTarget = oracleTargetsSlot("you", slot);
-    // Красная тряска только когда ВРАГ бьёт эту карту. Свои бафы/оракул — нет.
+    // Красная тряска только когда ВРАГ бьёт эту карту.
+    // Не на kind:"play": иначе призыв врага в слот N трясёт твою карту напротив.
     return {
       lunge: !!attacking && motion === "melee",
       nod: !!attacking && motion !== "melee",
@@ -3658,7 +3668,7 @@ export function Battle({
         !!fx &&
         !fx.oracleCast &&
         fx.side === "enemy" &&
-        fx.kind !== "heal" &&
+        (fx.kind === "lunge" || fx.kind === "spell") &&
         !fx.allyTarget &&
         (!!fx.hitSlots?.includes(slot) || fx.toSlot === slot),
       poisonBurst: impact === "poison",
@@ -3698,12 +3708,12 @@ export function Battle({
     return {
       lunge: !!attacking && motion === "melee",
       nod: !!attacking && motion !== "melee",
-      // Красная тряска только от ТВОЕГО урона по врагу — не от его бафов/умений.
+      // Красная тряска только от ТВОЕГО урона по врагу — не от призыва/бафов.
       hit:
         !!fx &&
         !fx.oracleCast &&
         fx.side === "you" &&
-        fx.kind !== "heal" &&
+        (fx.kind === "lunge" || fx.kind === "spell") &&
         !fx.allyTarget &&
         (!!fx.hitSlots?.includes(slot) || fx.toSlot === slot),
       poisonBurst: impact === "poison",
@@ -4339,9 +4349,14 @@ export function Battle({
                   aria-label={`${def.name}: ${def.text}`}
                   onClick={(e) => {
                     e.stopPropagation();
-                    pushHint(
-                      `Враг · ${def.name}${def.kind === "passive" ? " (пассив)" : ""}: ${def.text}`,
-                    );
+                    setSkillInspect({
+                      id: def.id,
+                      name: def.name,
+                      text: def.text,
+                      kind: def.kind,
+                      side: "enemy",
+                      canCast: false,
+                    });
                   }}
                 >
                   <SkillIcon icon={def.icon} size={18} />
@@ -4781,22 +4796,28 @@ export function Battle({
                   key={def.id}
                   type="button"
                   className={`oracle-skill-slot ${isActive ? "is-active-skill" : "is-passive-skill"} ${used ? "is-used" : ""} ${muted ? "is-used" : ""} ${aiming ? "is-aiming" : ""}`}
-                  disabled={actionBlocked || !isActive || used || muted}
+                  disabled={false}
                   title={
                     muted
                       ? `${def.name}: умения заглушены (адские наручники)`
                       : `${def.name}: ${def.text}`
                   }
                   onClick={() => {
-                    if (!isActive) {
-                      pushHint(`${def.name} (пассив)`);
-                      return;
-                    }
-                    if (muted) {
-                      pushHint("Умения оракула заглушены");
-                      return;
-                    }
-                    onOracleSkillClick(def.id);
+                    const canCast =
+                      isActive &&
+                      !used &&
+                      !muted &&
+                      !actionBlocked;
+                    setSkillInspect({
+                      id: def.id,
+                      name: def.name,
+                      text: muted
+                        ? "Умения оракула заглушены (адские наручники)."
+                        : def.text,
+                      kind: def.kind,
+                      side: "you",
+                      canCast,
+                    });
                   }}
                 >
                   <SkillIcon icon={def.icon} size={20} />
@@ -5171,6 +5192,56 @@ export function Battle({
           </div>
         ) : null}
       </div>
+
+      {skillInspect ? (
+        <div
+          className={`skill-inspect ${
+            skillInspect.side === "enemy" ? "is-enemy" : "is-you"
+          }`}
+          role="dialog"
+          aria-modal="true"
+          aria-label={skillInspect.name}
+        >
+          <button
+            type="button"
+            className="skill-inspect-backdrop"
+            aria-label="Закрыть"
+            onClick={() => setSkillInspect(null)}
+          />
+          <div className="skill-inspect-card">
+            <div className="skill-inspect-head">
+              <strong>{skillInspect.name}</strong>
+              <span className="skill-inspect-tag">
+                {skillInspect.side === "enemy" ? "враг · " : ""}
+                {skillInspect.kind === "passive" ? "пассив" : "актив"}
+              </span>
+            </div>
+            <p className="skill-inspect-text">{skillInspect.text}</p>
+            <div className="skill-inspect-actions">
+              {skillInspect.canCast ? (
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => {
+                    const id = skillInspect.id;
+                    setSkillInspect(null);
+                    onOracleSkillClick(id);
+                  }}
+                >
+                  Применить
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => setSkillInspect(null)}
+              >
+                Закрыть
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {actionBannerLabel ? (
         <div
