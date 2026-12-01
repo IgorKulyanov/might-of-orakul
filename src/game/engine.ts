@@ -164,6 +164,22 @@ function hostUpgradeLevel(
   return defaultUpgradeLevel(cardId ?? host?.cardId ?? "");
 }
 
+/** Скидка воде: −1 water у следующей карты школы воды (1× за бой). */
+function consumeOracleWaterDiscount(
+  caster: PlayerState,
+  cardId: string,
+  log: string[],
+): void {
+  if (!caster.oracleWaterDiscount) return;
+  try {
+    if (getCard(cardId).school !== "water") return;
+  } catch {
+    return;
+  }
+  caster.oracleWaterDiscount = false;
+  log.unshift(`${caster.name}: скидка воде (−1 маны воды)`);
+}
+
 /** Стоимость карты с учётом правил боя (тяжёлые заклинания и т.п.). */
 export function battleManaCost(
   state: BattleState,
@@ -191,6 +207,14 @@ export function battleManaCost(
     if (!isManaRampSpell(effects)) {
       cost = heavySpellCost(cardId, cost, caster.faction);
     }
+  }
+  // Пассив «Скидка воде»: −1 маны воды на следующую карту воды.
+  if (
+    caster.oracleWaterDiscount &&
+    card.school === "water" &&
+    (cost.water ?? 0) > 0
+  ) {
+    cost = { ...cost, water: (cost.water ?? 0) - 1 };
   }
   return cost;
 }
@@ -3689,6 +3713,7 @@ export function playCard(
       return next;
     }
     payMana(me.mana, cost);
+    consumeOracleWaterDiscount(me, cardId, next.log);
     me.hand.splice(handIndex, 1);
     const spawned = spawnCreature(
       cardId,
@@ -3872,6 +3897,7 @@ export function playCard(
       return next;
     }
     payMana(me.mana, cost);
+    consumeOracleWaterDiscount(me, cardId, next.log);
     me.hand.splice(handIndex, 1);
     const linger = isLingeringSpell(cardId);
     const baseEffects =
@@ -7514,9 +7540,11 @@ export function takeAiStep(
 
   if (best.kind === "creature") {
     const card = getCard(me.hand[best.hi]!);
-    const cost = card.manaCost ?? {};
+    const id = me.hand[best.hi]!;
+    const cost = battleManaCost(next, id);
     payMana(me.mana, cost);
-    const id = me.hand.splice(best.hi, 1)[0]!;
+    consumeOracleWaterDiscount(me, id, next.log);
+    me.hand.splice(best.hi, 1);
     const spawned = spawnCreature(
       id,
       next.rules,
@@ -8377,6 +8405,7 @@ export function playMarionette(
   }
 
   payMana(me.mana, cost);
+  consumeOracleWaterDiscount(me, cardId, next.log);
   me.hand.splice(handIndex, 1);
   const dmg = outgoingDamage(foe, puppet.attack);
 
@@ -8496,6 +8525,7 @@ export function playGuardianBond(
     return next;
   }
   payMana(me.mana, cost);
+  consumeOracleWaterDiscount(me, cardId, next.log);
   me.hand.splice(handIndex, 1);
   const bond = resolveSpellEffects(
     cardId,

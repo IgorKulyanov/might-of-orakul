@@ -763,5 +763,9 @@ export function applyOracleSkillBattleStart(state: BattleState): void {
         );
       }
     }
+    // Скидка воде: 1× за бой, флаг «заряжена» до первой карты воды.
+    if (hasEquippedSkill(p, "discount")) {
+      p.oracleWaterDiscount = true;
+    }
   }
 }

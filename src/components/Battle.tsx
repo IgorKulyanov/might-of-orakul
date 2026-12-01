@@ -4327,17 +4327,25 @@ export function Battle({
                 fx.side === "enemy" &&
                 fx.oracleSkillName === def.name;
               return (
-                <div
+                <button
                   key={def.id}
+                  type="button"
                   className={`oracle-skill-slot is-readonly ${
                     def.kind === "active"
                       ? "is-active-skill"
                       : "is-passive-skill"
                   } ${used ? "is-used" : ""} ${casting ? "is-casting" : ""}`}
                   title={`${def.name}: ${def.text}`}
+                  aria-label={`${def.name}: ${def.text}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    pushHint(
+                      `Враг · ${def.name}${def.kind === "passive" ? " (пассив)" : ""}: ${def.text}`,
+                    );
+                  }}
                 >
                   <SkillIcon icon={def.icon} size={18} />
-                </div>
+                </button>
               );
             })}
           </div>

@@ -334,6 +334,14 @@ export function buyOracleSkill(
   };
   // Очки пересчитаются из уровня − покупок.
   next = applySkillStateToOwned(next, faction);
+  // Сразу в свободный слот боя — иначе «купил, а в бою нет».
+  const loadout = [...(next.oracleSkillLoadout ?? [])] as (string | null)[];
+  while (loadout.length < SKILL_LOADOUT_SIZE) loadout.push(null);
+  if (!loadout.includes(skillId)) {
+    const empty = loadout.findIndex((id) => !id);
+    if (empty >= 0) loadout[empty] = skillId;
+  }
+  next = { ...next, oracleSkillLoadout: loadout };
   return { owned: next, ok: true };
 }
 
