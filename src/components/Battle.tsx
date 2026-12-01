@@ -105,8 +105,12 @@ import {
 import { pickBattleTable } from "../game/battleTables";
 import {
   BURN_LINGER_MS,
+  ORACLE_CAST_IMPACT_MS,
+  ORACLE_CAST_MS,
   POISON_LINGER_MS,
+  buildOracleSkillFx,
   burnImpactLayers,
+  collectOraclePopups,
   fxSequence,
   impactToSprite,
   missileVisual,
@@ -114,11 +118,13 @@ import {
   schoolTone,
   shouldFlyMissile,
   type FxSpriteKind,
+  type OraclePopup,
 } from "../game/battleVfx";
 import {
   defaultUpgradeLevel,
   isUpgradeableCard,
 } from "../game/cardUpgrades";
+import { botSkillsFor, makeBotRng } from "../game/botDeck";
 import { castOracleSkill } from "../game/oracleSkillCombat";
 import { getSkill } from "../game/oracleSkills";
 import { trackSpellCastsForDailies } from "../game/dailies";
@@ -248,6 +254,34 @@ type Props = {
 };
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** Человекочитаемое «что сейчас делает» по FX — не голое «действует». */
+function describeBattleAction(fx: BattleFx | null | undefined): string | null {
+  if (!fx) return null;
+  if (fx.oracleCast && fx.oracleSkillName) {
+    return `Умение: ${fx.oracleSkillName}`;
+  }
+  const card = fx.cardId ? tryGetCard(fx.cardId) : null;
+  const name = card?.name;
+  if (fx.kind === "play") {
+    return name ? `Выкладывает «${name}»` : "Выкладывает карту";
+  }
+  if (fx.kind === "spell") {
+    return name ? `Колдует «${name}»` : "Колдует";
+  }
+  if (fx.kind === "heal") {
+    return name ? `«${name}»: лечит / усиливает` : "Лечение";
+  }
+  if (fx.kind === "lunge") {
+    const tgt = fx.hitHero
+      ? "по оракулу"
+      : fx.hitSlots && fx.hitSlots.length > 1
+        ? "по нескольким"
+        : "по карте";
+    return name ? `«${name}» бьёт ${tgt}` : `Бьёт ${tgt}`;
+  }
+  return null;
+}
 
 type FxImpact =
   | "arrow"
@@ -765,6 +799,203 @@ function BattleMissile({
   );
 }
 
+/** Подписи «что сделало умение» над слотом / оракулом. */
+function OraclePopupLayer({
+  popups,
+  boardRef,
+}: {
+  popups: OraclePopup[];
+  boardRef: RefObject<HTMLDivElement | null>;
+}) {
+  const [pos, setPos] = useState<
+    Record<string, { x: number; y: number }>
+  >({});
+
+  useLayoutEffect(() => {
+    let cancelled = false;
+    let raf = 0;
+    const place = (attempt: number) => {
+      if (cancelled) return;
+      const board = boardRef.current;
+      if (!board) {
+        if (attempt < 8) raf = window.requestAnimationFrame(() => place(attempt + 1));
+        return;
+      }
+      const br = board.getBoundingClientRect();
+      const next: Record<string, { x: number; y: number }> = {};
+      for (const p of popups) {
+        const sel =
+          p.slot == null
+            ? p.side === "you"
+              ? ".you-oracle-bar .oracle-face"
+              : ".enemy-oracle-bar .oracle-face"
+            : `[data-board-drop="${p.side}:${p.slot}"]`;
+        const node = board.querySelector(sel);
+        if (!node) continue;
+        const r = node.getBoundingClientRect();
+        next[p.key] = {
+          x: r.left + r.width / 2 - br.left,
+          y: r.top + r.height * 0.28 - br.top,
+        };
+      }
+      if (!cancelled) setPos(next);
+      if (Object.keys(next).length < popups.length && attempt < 10) {
+        raf = window.requestAnimationFrame(() => place(attempt + 1));
+      }
+    };
+    place(0);
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(raf);
+    };
+  }, [boardRef, popups]);
+
+  if (!popups.length) return null;
+  return (
+    <div className="oracle-popup-layer" aria-hidden>
+      {popups.map((p) => {
+        const at = pos[p.key];
+        if (!at) return null;
+        return (
+          <span
+            key={p.key}
+            className={`oracle-popup is-${p.tone}`}
+            style={{ left: at.x, top: at.y }}
+          >
+            {p.text}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Луч умения оракула: короткий вверх от портрета → вниз на цель. */
+function OracleCastBeam({
+  fx,
+  boardRef,
+}: {
+  fx: BattleFx;
+  boardRef: RefObject<HTMLDivElement | null>;
+}) {
+  const [geom, setGeom] = useState<{
+    color: string;
+    up: { x: number; y: number };
+    downs: Array<{ x: number; y: number; key: string }>;
+  } | null>(null);
+
+  useLayoutEffect(() => {
+    let cancelled = false;
+    let raf = 0;
+    const run = (attempt: number) => {
+      if (cancelled) return;
+      const board = boardRef.current;
+      if (!board) {
+        if (attempt < 8) raf = window.requestAnimationFrame(() => run(attempt + 1));
+        return;
+      }
+      const boardRect = board.getBoundingClientRect();
+      const mid = (node: Element | null) => {
+        if (!node) return null;
+        const r = node.getBoundingClientRect();
+        return {
+          x: r.left + r.width / 2 - boardRect.left,
+          y: r.top + r.height / 2 - boardRect.top,
+        };
+      };
+      const casterSel =
+        fx.side === "you"
+          ? ".you-oracle-bar .oracle-face"
+          : ".enemy-oracle-bar .oracle-face";
+      const caster = mid(board.querySelector(casterSel));
+      if (!caster) {
+        if (attempt < 10) raf = window.requestAnimationFrame(() => run(attempt + 1));
+        return;
+      }
+
+      const ally = !!fx.allyTarget || fx.kind === "heal";
+      const unitSide = ally
+        ? fx.side
+        : fx.side === "you"
+          ? "enemy"
+          : "you";
+      const heroSel = ally
+        ? fx.side === "you"
+          ? ".you-oracle-bar .oracle-face"
+          : ".enemy-oracle-bar .oracle-face"
+        : fx.side === "you"
+          ? ".enemy-oracle-bar .oracle-face"
+          : ".you-oracle-bar .oracle-face";
+
+      const downs: Array<{ x: number; y: number; key: string }> = [];
+      const slots =
+        Array.isArray(fx.hitSlots) && fx.hitSlots.length
+          ? fx.hitSlots
+          : fx.toSlot != null
+            ? [fx.toSlot]
+            : [];
+      for (const slot of slots) {
+        const pt = mid(
+          board.querySelector(`[data-board-drop="${unitSide}:${slot}"]`),
+        );
+        if (pt) downs.push({ ...pt, key: `s${slot}` });
+      }
+      if (fx.hitHero || downs.length === 0) {
+        const pt = mid(board.querySelector(heroSel)) ?? caster;
+        downs.push({ ...pt, key: "hero" });
+      }
+
+      const school = fx.school;
+      const color =
+        school && school in SCHOOL_COLOR
+          ? SCHOOL_COLOR[school as Faction]
+          : "#c9a227";
+      if (!cancelled) setGeom({ color, up: caster, downs });
+    };
+    raf = window.requestAnimationFrame(() => run(0));
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(raf);
+    };
+  }, [boardRef, fx]);
+
+  if (!geom) return null;
+  return (
+    <div
+      className={`oracle-cast-layer school-${fx.school ?? "neutral"}`}
+      style={{ ["--oracle-cast" as string]: geom.color }}
+      aria-hidden
+    >
+      <span
+        className="oracle-cast-up"
+        style={{ left: geom.up.x, top: geom.up.y }}
+      />
+      {geom.downs.map((d, i) => (
+        <span
+          key={d.key}
+          className="oracle-cast-down"
+          style={{
+            left: d.x,
+            top: d.y,
+            animationDelay: `${0.26 + i * 0.05}s`,
+          }}
+        />
+      ))}
+      {geom.downs.map((d, i) => (
+        <span
+          key={`imp-${d.key}`}
+          className="oracle-cast-impact"
+          style={{
+            left: d.x,
+            top: d.y,
+            animationDelay: `${0.42 + i * 0.05}s`,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
 function BoardCard({
   creature,
   selected,
@@ -780,6 +1011,7 @@ function BoardCard({
   summonCast,
   summonSchool,
   heal,
+  oracleTarget,
   dying,
   onClick,
 }: {
@@ -800,6 +1032,8 @@ function BoardCard({
   summonCast?: boolean;
   summonSchool?: Faction | null;
   heal?: boolean;
+  /** Цель активного умения оракула. */
+  oracleTarget?: boolean;
   dying?: boolean;
   onClick: () => void;
 }) {
@@ -883,6 +1117,7 @@ function BoardCard({
         summonCast ? "is-summon-caster" : "",
         glowSchool ? schoolTone(glowSchool) : "",
         heal ? "is-heal" : "",
+        oracleTarget ? "is-oracle-target" : "",
         dying ? "is-dying" : "",
       ]
         .filter(Boolean)
@@ -1012,6 +1247,16 @@ export function Battle({
 }: Props) {
   const bootBattle = () => {
     if (externalState) return externalState;
+    const foeFaction = getHero(enemyHeroId).faction;
+    const foeSkills =
+      Array.isArray(enemyOracleSkills) &&
+      enemyOracleSkills.some((id) => typeof id === "string" && id)
+        ? enemyOracleSkills
+        : botSkillsFor(
+            foeFaction,
+            enemyLevel,
+            makeBotRng((aiSeed ?? 1) ^ 0x5a11),
+          );
     const raw = createBattle(
       yourDeck,
       enemyDeck,
@@ -1021,7 +1266,7 @@ export function Battle({
       yourLevel,
       enemyLevel,
       "you",
-      { youSkills: oracleSkills, enemySkills: enemyOracleSkills },
+      { youSkills: oracleSkills, enemySkills: foeSkills },
     );
     if (aiPersona) raw.aiPersona = aiPersona;
     if (aiSeed != null) raw.aiSeed = aiSeed;
@@ -1066,6 +1311,9 @@ export function Battle({
   const impactGateTimer = useRef<number | null>(null);
   const [dying, setDying] = useState<DyingGhost[]>([]);
   const dyingTimers = useRef<number[]>([]);
+  /** Подписи эффекта умения оракула (+атака, −HP, УБРАН…). */
+  const [oraclePopups, setOraclePopups] = useState<OraclePopup[]>([]);
+  const oraclePopupTimers = useRef<number[]>([]);
   const boardRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [pvpAwaiting, setPvpAwaiting] = useState(false);
@@ -1345,25 +1593,34 @@ export function Battle({
             nextFx.toSlot != null ||
             (Array.isArray(nextFx.hitSlots) && nextFx.hitSlots.length > 0)) &&
           shouldFlyMissile(nextFx));
+      const oracleCast = !!nextFx.oracleCast;
       if (impactGateTimer.current != null) {
         window.clearTimeout(impactGateTimer.current);
         impactGateTimer.current = null;
       }
       if (!battleMountedRef.current) break;
       setImpactReady(false);
+      if (oracleCast) {
+        impactGateTimer.current = window.setTimeout(() => {
+          setImpactReady(true);
+          impactGateTimer.current = null;
+        }, ORACLE_CAST_IMPACT_MS);
+      }
       const foeSpell = nextFx.kind === "spell" && !!nextFx.cardId;
       // Заклинание: сначала крупно в лицо, стол (ряд магии) — после.
-      const windup = foeSpell
-        ? 1100
-        : flying
-          ? missileFlightMs(nextFx)
-          : nextFx.kind === "lunge"
-            ? nextFx.motion === "melee" || !nextFx.motion
-              ? 220
-              : 180
-            : nextFx.kind === "play"
-              ? 160
-              : 140;
+      const windup = oracleCast
+        ? ORACLE_CAST_IMPACT_MS
+        : foeSpell
+          ? 1100
+          : flying
+            ? missileFlightMs(nextFx)
+            : nextFx.kind === "lunge"
+              ? nextFx.motion === "melee" || !nextFx.motion
+                ? 220
+                : 180
+              : nextFx.kind === "play"
+                ? 160
+                : 140;
       setFx(nextFx);
       playActionSfx(nextFx, before);
       await sleep(windup);
@@ -1374,20 +1631,23 @@ export function Battle({
       if (pendingExternalRef.current === item.atState) {
         pendingExternalRef.current = null;
       }
+      if (oracleCast) showOraclePopups(before, item.atState);
       const arrow = flying && nextFx.motion === "ranged";
-      const totalHold = foeSpell
-        ? 1400
-        : arrow
-          ? Math.max(1200, windup + 780)
-          : nextFx.hitHero && nextFx.kind !== "heal"
-            ? 1100
-            : flying
-              ? Math.max(1000, windup + 480)
-              : nextFx.kind === "lunge"
-                ? 800
-                : nextFx.kind === "play"
-                  ? 700
-                  : 800;
+      const totalHold = oracleCast
+        ? ORACLE_CAST_MS + 80
+        : foeSpell
+          ? 1400
+          : arrow
+            ? Math.max(1200, windup + 780)
+            : nextFx.hitHero && nextFx.kind !== "heal"
+              ? 1100
+              : flying
+                ? Math.max(1000, windup + 480)
+                : nextFx.kind === "lunge"
+                  ? 800
+                  : nextFx.kind === "play"
+                    ? 700
+                    : 800;
       await sleep(Math.max(100, totalHold - windup));
       if (!battleMountedRef.current) break;
       setFx(null);
@@ -1631,10 +1891,24 @@ export function Battle({
     dyingTimers.current.push(t);
   };
 
+  const showOraclePopups = (before: BattleState, after: BattleState) => {
+    const pops = collectOraclePopups(before, after);
+    if (!pops.length) return;
+    setOraclePopups((prev) => [...prev, ...pops]);
+    const t = window.setTimeout(() => {
+      setOraclePopups((prev) =>
+        prev.filter((p) => !pops.some((x) => x.key === p.key)),
+      );
+    }, 1700);
+    oraclePopupTimers.current.push(t);
+  };
+
   useEffect(() => {
     return () => {
       for (const t of dyingTimers.current) window.clearTimeout(t);
       dyingTimers.current = [];
+      for (const t of oraclePopupTimers.current) window.clearTimeout(t);
+      oraclePopupTimers.current = [];
       if (impactGateTimer.current != null) {
         window.clearTimeout(impactGateTimer.current);
         impactGateTimer.current = null;
@@ -1656,7 +1930,9 @@ export function Battle({
         ? enrichSpellFx(rawFx, before)
         : normalizeBattleFx(rawFx);
     const isSpellCard = nextFx.kind === "spell" && !!nextFx.cardId;
-    const instant = nextFx.kind === "spell" || nextFx.kind === "heal";
+    const oracleCast = !!nextFx.oracleCast;
+    const instant =
+      (nextFx.kind === "spell" || nextFx.kind === "heal") && !oracleCast;
     const online = Boolean(networkRef.current);
     const flying =
       (nextFx.kind === "lunge" &&
@@ -1678,6 +1954,12 @@ export function Battle({
         setImpactReady(true);
         impactGateTimer.current = null;
       }, flight);
+    } else if (oracleCast) {
+      setImpactReady(false);
+      impactGateTimer.current = window.setTimeout(() => {
+        setImpactReady(true);
+        impactGateTimer.current = null;
+      }, ORACLE_CAST_IMPACT_MS);
     } else {
       setImpactReady(true);
     }
@@ -1721,6 +2003,14 @@ export function Battle({
           setFx(null);
           return stateRef.current;
         }
+        // Стол ещё с сервера — локальный preview, чтобы подписи не ждали пакет.
+        if (oracleCast) {
+          try {
+            showOraclePopups(before, run(before));
+          } catch {
+            /* ignore preview */
+          }
+        }
         return stateRef.current;
       }
       let after: BattleState;
@@ -1746,6 +2036,7 @@ export function Battle({
       stateRef.current = after;
       setState(after);
       rememberDeaths(before, after);
+      if (oracleCast) showOraclePopups(before, after);
       playResultSfx(before, after);
       return after;
     };
@@ -1757,34 +2048,40 @@ export function Battle({
       // стола рвёт якоря и снаряд «пропадает» у обоих.
       if (flying && nextFx.kind === "lunge") {
         await sleep(missileFlightMs(nextFx));
+      } else if (oracleCast) {
+        await sleep(ORACLE_CAST_IMPACT_MS);
       }
       apply();
       const arrowStick = flying && nextFx.motion === "ranged";
       const fireBolt =
         flying &&
         (missileVisual(nextFx) === "fire" || nextFx.vfx === "burn");
-      const hold = ownSpell
-        ? Math.max(holdMs, 1200)
-        : instant
-          ? Math.max(holdMs, 900)
-          : flying
-            ? Math.max(
-                holdMs,
-                nextFx.hitHero && nextFx.kind !== "heal"
-                  ? 1600
-                  : fireBolt
-                    ? 1100
-                    : arrowStick
-                      ? 1400
-                      : 1200,
-              )
-            : nextFx.hitHero && nextFx.kind !== "heal"
-              ? Math.max(holdMs, 1400)
-              : holdMs;
+      const hold = oracleCast
+        ? Math.max(holdMs, ORACLE_CAST_MS)
+        : ownSpell
+          ? Math.max(holdMs, 1200)
+          : instant
+            ? Math.max(holdMs, 900)
+            : flying
+              ? Math.max(
+                  holdMs,
+                  nextFx.hitHero && nextFx.kind !== "heal"
+                    ? 1600
+                    : fireBolt
+                      ? 1100
+                      : arrowStick
+                        ? 1400
+                        : 1200,
+                )
+              : nextFx.hitHero && nextFx.kind !== "heal"
+                ? Math.max(holdMs, 1400)
+                : holdMs;
       await sleep(
         flying && nextFx.kind === "lunge"
           ? Math.max(280, hold - missileFlightMs(nextFx))
-          : hold,
+          : oracleCast
+            ? Math.max(280, hold - ORACLE_CAST_IMPACT_MS)
+            : hold,
       );
       setFx(null);
       await sleep(ownSpell ? 80 : 200);
@@ -1805,6 +2102,14 @@ export function Battle({
       await sleep(hold - 1600);
       setFx(null);
       await sleep(280);
+      return;
+    }
+    if (oracleCast) {
+      await sleep(ORACLE_CAST_IMPACT_MS);
+      apply();
+      await sleep(Math.max(holdMs, ORACLE_CAST_MS) - ORACLE_CAST_IMPACT_MS);
+      setFx(null);
+      await sleep(180);
       return;
     }
     if (instant) {
@@ -2462,34 +2767,18 @@ export function Battle({
       return;
     }
     void runLocked(async () => {
-      const def = getSkill(skillId);
-      const isHeal = def?.icon === "heal";
       const healAll = !!extra?.healAll;
-      const allySlots = healAll
+      const allyOccupied = healAll
         ? stateRef.current.you.slots
             .map((c, i) => (c ? i : -1))
             .filter((i) => i >= 0)
-        : targetSlot != null
-          ? [targetSlot]
-          : [];
-      const previewFx =
-        isHeal
-          ? {
-              side: "you" as const,
-              kind: "heal" as const,
-              toSlot: targetSlot ?? undefined,
-              hitSlots: allySlots.length ? allySlots : undefined,
-              hitHero:
-                targetSlot == null &&
-                extra?.toSlot == null &&
-                !healAll,
-            }
-          : {
-              side: "you" as const,
-              kind: "spell" as const,
-              hitHero: targetSlot == null,
-              toSlot: targetSlot ?? undefined,
-            };
+        : undefined;
+      const previewFx = buildOracleSkillFx("you", skillId, {
+        targetSlot,
+        toSlot: extra?.toSlot,
+        healAll,
+        allyOccupiedSlots: allyOccupied,
+      });
       await playFx(
         previewFx,
         (s) =>
@@ -2499,7 +2788,7 @@ export function Battle({
             toSlot: extra?.toSlot,
             healAll: extra?.healAll,
           }),
-        1000,
+        ORACLE_CAST_MS + 120,
         {
           kind: "oracleSkill",
           skillId,
@@ -3273,12 +3562,19 @@ export function Battle({
     cardSide: "you" | "enemy",
   ): FxImpact | null => {
     if (!fx) return null;
-    if (!impactReady && shouldFlyMissile(fx)) return null;
+    if (!impactReady && (shouldFlyMissile(fx) || !!fx.oracleCast)) return null;
     const targeted =
       fx.hitSlots?.includes(slot) ||
       fx.toSlot === slot ||
       (fx.kind === "lunge" && fx.hitHero !== true && fx.toSlot === slot);
     if (!targeted) return null;
+
+    if (fx.oracleCast) {
+      const ally = !!fx.allyTarget || fx.kind === "heal";
+      if (ally ? cardSide !== fx.side : cardSide === fx.side) return null;
+      if (fx.kind === "heal") return "heal";
+      return resolveImpactKind(fx) ?? "magic";
+    }
 
     // Оффенсив всегда на ЧУЖУЮ сторону.
     const offensiveSpell =
@@ -3333,6 +3629,18 @@ export function Battle({
     fx.side === side &&
     (!!fx.summonCast || fx.fromSlot == null);
 
+  const oracleTargetsSlot = (side: "you" | "enemy", slot: number) => {
+    if (!fx?.oracleCast) return false;
+    const unitSide =
+      fx.allyTarget || fx.kind === "heal"
+        ? fx.side
+        : fx.side === "you"
+          ? "enemy"
+          : "you";
+    if (unitSide !== side) return false;
+    return fx.toSlot === slot || !!fx.hitSlots?.includes(slot);
+  };
+
   const yourFx = (slot: number) => {
     const attacking =
       fx?.side === "you" && fx.kind === "lunge" && fx.fromSlot === slot;
@@ -3341,17 +3649,18 @@ export function Battle({
     const landing = playLandingSlots("you");
     const school = summonSchoolOf("you");
     const summonPlay = isSummonPlayFx("you");
+    const oracleTarget = oracleTargetsSlot("you", slot);
+    // Красная тряска только когда ВРАГ бьёт эту карту. Свои бафы/оракул — нет.
     return {
       lunge: !!attacking && motion === "melee",
       nod: !!attacking && motion !== "melee",
       hit:
-        (fx?.side === "enemy" && fx.hitSlots?.includes(slot)) ||
-        (fx?.side === "you" && fx.kind === "heal" && fx.toSlot === slot) ||
-        (fx?.side === "you" &&
-          fx.kind === "spell" &&
-          fx.vfx !== "poison" &&
-          fx.toSlot === slot) ||
-        false,
+        !!fx &&
+        !fx.oracleCast &&
+        fx.side === "enemy" &&
+        fx.kind !== "heal" &&
+        !fx.allyTarget &&
+        (!!fx.hitSlots?.includes(slot) || fx.toSlot === slot),
       poisonBurst: impact === "poison",
       impact,
       playIn: summonPlay && landing.includes(slot),
@@ -3361,7 +3670,10 @@ export function Battle({
         fx.fromSlot === slot,
       summonSchool: school,
       summonTarget: summonPlay && landing.includes(slot),
+      oracleTarget,
       heal:
+        oracleTarget &&
+        (!!fx?.allyTarget || fx?.kind === "heal") ||
         (fx?.side === "you" &&
           fx.kind === "heal" &&
           (fx.fromSlot === slot ||
@@ -3382,15 +3694,18 @@ export function Battle({
     const landing = playLandingSlots("enemy");
     const school = summonSchoolOf("enemy");
     const summonPlay = isSummonPlayFx("enemy");
+    const oracleTarget = oracleTargetsSlot("enemy", slot);
     return {
       lunge: !!attacking && motion === "melee",
       nod: !!attacking && motion !== "melee",
+      // Красная тряска только от ТВОЕГО урона по врагу — не от его бафов/умений.
       hit:
-        (fx?.side === "you" && fx.hitSlots?.includes(slot)) ||
-        (fx?.side === "enemy" &&
-          (fx.kind === "heal" || fx.kind === "spell") &&
-          (fx.toSlot === slot || fx.hitSlots?.includes(slot))) ||
-        false,
+        !!fx &&
+        !fx.oracleCast &&
+        fx.side === "you" &&
+        fx.kind !== "heal" &&
+        !fx.allyTarget &&
+        (!!fx.hitSlots?.includes(slot) || fx.toSlot === slot),
       poisonBurst: impact === "poison",
       impact,
       playIn: summonPlay && landing.includes(slot),
@@ -3400,7 +3715,10 @@ export function Battle({
         fx.fromSlot === slot,
       summonSchool: school,
       summonTarget: summonPlay && landing.includes(slot),
+      oracleTarget,
       heal:
+        oracleTarget &&
+        (!!fx?.allyTarget || fx?.kind === "heal") ||
         (fx?.side === "enemy" &&
           fx.kind === "heal" &&
           (fx.fromSlot === slot ||
@@ -3452,12 +3770,26 @@ export function Battle({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.selectedHand, busy, dropSeq]);
 
+  const enemyActionLabel =
+    fx?.side === "enemy" ? describeBattleAction(fx) : null;
+  const youActionLabel =
+    fx?.side === "you" ? describeBattleAction(fx) : null;
+  const actionBannerLabel =
+    enemyActionLabel ??
+    (fx?.oracleCast ? youActionLabel : null);
+
   const hint = (() => {
     if (network && !state.winner && state.active !== "you") {
-      return "Ход соперника — жди своей очереди";
+      return enemyActionLabel
+        ? `Соперник: ${enemyActionLabel}`
+        : "Ход соперника — жди своей очереди";
     }
-    if (busy && phase === "enemy") return "Ход соперника — смотри анимации";
-    if (busy) return "…";
+    if (busy && phase === "enemy") {
+      return enemyActionLabel
+        ? `Враг: ${enemyActionLabel}`
+        : "Ход соперника…";
+    }
+    if (busy) return youActionLabel ? youActionLabel : "…";
     if (state.selectedHand != null && spellMode === "ally_pair")
       return guardianTankSlot != null
         ? "Взять урон: кликни подопечного (кого защищаем)"
@@ -3583,17 +3915,37 @@ export function Battle({
     return "Существа атакуют со следующего хода после призыва. Поставь карты → «Конец хода».";
   })();
 
+  /** hitHero на своём оракуле (хил/баф себе) vs по врагу. */
+  const hitOwnHero =
+    !!fx?.hitHero && (!!fx.allyTarget || fx.kind === "heal");
+  const hitFoeHero = !!fx?.hitHero && !hitOwnHero;
   const enemyHeroHit =
-    !!fx?.hitHero && fx.side === "you" && fx.kind !== "heal";
+    !fx?.oracleCast &&
+    ((hitFoeHero && fx!.side === "you") ||
+      (hitOwnHero && fx!.side === "enemy" && fx!.kind !== "heal"));
   const youHeroHit =
-    (!!fx?.hitHero && fx.side === "enemy" && fx.kind !== "heal") ||
-    (!!fx?.hitHero && fx.side === "you" && fx.kind === "heal");
+    !fx?.oracleCast &&
+    ((hitFoeHero && fx!.side === "enemy") ||
+      (hitOwnHero && fx!.side === "you"));
   const enemyHeroHeal =
-    !!fx?.hitHero && fx.side === "enemy" && fx.kind === "heal";
+    (hitOwnHero && fx!.side === "enemy" && fx!.kind === "heal") ||
+    (!!fx?.oracleCast &&
+      fx.side === "enemy" &&
+      !!fx.hitHero &&
+      (!!fx.allyTarget || fx.kind === "heal"));
+  const youHeroHeal =
+    (hitOwnHero && fx!.side === "you" && fx!.kind === "heal") ||
+    (!!fx?.oracleCast &&
+      fx.side === "you" &&
+      !!fx.hitHero &&
+      (!!fx.allyTarget || fx.kind === "heal"));
+  const youOracleCasting = !!fx?.oracleCast && fx.side === "you";
+  const enemyOracleCasting = !!fx?.oracleCast && fx.side === "enemy";
   const heroImpact = ((): FxImpact | null => {
     if (!fx?.hitHero) return null;
-    if (!impactReady && shouldFlyMissile(fx)) return null;
+    if (!impactReady && (shouldFlyMissile(fx) || !!fx.oracleCast)) return null;
     if (fx.kind === "heal") return "heal";
+    if (fx.oracleCast) return resolveImpactKind(fx) ?? "magic";
     const kind = resolveImpactKind(fx);
     if (kind === "arrow") return null;
     return kind;
@@ -3883,9 +4235,9 @@ export function Battle({
 
       <div className="board-shell" ref={boardRef}>
         <div className="oracle-bar enemy-oracle-bar" data-tut="enemy-oracle">
-            <button
-              type="button"
-              data-hero-drop="enemy"
+          <button
+            type="button"
+            data-hero-drop="enemy"
             className={`oracle-block ${
               attackTargets.has("hero") ||
               (!busy && spellMode === "enemy_or_hero") ||
@@ -3895,16 +4247,23 @@ export function Battle({
                 marionetteTargetOk(state, marionettePuppet, {
                   kind: "enemy_hero",
                 }))
-                  ? "targetable"
-                  : ""
-            } ${enemyHeroHit || enemyHeroHeal ? "is-hit" : ""} ${
-              heroImpact === "slash" && enemyHeroHit ? "is-slash-hit" : ""
+                ? "targetable"
+                : ""
+            } ${enemyHeroHit ? "is-hit" : ""} ${
+              enemyHeroHeal ? "is-heal" : ""
             } ${
+              heroImpact === "slash" && enemyHeroHit ? "is-slash-hit" : ""
+            } ${enemyOracleCasting ? "is-oracle-casting" : ""} ${
               handDrag?.magnet?.side === "enemy" &&
               handDrag.magnet.slot === "hero"
                 ? "is-magnet"
                 : ""
             }`}
+            style={
+              enemyOracleCasting && fx?.school
+                ? { ["--oracle-cast" as string]: SCHOOL_COLOR[fx.school] }
+                : undefined
+            }
             onClick={onEnemyHero}
           >
             <div className="oracle-face">
@@ -3928,7 +4287,7 @@ export function Battle({
                   <i />
                 </span>
               ) : null}
-                  </div>
+            </div>
             <div className="hero enemy-hero">
               <strong>
                 {enemyHero.name}{" "}
@@ -3944,9 +4303,45 @@ export function Battle({
                 highlight={state.enemy.faction}
                 compact
               />
-                  </div>
+            </div>
           </button>
-                  </div>
+          <div
+            className="oracle-skill-tray is-enemy"
+            aria-label="Умения оракула врага"
+          >
+            {Array.from({ length: 4 }, (_, i) => {
+              const id = (state.enemy.oracleSkillLoadout ?? [])[i] ?? null;
+              const def = id ? getSkill(id) : null;
+              if (!def) {
+                return (
+                  <div
+                    key={`eosk-empty-${i}`}
+                    className="oracle-skill-slot is-empty"
+                    title="Пустой слот"
+                  />
+                );
+              }
+              const used = Boolean(state.enemy.oracleSkillUsed?.[def.id]);
+              const casting =
+                !!fx?.oracleCast &&
+                fx.side === "enemy" &&
+                fx.oracleSkillName === def.name;
+              return (
+                <div
+                  key={def.id}
+                  className={`oracle-skill-slot is-readonly ${
+                    def.kind === "active"
+                      ? "is-active-skill"
+                      : "is-passive-skill"
+                  } ${used ? "is-used" : ""} ${casting ? "is-casting" : ""}`}
+                  title={`${def.name}: ${def.text}`}
+                >
+                  <SkillIcon icon={def.icon} size={18} />
+                </div>
+              );
+            })}
+          </div>
+        </div>
 
       <div className="board">
         {state.you.revealEnemyHandTurns > 0 ? (
@@ -3986,7 +4381,11 @@ export function Battle({
         <div className="board-lane enemy-lane">
           <div className="row-label enemy-label">
             Противник
-            {phase === "enemy" && <span className="phase-tag">действует</span>}
+            {phase === "enemy" ? (
+              <span className="phase-tag">
+                {enemyActionLabel ?? "ходит…"}
+              </span>
+            ) : null}
           </div>
           <div className="board-lane-main">
             <div className="board-lane-side left" aria-hidden />
@@ -4085,6 +4484,7 @@ export function Battle({
                               : null
                           }
                           heal={anim.heal}
+                          oracleTarget={anim.oracleTarget}
                           onClick={() => onEnemySlot(i)}
                         />
                       ) : ghost ? (
@@ -4237,6 +4637,7 @@ export function Battle({
                               : null
                           }
                           heal={anim.heal}
+                          oracleTarget={anim.oracleTarget}
                           onClick={() => onYourSlot(i)}
                         />
                       ) : ghost ? (
@@ -4282,10 +4683,12 @@ export function Battle({
           type="button"
           data-hero-drop="you"
             className={`oracle-block ${youHeroHit ? "is-hit" : ""} ${
+              youHeroHeal ? "is-heal" : ""
+            } ${
               heroImpact === "slash" && youHeroHit && fx?.kind !== "heal"
                 ? "is-slash-hit"
                 : ""
-            } ${
+            } ${youOracleCasting ? "is-oracle-casting" : ""} ${
               mageReady ||
               (!busy &&
                 spellMode === "marionette" &&
@@ -4303,6 +4706,11 @@ export function Battle({
                 ? "is-magnet"
                 : ""
             }`}
+            style={
+              youOracleCasting && fx?.school
+                ? { ["--oracle-cast" as string]: SCHOOL_COLOR[fx.school] }
+                : undefined
+            }
             onClick={onYourHero}
           >
             <div className="oracle-face">
@@ -4317,7 +4725,8 @@ export function Battle({
                   kind={heroSprite}
                 />
               ) : null}
-              {fx?.kind === "heal" && fx.hitHero && fx.side === "you" ? (
+              {youHeroHeal ||
+              (fx?.kind === "heal" && fx.hitHero && fx.side === "you") ? (
                 <span className="fx-heal-crosses is-hero" aria-hidden>
                   <i />
                   <i />
@@ -4739,7 +5148,41 @@ export function Battle({
                 )}
           </div>
         ) : null}
+        {fx?.oracleCast ? (
+          <div className="battle-fx-layer is-oracle-cast" aria-hidden>
+            <OracleCastBeam
+              key={`ora-${fx.side}-${fx.school ?? "x"}-${fx.toSlot ?? "t"}-${fx.hitSlots?.join(".") ?? ""}-${fx.hitHero ? "H" : ""}`}
+              fx={fx}
+              boardRef={boardRef}
+            />
+          </div>
+        ) : null}
+        {oraclePopups.length > 0 ? (
+          <div className="battle-fx-layer is-oracle-popups" aria-hidden>
+            <OraclePopupLayer popups={oraclePopups} boardRef={boardRef} />
+          </div>
+        ) : null}
       </div>
+
+      {actionBannerLabel ? (
+        <div
+          className={`battle-action-banner ${
+            fx?.side === "enemy" ? "from-enemy" : "from-you"
+          } ${fx?.oracleCast ? "is-oracle" : ""}`}
+          role="status"
+        >
+          <span className="battle-action-banner-who">
+            {fx?.side === "enemy"
+              ? fx?.oracleCast
+                ? "Враг · умение оракула"
+                : "Враг"
+              : fx?.oracleCast
+                ? "Ты · умение оракула"
+                : "Ты"}
+          </span>
+          <span className="battle-action-banner-name">{actionBannerLabel}</span>
+        </div>
+      ) : null}
 
       {handDrag ? (
         <div

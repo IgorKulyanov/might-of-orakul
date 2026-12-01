@@ -11,6 +11,7 @@ import type {
 } from "./types";
 import { getCard } from "./cards";
 import { isEpicGift } from "./oracleGifts";
+import { normalizeProgress } from "./progression";
 
 /** Невосприимчив к заклинаниям — умения оракула тоже не трогают. */
 export function unitImmuneToOracleSkills(u: CreatureInstance): boolean {
@@ -25,8 +26,12 @@ export function unitImmuneToOracleSkills(u: CreatureInstance): boolean {
 
 /** Очков за каждый новый уровень аккаунта. */
 export const SKILL_POINTS_PER_LEVEL = 1;
-/** Цена открытия умения (без рангов). */
-export const SKILL_UNLOCK_COST = 5;
+/**
+ * Цена открытия умения.
+ * Было 5 при +1/ур. — на 11 уровне после 2 покупок оставался 0, хотя «+1 очко»
+ * звучит как прогресс к умениям. 1 очко = 1 умение.
+ */
+export const SKILL_UNLOCK_COST = 1;
 /** Сброс одного умения. */
 export const SKILL_RESET_DIAMONDS = 100;
 /** Слотов в бой. */
@@ -218,8 +223,13 @@ export function normalizeOracleSkillState(
   willPoints: number;
   ownedSkills: string[];
   loadout: (string | null)[];
+  earned: number;
+  spent: number;
+  level: number;
 } {
-  const level = Math.max(1, Math.floor(owned.level ?? 1));
+  // Важно: уровень из XP (normalizeProgress), не сырой owned.level —
+  // иначе при level=1 и куче XP в кабинете «11 ур.», а очков 0.
+  const level = normalizeProgress(owned).level;
   const earned = Math.max(0, level - 1) * SKILL_POINTS_PER_LEVEL;
   const starter = starterSkillId(faction);
   let ownedSkills = Array.isArray(owned.oracleSkillsOwned)
@@ -248,13 +258,9 @@ export function normalizeOracleSkillState(
     if (id === starter) return sum;
     return sum + SKILL_UNLOCK_COST;
   }, 0);
-  // Если в сейве уже есть willPoints — доверяем, но не даём уйти ниже 0.
-  let willPoints =
-    owned.willPoints != null
-      ? Math.max(0, Math.floor(owned.willPoints))
-      : Math.max(0, earned - spent);
+  const willPoints = Math.max(0, earned - spent);
 
-  return { willPoints, ownedSkills, loadout };
+  return { willPoints, ownedSkills, loadout, earned, spent, level };
 }
 
 export function skillsUnlockedOnLevel(newLevel: number): string[] {
@@ -282,8 +288,13 @@ export function applySkillStateToOwned(
   faction: Faction,
 ): OwnedState {
   const n = normalizeOracleSkillState(owned, faction);
+  const prog = normalizeProgress(owned);
   return {
     ...owned,
+    // Синхронизируем level/xp с XP-баром — иначе сейв «ур.1 + куча XP»
+    // и willPoints=0, хотя в кабинете уже 11.
+    level: prog.level,
+    xp: prog.xp,
     willPoints: n.willPoints,
     oracleSkillsOwned: n.ownedSkills,
     oracleSkillLoadout: n.loadout,
@@ -295,7 +306,7 @@ export function buyOracleSkill(
   faction: Faction,
   skillId: string,
 ): { owned: OwnedState; ok: boolean; reason?: string } {
-  const level = Math.max(1, Math.floor(owned.level ?? 1));
+  const level = normalizeProgress(owned).level;
   const def = getSkill(skillId);
   if (!def || def.faction !== faction) {
     return { owned, ok: false, reason: "Нет такого умения" };
@@ -319,9 +330,10 @@ export function buyOracleSkill(
   }
   next = {
     ...next,
-    willPoints: pts - cost,
     oracleSkillsOwned: [...(next.oracleSkillsOwned ?? []), skillId],
   };
+  // Очки пересчитаются из уровня − покупок.
+  next = applySkillStateToOwned(next, faction);
   return { owned: next, ok: true };
 }
 
@@ -343,20 +355,17 @@ export function resetOracleSkill(
       reason: `Нужно ${SKILL_RESET_DIAMONDS} алмазов`,
     };
   }
-  const starter = starterSkillId(faction);
-  const refund = skillId === starter ? 0 : SKILL_UNLOCK_COST;
   const loadout = (next.oracleSkillLoadout ?? []).map((id) =>
     id === skillId ? null : id,
   ) as (string | null)[];
   next = {
     ...next,
     diamonds: dia - SKILL_RESET_DIAMONDS,
-    willPoints: (next.willPoints ?? 0) + refund,
     oracleSkillsOwned: ownedList.filter((id) => id !== skillId),
     oracleSkillLoadout: loadout,
   };
-  // Стартовое после сброса можно купить снова бесплатно через buy (cost 0) —
-  // сразу вернём в owned без экипа, игрок сам наденет.
+  // Возврат очков — через пересчёт (ур−1) − оставшиеся покупки.
+  next = applySkillStateToOwned(next, faction);
   return { owned: next, ok: true };
 }
 

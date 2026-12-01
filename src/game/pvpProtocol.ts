@@ -3,6 +3,7 @@ import {
   attackFxPreview,
   attackWith,
   buffWithMage,
+  buildOracleSkillFx,
   castOracleSkill,
   createBattle,
   endEnemyTurn,
@@ -480,14 +481,22 @@ export function fxForPvpAction(
         },
         viewedAsYou,
       );
-    case "oracleSkill":
-      return normalizeBattleFx({
-        side: "you",
-        kind: "spell",
-        cardId: action.skillId,
-        toSlot: action.targetSlot ?? action.toSlot ?? undefined,
-        hitHero: action.targetSlot == null && action.toSlot == null,
-      });
+    case "oracleSkill": {
+      const allyOccupied =
+        action.healAll
+          ? viewedAsYou.you.slots
+              .map((c, i) => (c ? i : -1))
+              .filter((i) => i >= 0)
+          : undefined;
+      return normalizeBattleFx(
+        buildOracleSkillFx("you", action.skillId, {
+          targetSlot: action.targetSlot,
+          toSlot: action.toSlot,
+          healAll: action.healAll,
+          allyOccupiedSlots: allyOccupied,
+        }),
+      );
+    }
     default:
       return null;
   }

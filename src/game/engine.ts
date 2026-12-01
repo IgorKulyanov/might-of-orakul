@@ -116,13 +116,14 @@ import {
 } from "./cardUpgrades";
 import {
   applyOracleSkillBattleStart,
+  buildOracleSkillFx,
   castOracleSkill,
   hurtOracle,
   onUnitKilled,
   tickOracleSkillPassivesEnd,
   tickOracleSkillPassivesStart,
 } from "./oracleSkillCombat";
-import { getSkill } from "./oracleSkills";
+import { getSkill, unitImmuneToOracleSkills } from "./oracleSkills";
 import { flipBattle } from "./pvpFlip";
 import { startManaBonus } from "./progression";
 import {
@@ -625,12 +626,16 @@ function makePlayer(
   const bonus = opts?.startManaBonus ?? 0;
   const mana = startingManaPool(hero.faction, bonus);
   const maxHp = opts?.maxHp ?? hero.maxHp;
-  let loadout = (opts?.oracleSkillLoadout ?? [])
-    .filter(Boolean)
-    .slice(0, 4) as string[];
+  const rawLo = Array.isArray(opts?.oracleSkillLoadout)
+    ? opts!.oracleSkillLoadout!
+    : [];
+  let loadout: (string | null)[] = [0, 1, 2, 3].map((i) => {
+    const id = rawLo[i];
+    return typeof id === "string" && id ? id : null;
+  });
   // Без экипа — хотя бы мана школы, чтобы боты/старые бои не ломались.
-  if (!loadout.length) {
-    loadout = [`${hero.faction}_school_mana`];
+  if (!loadout.some(Boolean)) {
+    loadout = [`${hero.faction}_school_mana`, null, null, null];
   }
   return {
     id,
@@ -5603,6 +5608,18 @@ export type BattleFx = {
    * сияние школы на кастере + на слоте появления.
    */
   summonCast?: boolean;
+  /**
+   * Активное умение оракула: луч от портрета вверх → вниз на цель.
+   * Цвет — school.
+   */
+  oracleCast?: boolean;
+  /** Имя умения оракула — баннер в UI («не магия из воздуха»). */
+  oracleSkillName?: string;
+  /**
+   * Цель на стороне кастера (баф / хил / росток / жертва).
+   * Иначе слот/герой читаются как вражеские.
+   */
+  allyTarget?: boolean;
   /** Вампир / лич: хил на атакующем после удара. */
   healSelf?: boolean;
 };
@@ -6837,6 +6854,34 @@ export function takeAiStep(
     !me.oracleActiveUsedThisTurn
   ) {
     const schoolMana = me.mana[me.faction] ?? 0;
+    // Мана школы тонкая (+1/ход): умение за 2 маны не должно «съедать» ману,
+    // которая через 1–2 хода нужна для существа из руки — иначе бот копит 0–2 маны,
+    // тратит их на умения и годами не ставит существ.
+    // Должно совпадать с проверкой в castOracleSkill (unitImmuneToOracleSkills),
+    // иначе ИИ выбирает «невозможную» цель и cast кидает исключение.
+    const skillTargetable = (s: CreatureInstance): boolean =>
+      !unitImmuneToOracleSkills(s) && !hasAbility(s.cardId, "immune_spells", s);
+    const horizonPool = (): Record<Faction, number> => {
+      const pool = { ...me.mana } as Record<Faction, number>;
+      for (const f of ["water", "hell", "death", "life", "nature"] as const) {
+        pool[f] = (pool[f] ?? 0) + (f === me.faction ? 2 : 1);
+      }
+      return pool;
+    };
+    const skillDelaysCreature = (skillCost: number): boolean => {
+      if (skillCost <= 0 || emptySlots <= 0) return false;
+      const reach = horizonPool();
+      const after = { ...reach };
+      after[me.faction] = (after[me.faction] ?? 0) - skillCost;
+      for (const id of me.hand) {
+        const c = getCard(id);
+        if (c.kind !== "creature") continue;
+        // Та же цена, что в розыгрыше существ ИИ ниже (card.manaCost).
+        const cc = c.manaCost ?? {};
+        if (canPay(reach, cc) && !canPay(after, cc)) return true;
+      }
+      return false;
+    };
     for (const sid of me.oracleSkillLoadout ?? []) {
       if (!sid) continue;
       if (me.oracleSkillUsed?.[sid]) continue;
@@ -6856,7 +6901,7 @@ export function takeAiStep(
         const cands = foe.slots
           .map((s, i) => (s ? { s, i } : null))
           .filter((x): x is { s: CreatureInstance; i: number } => !!x)
-          .filter(({ s }) => !hasAbility(s.cardId, "immune_spells", s))
+          .filter(({ s }) => skillTargetable(s))
           .sort(
             (a, b) =>
               Number(a.s.health <= 3) - Number(b.s.health <= 3) ||
@@ -6881,6 +6926,7 @@ export function takeAiStep(
         const cands = foe.slots
           .map((s, i) => (s && s.canAttack ? { s, i } : null))
           .filter((x): x is { s: CreatureInstance; i: number } => !!x)
+          .filter(({ s }) => skillTargetable(s))
           .sort((a, b) => b.s.attack - a.s.attack);
         if (!cands.length) sc = -25;
         else {
@@ -6901,6 +6947,7 @@ export function takeAiStep(
         const cands = foe.slots
           .map((s, i) => (s && s.health <= 4 ? { s, i } : null))
           .filter((x): x is { s: CreatureInstance; i: number } => !!x)
+          .filter(({ s }) => skillTargetable(s))
           .sort((a, b) => b.s.attack - a.s.attack);
         if (!cands.length) sc = -30;
         else {
@@ -6911,7 +6958,7 @@ export function takeAiStep(
         const cands = foe.slots
           .map((s, i) => (s ? { s, i } : null))
           .filter((x): x is { s: CreatureInstance; i: number } => !!x)
-          .filter(({ s }) => !hasAbility(s.cardId, "immune_spells", s))
+          .filter(({ s }) => skillTargetable(s))
           .sort((a, b) => b.s.health + b.s.attack - (a.s.health + a.s.attack));
         if (!cands.length) sc = -25;
         else {
@@ -6922,6 +6969,7 @@ export function takeAiStep(
         const cands = foe.slots
           .map((s, i) => (s && s.attack <= 2 ? { s, i } : null))
           .filter((x): x is { s: CreatureInstance; i: number } => !!x)
+          .filter(({ s }) => skillTargetable(s))
           .sort((a, b) => b.s.attack + b.s.health - (a.s.attack + a.s.health));
         if (!cands.length) sc = -25;
         else {
@@ -6929,7 +6977,7 @@ export function takeAiStep(
           sc = 15 + cands[0]!.s.attack * 2;
         }
       } else if (suffix === "line_burn") {
-        const n = foe.slots.filter(Boolean).length;
+        const n = foe.slots.filter((s) => s && skillTargetable(s)).length;
         sc = n <= 0 ? -30 : 10 + n * 6;
       } else if (suffix === "heal_all") {
         const hurt = me.slots.filter(
@@ -6976,6 +7024,10 @@ export function takeAiStep(
       } else {
         // Не подключённое / неизвестное — не трогаем (иначе cast кидает)
         sc = -50;
+      }
+      if (sc > 0 && !mission.canLethal && skillDelaysCreature(cost)) {
+        // Не летал: создание существа важнее (кроме по-настоящему сильных ходов).
+        sc -= 30;
       }
       if (sc <= 0) continue;
       choices.push({
@@ -7405,22 +7457,27 @@ export function takeAiStep(
         targetSlot: best.target,
       });
       const back = flipBattle(after);
-      const def = getSkill(best.skillId);
       back.log = back.log.slice(0, 10);
       // Не ставим skillId в cardId: getCard/SFX/UI ждут карту и падают →
       // ход врага зависает (busy сброшен, phase остаётся enemy).
       return {
         state: back,
-        fx: normalizeBattleFx({
-          side: "enemy",
-          kind: "spell",
-          school: def?.faction,
-          hitHero: best.target == null,
-          toSlot: best.target ?? undefined,
-        }),
+        fx: normalizeBattleFx(
+          buildOracleSkillFx("enemy", best.skillId, {
+            targetSlot: best.target,
+          }),
+        ),
       };
-    } catch {
-      return null;
+    } catch (e) {
+      // Раньше: return null → весь ход ИИ обрывался до розыгрыша существ.
+      // Теперь: гасим сломанное умение и просим следующий лучший шаг.
+      console.error("[ai] oracle skill failed, skipping:", best.skillId, e);
+      const retry = structuredClone(state) as BattleState;
+      retry.enemy.oracleSkillUsed = {
+        ...(retry.enemy.oracleSkillUsed ?? {}),
+        [best.skillId]: true,
+      };
+      return takeAiStep(retry);
     }
   }
   if (best.kind === "ramp") {
@@ -7666,6 +7723,8 @@ export function takeAiStep(
           kind: "heal",
           fromSlot: i,
           toSlot: flex.toSlot,
+          cardId: atk.cardId,
+          allyTarget: true,
         },
       };
     }
@@ -7687,6 +7746,8 @@ export function takeAiStep(
           kind: "heal",
           fromSlot: i,
           toSlot: flex.toSlot,
+          cardId: atk.cardId,
+          allyTarget: true,
         },
       };
     }
@@ -7706,6 +7767,8 @@ export function takeAiStep(
           kind: "heal",
           fromSlot: i,
           hitHero: true,
+          cardId: atk.cardId,
+          allyTarget: true,
         },
       };
     }
@@ -7790,6 +7853,8 @@ export function takeAiStep(
           kind: "heal",
           fromSlot: i,
           toSlot: flex.toSlot,
+          cardId: atk.cardId,
+          allyTarget: true,
         },
       };
     }
@@ -8462,7 +8527,11 @@ export function playGuardianBond(
   return next;
 }
 
-export { castOracleSkill, hurtOracle } from "./oracleSkillCombat";
+export {
+  buildOracleSkillFx,
+  castOracleSkill,
+  hurtOracle,
+} from "./oracleSkillCombat";
 
 /** Каталожные HP энта «свои» (лицо карты на уровне) — без вклада корней. */
 function entOwnCatalogHp(ent: CreatureInstance): number {

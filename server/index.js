@@ -1257,7 +1257,7 @@ app.post(
   auth,
   rateLimitMiddleware({
     name: "shop-buy",
-    maxN: 30,
+    maxN: 90,
     windowMs: 60_000,
     keyFn: (req) => `shop:${req.user?.id || clientIp(req)}`,
   }),

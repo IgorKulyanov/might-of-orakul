@@ -313,6 +313,8 @@ export function apiShopBuy(
     method: "POST",
     token,
     body: JSON.stringify({ cardId, currency }),
+    timeoutMs: 8000,
+    retries: 2,
   });
 }
 
@@ -322,6 +324,8 @@ export function apiShopUnlock(token: string, cardId: string) {
     method: "POST",
     token,
     body: JSON.stringify({ cardId }),
+    timeoutMs: 8000,
+    retries: 2,
   });
 }
 

@@ -1610,6 +1610,15 @@ export default function App() {
     void persistOwned(o);
   };
 
+  /** Ответ shop/buy|unlock|buy-hero уже на сервере — только локально, без PUT. */
+  const applyServerOwned = (o: OwnedState) => {
+    saveOwned(o);
+    setOwned(o);
+    ownedRef.current = o;
+    const login = user?.login ?? getCachedUser()?.login;
+    if (login) backupOwnedForLogin(login, o);
+  };
+
   const onAuthed = (t: string, u: ApiUser) => {
     setSession(t, u);
     setToken(t);
@@ -2579,6 +2588,7 @@ export default function App() {
         <Collection
           owned={owned}
           onChange={updateOwned}
+          onApplyServerOwned={applyServerOwned}
           onBack={() => setScreen("menu")}
           forcedTab={hubTip?.collectionTab}
           authToken={token}
@@ -2599,6 +2609,7 @@ export default function App() {
       <HeroSelect
         owned={owned}
         onChange={updateOwned}
+        onApplyServerOwned={applyServerOwned}
         onBack={() => setScreen("cabinet")}
         authToken={token}
         onBattle={() => {

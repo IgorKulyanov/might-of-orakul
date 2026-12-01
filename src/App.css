@@ -1281,6 +1281,26 @@ button {
   }
 }
 
+.card-float-buff {
+  position: absolute;
+  z-index: 12;
+  left: 50%;
+  top: 38%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: clamp(0.95rem, 2.8vw, 1.25rem);
+  line-height: 1;
+  color: #c8f7c5;
+  text-shadow:
+    0 0 2px #000,
+    0 2px 0 #143018,
+    0 0 12px rgba(80, 220, 120, 0.75);
+  animation: card-float-dmg-out 1.6s ease-out both;
+  white-space: nowrap;
+}
+
 .card.board .effect-mark,
 .card.compact .effect-mark {
   font-size: 0.58rem;
@@ -3270,6 +3290,11 @@ button {
   border-radius: 999px;
   background: rgba(230, 57, 70, 0.25);
   color: #ffb3b8;
+  max-width: min(70vw, 22rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
 }
 
 .phase-tag.you {
@@ -3708,8 +3733,378 @@ button {
 }
 
 .oracle-block.is-slash-hit .oracle-face,
-.oracle-block.is-hit .oracle-face {
+.oracle-block.is-hit .oracle-face,
+.oracle-block.is-oracle-casting .oracle-face {
   overflow: visible;
+}
+
+/* Каст умения оракула: вспышка на портрете + луч вверх. */
+.oracle-block.is-oracle-casting .oracle-face {
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--oracle-cast, #c9a227) 85%, #fff 10%),
+    0 0 18px color-mix(in srgb, var(--oracle-cast, #c9a227) 65%, transparent);
+  animation: oracle-cast-face 0.75s ease-out both;
+}
+
+.oracle-block.is-oracle-casting .oracle-face::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 70%;
+  width: 28%;
+  height: 120%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 8;
+  border-radius: 40% 40% 20% 20%;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--oracle-cast, #c9a227) 90%, transparent) 0%,
+    color-mix(in srgb, var(--oracle-cast, #c9a227) 40%, transparent) 55%,
+    transparent 100%
+  );
+  filter: blur(4px);
+  animation: oracle-cast-rise-local 0.32s ease-out both;
+}
+
+@keyframes oracle-cast-face {
+  0% {
+    filter: brightness(1);
+  }
+  30% {
+    filter: brightness(1.45);
+  }
+  100% {
+    filter: brightness(1.08);
+  }
+}
+
+@keyframes oracle-cast-rise-local {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) scaleY(0.25);
+  }
+  45% {
+    opacity: 1;
+    transform: translateX(-50%) scaleY(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-50%) scaleY(1.2);
+  }
+}
+
+.battle-fx-layer.is-oracle-cast {
+  z-index: 40;
+  pointer-events: none;
+}
+
+.battle-fx-layer.is-oracle-popups {
+  z-index: 46;
+  pointer-events: none;
+}
+
+.oracle-popup-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.oracle-popup {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: clamp(0.85rem, 2.4vw, 1.15rem);
+  line-height: 1.1;
+  white-space: nowrap;
+  padding: 0.18rem 0.45rem;
+  border-radius: 6px;
+  pointer-events: none;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.85);
+  animation: oracle-popup-rise 1.65s ease-out both;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+
+.oracle-popup.is-buff {
+  color: #fff4d0;
+  background: linear-gradient(180deg, #8a6a18 0%, #5a4210 100%);
+  border: 1px solid rgba(255, 220, 120, 0.65);
+}
+
+.oracle-popup.is-heal {
+  color: #e8ffe8;
+  background: linear-gradient(180deg, #2f7a3a 0%, #1a4a22 100%);
+  border: 1px solid rgba(140, 230, 150, 0.6);
+}
+
+.oracle-popup.is-dmg {
+  color: #ffe8d8;
+  background: linear-gradient(180deg, #8a2e1a 0%, #4a1408 100%);
+  border: 1px solid rgba(255, 140, 90, 0.55);
+}
+
+.oracle-popup.is-kill {
+  color: #ffe0e0;
+  background: linear-gradient(180deg, #6a1828 0%, #2a0810 100%);
+  border: 1px solid rgba(255, 100, 120, 0.55);
+}
+
+.oracle-popup.is-status {
+  color: #e8e0ff;
+  background: linear-gradient(180deg, #4a3a78 0%, #241848 100%);
+  border: 1px solid rgba(180, 160, 255, 0.55);
+}
+
+.oracle-popup.is-summon {
+  color: #e8f4ff;
+  background: linear-gradient(180deg, #2a5a7a 0%, #142838 100%);
+  border: 1px solid rgba(120, 200, 255, 0.55);
+}
+
+@keyframes oracle-popup-rise {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -20%) scale(0.75);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.08);
+  }
+  70% {
+    opacity: 1;
+    transform: translate(-50%, -70%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -95%) scale(0.94);
+  }
+}
+
+/* Баннер действия: fixed — видно и на мобиле, и на десктопе. */
+.battle-action-banner {
+  position: fixed;
+  left: 50%;
+  top: max(12px, env(safe-area-inset-top, 0px));
+  z-index: 80;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.12rem;
+  max-width: min(92vw, 420px);
+  padding: 0.5rem 1rem 0.55rem;
+  border-radius: 10px;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(18, 16, 12, 0.94) 0%,
+    rgba(28, 22, 14, 0.9) 100%
+  );
+  border: 1px solid rgba(212, 163, 115, 0.65);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.5),
+    0 10px 28px rgba(0, 0, 0, 0.5);
+  animation: battle-action-banner-in 0.28s ease-out both;
+}
+
+.battle-action-banner.from-enemy {
+  border-color: rgba(220, 90, 90, 0.75);
+  background: linear-gradient(
+    180deg,
+    rgba(36, 12, 14, 0.95) 0%,
+    rgba(28, 10, 12, 0.92) 100%
+  );
+}
+
+.battle-action-banner.is-oracle {
+  border-color: rgba(232, 184, 92, 0.85);
+}
+
+.battle-action-banner-who {
+  font-size: 0.7rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: rgba(230, 210, 170, 0.78);
+}
+
+.battle-action-banner.from-enemy .battle-action-banner-who {
+  color: rgba(255, 180, 180, 0.85);
+}
+
+.battle-action-banner-name {
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: clamp(1rem, 3.4vw, 1.4rem);
+  line-height: 1.2;
+  text-align: center;
+  color: #f5e6c8;
+  text-shadow: 0 1px 0 #000, 0 0 14px rgba(212, 163, 115, 0.4);
+}
+
+.battle-action-banner.from-enemy .battle-action-banner-name {
+  color: #ffd4d4;
+  text-shadow: 0 1px 0 #000, 0 0 14px rgba(220, 80, 80, 0.4);
+}
+
+@keyframes battle-action-banner-in {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-8px) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+/* Цель умения оракула: мягкое золото, без красной «ударной» тряски. */
+.board-card-wrap.is-oracle-target {
+  outline: 2px solid color-mix(in srgb, var(--oracle-cast, #c9a227) 75%, #fff 12%);
+  outline-offset: 2px;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.35),
+    0 0 14px color-mix(in srgb, var(--oracle-cast, #c9a227) 45%, transparent);
+  animation: oracle-target-pulse 0.7s ease-out both;
+}
+
+@keyframes oracle-target-pulse {
+  0% {
+    filter: brightness(1);
+  }
+  35% {
+    filter: brightness(1.12);
+  }
+  100% {
+    filter: brightness(1);
+  }
+}
+
+.oracle-cast-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.oracle-cast-up,
+.oracle-cast-down,
+.oracle-cast-impact {
+  position: absolute;
+  pointer-events: none;
+}
+
+.oracle-cast-up {
+  width: 7px;
+  height: 52px;
+  margin-left: -3.5px;
+  margin-top: -52px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--oracle-cast, #c9a227) 95%, #fff 5%),
+    color-mix(in srgb, var(--oracle-cast, #c9a227) 25%, transparent)
+  );
+  box-shadow:
+    0 0 10px color-mix(in srgb, var(--oracle-cast, #c9a227) 80%, transparent),
+    0 0 22px color-mix(in srgb, var(--oracle-cast, #c9a227) 45%, transparent);
+  animation: oracle-cast-beam-up 0.3s ease-out both;
+}
+
+.oracle-cast-down {
+  width: 8px;
+  height: 58px;
+  margin-left: -4px;
+  margin-top: -58px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--oracle-cast, #c9a227) 15%, transparent),
+    color-mix(in srgb, var(--oracle-cast, #c9a227) 95%, #fff 5%)
+  );
+  box-shadow:
+    0 0 12px color-mix(in srgb, var(--oracle-cast, #c9a227) 75%, transparent),
+    0 0 24px color-mix(in srgb, var(--oracle-cast, #c9a227) 40%, transparent);
+  animation: oracle-cast-beam-down 0.38s ease-in both;
+  opacity: 0;
+}
+
+.oracle-cast-impact {
+  width: 42px;
+  height: 42px;
+  margin-left: -21px;
+  margin-top: -21px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--oracle-cast, #c9a227) 85%, #fff 15%) 0%,
+    color-mix(in srgb, var(--oracle-cast, #c9a227) 35%, transparent) 45%,
+    transparent 70%
+  );
+  box-shadow: 0 0 18px color-mix(in srgb, var(--oracle-cast, #c9a227) 70%, transparent);
+  animation: oracle-cast-impact 0.45s ease-out both;
+  opacity: 0;
+}
+
+@keyframes oracle-cast-beam-up {
+  0% {
+    opacity: 0;
+    transform: scaleY(0.2);
+    transform-origin: bottom center;
+  }
+  40% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(1.15);
+  }
+}
+
+@keyframes oracle-cast-beam-down {
+  0% {
+    opacity: 0;
+    transform: translateY(-28px) scaleY(0.35);
+    transform-origin: top center;
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.75;
+    transform: translateY(0) scaleY(1);
+  }
+}
+
+@keyframes oracle-cast-impact {
+  0% {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oracle-block.is-oracle-casting .oracle-face,
+  .oracle-block.is-oracle-casting .oracle-face::after,
+  .oracle-cast-up,
+  .oracle-cast-down,
+  .oracle-cast-impact,
+  .oracle-popup,
+  .battle-action-banner,
+  .board-card-wrap.is-oracle-target {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }
 .oracle-face .fx-heal-crosses {
   z-index: 6;
@@ -4057,6 +4452,22 @@ button {
   margin: 0;
 }
 
+/* Трей умений врага — в enemy-oracle-bar, рядом с лицом (как у игрока). */
+.enemy-oracle-bar > .oracle-skill-tray.is-enemy {
+  display: grid;
+  grid-template-columns: repeat(2, 1.85rem);
+  grid-template-rows: repeat(2, 1.85rem);
+  gap: 0.28rem;
+  margin-left: 0.35rem;
+  padding: 0.28rem;
+  flex-shrink: 0;
+  background: rgba(42, 10, 14, 0.96);
+  border: 2px solid rgba(230, 90, 90, 0.75);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 3px 12px rgba(120, 20, 30, 0.4);
+  position: relative;
+  z-index: 8;
+}
+
 .row {
   display: grid;
   grid-template-columns: repeat(5, var(--board-card-w));
@@ -4256,6 +4667,18 @@ html.is-hand-dragging .oracle-folio {
   flex-shrink: 0;
 }
 
+.enemy-oracle-bar > .oracle-skill-tray.is-enemy .oracle-skill-slot {
+  width: 1.85rem;
+  height: 1.85rem;
+  border-color: rgba(255, 150, 150, 0.55);
+  background: rgba(28, 10, 12, 0.95);
+  color: #ffd0d0;
+}
+
+.enemy-oracle-bar > .oracle-skill-tray.is-enemy .oracle-skill-slot.is-empty {
+  opacity: 0.4;
+}
+
 .oracle-skill-slot {
   display: grid;
   place-items: center;
@@ -4290,8 +4713,29 @@ html.is-hand-dragging .oracle-folio {
   box-shadow: 0 0 0 1px rgba(232, 184, 92, 0.45);
 }
 
+.oracle-skill-slot.is-casting {
+  border-color: rgba(255, 120, 120, 0.95);
+  box-shadow: 0 0 0 1px rgba(255, 100, 100, 0.5), 0 0 12px rgba(230, 57, 70, 0.45);
+  animation: oracle-skill-casting-pulse 0.7s ease-in-out infinite;
+}
+
+.oracle-skill-tray.is-enemy .oracle-skill-slot.is-readonly {
+  cursor: help;
+  pointer-events: auto;
+}
+
 .oracle-skill-slot:disabled {
   cursor: default;
+}
+
+@keyframes oracle-skill-casting-pulse {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.25);
+  }
 }
 
 .skill-ico {
@@ -4915,6 +5359,19 @@ html.is-hand-dragging .oracle-folio {
   .oracle-bar {
     min-height: 0;
     padding: 0.08rem 0;
+  }
+
+  .enemy-oracle-bar > .oracle-skill-tray.is-enemy {
+    grid-template-columns: repeat(2, 1.55rem);
+    grid-template-rows: repeat(2, 1.55rem);
+    padding: 0.18rem;
+    gap: 0.16rem;
+    margin-left: 0.2rem;
+  }
+
+  .enemy-oracle-bar > .oracle-skill-tray.is-enemy .oracle-skill-slot {
+    width: 1.55rem;
+    height: 1.55rem;
   }
 
   .enemy-hand-reveal {

@@ -8,6 +8,15 @@ import { attackMotionFor } from "./engine";
 import { isFireBoltCard, rangedShotStyle } from "./rangedStyle";
 import type { Faction } from "./types";
 
+export {
+  buildOracleSkillFx,
+  collectOraclePopups,
+  ORACLE_CAST_IMPACT_MS,
+  ORACLE_CAST_MS,
+  type OraclePopup,
+  type OraclePopupTone,
+} from "./oracleSkillCombat";
+
 export { FIRE_BOLT_IDS, isFireBoltCard } from "./rangedStyle";
 
 export type FxSpriteKind =

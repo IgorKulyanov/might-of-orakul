@@ -51,8 +51,10 @@ import {
   waterGiftStartMana,
 } from "../game/oracleGifts";
 import {
+  SKILL_POINTS_PER_LEVEL,
   SKILL_RESET_DIAMONDS,
   SKILL_UNLOCK_COST,
+  applySkillStateToOwned,
   buyOracleSkill,
   getSkill,
   isSkillVisible,
@@ -173,6 +175,22 @@ export function Cabinet({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [skillsOpen]);
+
+  // Очки = (уровень−1) − купленные умения. Пересчёт при входе в кабинет и при открытии панели.
+  useEffect(() => {
+    const next = applySkillStateToOwned(owned, hero.faction);
+    if (
+      next.willPoints !== owned.willPoints ||
+      next.level !== owned.level ||
+      next.xp !== owned.xp ||
+      JSON.stringify(next.oracleSkillsOwned) !==
+        JSON.stringify(owned.oracleSkillsOwned)
+    ) {
+      onChange(next);
+    }
+    // один раз на вход / смену героя — не гоняем цикл на каждый owned
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hero.id, skillsOpen]);
 
   useEffect(() => {
     if (!calibrating) saveBookLayout(bookLayout);
@@ -941,12 +959,19 @@ export function Cabinet({
               </button>
             </header>
             <p className="hint">
-              Очки:{" "}
-              <strong>
-                {normalizeOracleSkillState(owned, hero.faction).willPoints}
-              </strong>
-              . В бой — до 4. Активки 1× за бой. Купить: {SKILL_UNLOCK_COST}{" "}
-              очков. Сброс: {SKILL_RESET_DIAMONDS}💎.
+              {(() => {
+                const st = normalizeOracleSkillState(owned, hero.faction);
+                return (
+                  <>
+                    Ур. {st.level}. Очки: <strong>{st.willPoints}</strong>
+                    {" "}
+                    (начислено за уровни: {st.earned}, потрачено на умения:{" "}
+                    {st.spent}; +{SKILL_POINTS_PER_LEVEL}/ур., умение ={" "}
+                    {SKILL_UNLOCK_COST}). В бой — до 4. Активки 1× за бой.
+                    Сброс: {SKILL_RESET_DIAMONDS}💎.
+                  </>
+                );
+              })()}
             </p>
             <div className="cabinet-skill-loadout" aria-label="Слоты в бой">
               {Array.from({ length: 4 }, (_, i) => {

@@ -8,6 +8,7 @@ import type { BattleState, Faction, OwnedState } from "./types";
 import type { CardUpgradeLevel } from "./cardUpgrades";
 import { getCard } from "./cards";
 import { getHero } from "./heroes";
+import { botSkillsFor, makeBotRng } from "./botDeck";
 import {
   finalizeSeededBoardRoots,
   MAX_HAND_SIZE,
@@ -861,8 +862,15 @@ export function prepareSchoolTrailBattle(
   const foeDeck = (step.deck ?? []).map(String).filter(Boolean);
   next.enemy.hand = [...foeHand];
   next.enemy.deck = [...foeDeck];
-  // Как в основной игре: своя школа каждый ход, чужие через ход.
-  next.enemy.oracleSkillLoadout = [];
+  // Умения врага тропы — по уровню шага (раньше [] стирало трей и касты ИИ).
+  {
+    const foeLv = Math.max(3, 4 + stepIndex * 3);
+    next.enemy.oracleSkillLoadout = botSkillsFor(
+      faction,
+      foeLv,
+      makeBotRng(((stepIndex + 1) * 0x51a11) ^ (faction.length * 0x9e37)),
+    );
+  }
   next.enemy.equalManaGrowth = false;
   // Иначе убитые снова тасуются в колоду/руку — бесконечный запас.
   next.enemy.preserveGraveyard = true;

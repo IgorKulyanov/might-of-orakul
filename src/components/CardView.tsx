@@ -112,7 +112,9 @@ export function CardView({
   const c = card ?? (cardId ? getCard(cardId) : null);
   const [showDesc, setShowDesc] = useState(autoOpenDesc);
   const [floatDmg, setFloatDmg] = useState<number | null>(null);
+  const [floatBuff, setFloatBuff] = useState<string | null>(null);
   const prevHpRef = useRef<number | null>(null);
+  const prevAtkRef = useRef<number | null>(null);
   const trackedHp =
     liveHealth ??
     (c
@@ -123,22 +125,40 @@ export function CardView({
             ? upgradeStatBonus(c.id, defaultUpgradeLevel(c.id)).hp
             : 0)
       : 0);
+  const trackedAtk = liveAttack ?? null;
   useEffect(() => {
     if (autoOpenDesc) setShowDesc(true);
   }, [autoOpenDesc, c?.id]);
   useEffect(() => {
     if (!board || !c) {
       prevHpRef.current = trackedHp;
+      prevAtkRef.current = trackedAtk;
       return;
     }
-    const prev = prevHpRef.current;
+    const prevHp = prevHpRef.current;
+    const prevAtk = prevAtkRef.current;
     prevHpRef.current = trackedHp;
-    if (prev == null || trackedHp >= prev) return;
-    const lost = prev - trackedHp;
-    setFloatDmg(lost);
-    const t = window.setTimeout(() => setFloatDmg(null), 1600);
-    return () => window.clearTimeout(t);
-  }, [board, trackedHp, c?.id]);
+    prevAtkRef.current = trackedAtk;
+    if (prevHp == null) return;
+    const dHp = trackedHp - prevHp;
+    const dAtk =
+      trackedAtk != null && prevAtk != null ? trackedAtk - prevAtk : 0;
+    if (dHp < 0) {
+      setFloatBuff(null);
+      setFloatDmg(-dHp);
+      const t = window.setTimeout(() => setFloatDmg(null), 1600);
+      return () => window.clearTimeout(t);
+    }
+    if (dHp > 0 || dAtk !== 0) {
+      setFloatDmg(null);
+      const parts: string[] = [];
+      if (dAtk !== 0) parts.push(`${dAtk > 0 ? "+" : ""}${dAtk}⚔`);
+      if (dHp !== 0) parts.push(`${dHp > 0 ? "+" : ""}${dHp}❤`);
+      setFloatBuff(parts.join(" "));
+      const t = window.setTimeout(() => setFloatBuff(null), 1600);
+      return () => window.clearTimeout(t);
+    }
+  }, [board, trackedHp, trackedAtk, c?.id]);
   if (!c) return null;
 
   const color = SCHOOL_COLOR[c.school];
@@ -353,6 +373,15 @@ export function CardView({
             aria-hidden
           >
             −{floatDmg}
+          </span>
+        ) : null}
+        {board && floatBuff ? (
+          <span
+            key={`fb-${floatBuff}-${atk}-${hp}`}
+            className="card-float-buff"
+            aria-hidden
+          >
+            {floatBuff}
           </span>
         ) : null}
         <div className="card-inner">

@@ -65,6 +65,11 @@ type ShopTab = "cards" | "deck" | "currency";
 type Props = {
   owned: OwnedState;
   onChange: (o: OwnedState) => void;
+  /**
+   * Сейв уже применён на сервере (shop/buy|unlock).
+   * Только локальный стейт — без PUT /api/me (иначе очередь и «подожди»).
+   */
+  onApplyServerOwned?: (o: OwnedState) => void;
   onBack: () => void;
   /** Обучалка хаба: принудительно открыть вкладку */
   forcedTab?: ShopTab;
@@ -85,6 +90,7 @@ const SCHOOLS: Array<School | "all"> = [
 export function Collection({
   owned,
   onChange,
+  onApplyServerOwned,
   onBack,
   forcedTab,
   authToken = null,
@@ -180,7 +186,10 @@ export function Collection({
 
   /** Осколков хватает на ур.1 — игрок жмёт кнопку → карта в оракуле. */
   const unlockFromShards = async (id: string) => {
-    if (unlockBusy.current) return;
+    if (unlockBusy.current) {
+      say("Открытие ещё идёт…");
+      return;
+    }
     unlockBusy.current = true;
     const cardName = CARDS.find((c) => c.id === id)?.name ?? id;
     try {
@@ -199,8 +208,11 @@ export function Collection({
           activeDeckId: user.owned.activeDeckId ?? owned.activeDeckId,
           homeFaction: owned.homeFaction ?? user.owned.homeFaction,
         };
-        saveOwned(next);
-        onChange(next);
+        if (onApplyServerOwned) onApplyServerOwned(next);
+        else {
+          saveOwned(next);
+          onChange(next);
+        }
         syncLifetimeFromOwned(next);
         showUnlockReveal(id, cardName);
         say(`«${cardName}» открыта в оракуле`);
@@ -226,6 +238,7 @@ export function Collection({
   useEffect(() => {
     return () => {
       if (unlockTimer.current != null) window.clearTimeout(unlockTimer.current);
+      clearShopBusy();
     };
   }, []);
 
@@ -277,24 +290,43 @@ export function Collection({
   };
 
   const shopBusy = useRef(false);
+  const shopBusyTimer = useRef<number | null>(null);
+
+  const clearShopBusy = () => {
+    shopBusy.current = false;
+    if (shopBusyTimer.current != null) {
+      window.clearTimeout(shopBusyTimer.current);
+      shopBusyTimer.current = null;
+    }
+  };
+
+  const armShopBusy = () => {
+    shopBusy.current = true;
+    if (shopBusyTimer.current != null) {
+      window.clearTimeout(shopBusyTimer.current);
+    }
+    // Если сеть зависла — не блокируем магазин навсегда.
+    shopBusyTimer.current = window.setTimeout(() => {
+      shopBusy.current = false;
+      shopBusyTimer.current = null;
+      say("Покупка слишком долгая — попробуй ещё раз");
+    }, 12_000);
+  };
 
   /** Золото / алмазы: ровно 1 осколок за клик. В оракул — только после порога ур.1. */
   const buy = (id: string, withDiamonds = false) => {
-    if (shopBusy.current) return;
-    shopBusy.current = true;
-    const card = CARDS.find((c) => c.id === id);
-    if (!card) {
-      shopBusy.current = false;
+    if (shopBusy.current) {
+      say("Покупка ещё идёт — подожди секунду");
       return;
     }
+    const card = CARDS.find((c) => c.id === id);
+    if (!card) return;
     const lv = playerLevel(owned);
     if (!isCardAvailableInShop(card, lv)) {
-      shopBusy.current = false;
       say(`«${card.name}» с ${minPlayerLevelForShopCard(card)} ур.`);
       return;
     }
     if (!canBuyShardsForCard(owned, id)) {
-      shopBusy.current = false;
       say(
         ownedCopies(owned, id) > 0
           ? `«${card.name}» уже макс — ценник не нужен`
@@ -306,12 +338,8 @@ export function Collection({
     const currency = withDiamonds ? "diamonds" : "gold";
     if (withDiamonds) {
       const price = card.priceDiamonds ?? 0;
-      if (!price) {
-        shopBusy.current = false;
-        return;
-      }
+      if (!price) return;
       if ((owned.diamonds ?? 0) < price) {
-        shopBusy.current = false;
         alert(`Не хватает алмазов (нужно ${diamondText(price)}).`);
         return;
       }
@@ -319,13 +347,13 @@ export function Collection({
       const price = card.priceGold ?? 0;
       const gold = owned.gold ?? 0;
       if (gold < price) {
-        shopBusy.current = false;
         alert(
           `Не хватает золота.\nНужно ${goldText(price)}, у тебя ${goldText(gold)}`,
         );
         return;
       }
     }
+    armShopBusy();
     const localBuy = () =>
       withDiamonds
         ? buyShardsWithDiamonds(owned, id)
@@ -348,7 +376,9 @@ export function Collection({
         const need = shardsNeededForUnlock(cardId) ?? 0;
         const have = getCardShards(next, cardId);
         if (need > 0 && have >= need) {
-          say(`«${cardName}» осколки готовы — жми ${have}/${need}!`);
+          say(
+            `«${cardName}» ${have}/${need} — жми зелёную кнопку осколков, чтобы открыть в оракуле`,
+          );
           return;
         }
         say(`«${cardName}» +${shardN} осколок · ${have}/${need} до оракула`);
@@ -382,15 +412,22 @@ export function Collection({
         activeDeckId: user.owned.activeDeckId ?? before.activeDeckId,
         homeFaction: before.homeFaction ?? user.owned.homeFaction,
       };
-      onChange(next);
+      // Сервер уже записал покупку — PUT /api/me тут только создаёт очередь и таймауты.
+      if (onApplyServerOwned) onApplyServerOwned(next);
+      else {
+        saveOwned(next);
+        onChange(next);
+      }
       trackShopBuyForDailies(1);
       trackLifetimeShopBuy(1);
       syncLifetimeFromOwned(next);
       flashAfter(next);
     } catch (e) {
-      alert(e instanceof Error ? e.message : "Покупка не прошла");
+      const msg = e instanceof Error ? e.message : "Покупка не прошла";
+      alert(msg);
+      say(msg);
     } finally {
-      shopBusy.current = false;
+      clearShopBusy();
     }
   };
 

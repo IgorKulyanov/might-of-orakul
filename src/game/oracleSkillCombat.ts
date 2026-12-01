@@ -1,6 +1,7 @@
 /**
  * Боевая логика умений оракула (активки 1× за бой).
  */
+import type { BattleFx } from "./engine";
 import type { BattleState, CreatureInstance, PlayerState } from "./types";
 import { getCard } from "./cards";
 import { getHero } from "./heroes";
@@ -10,6 +11,184 @@ import {
   nEpic,
   unitImmuneToOracleSkills,
 } from "./oracleSkills";
+
+/** Длительность луча оракула (вверх → вниз → вспышка + читаемые подписи). */
+export const ORACLE_CAST_MS = 1500;
+
+/** Задержка до вспышки на цели (когда луч долетает вниз). */
+export const ORACLE_CAST_IMPACT_MS = 360;
+
+/**
+ * FX активного умения оракула: луч от портрета, цвет школы.
+ * Не кладём skillId в cardId — getCard/SFX ломаются.
+ */
+export function buildOracleSkillFx(
+  side: "you" | "enemy",
+  skillId: string,
+  opts?: {
+    targetSlot?: number | null;
+    toSlot?: number | null;
+    healAll?: boolean;
+    /** Свои занятые слоты — для хила отряду. */
+    allyOccupiedSlots?: number[];
+  },
+): BattleFx {
+  const def = getSkill(skillId);
+  const target = def?.target ?? "none";
+  const isHeal = def?.icon === "heal";
+  const allyish =
+    target === "ally_unit" ||
+    target === "ally_unit_or_hero" ||
+    target === "ally_unit_sacrifice" ||
+    target === "empty_ally_slot";
+  const enemyish =
+    target === "enemy_unit" || target === "enemy_unit_or_hero";
+
+  const slot =
+    opts?.targetSlot != null
+      ? opts.targetSlot
+      : opts?.toSlot != null
+        ? opts.toSlot
+        : null;
+  const healAll = !!opts?.healAll;
+
+  let hitHero = false;
+  let toSlot: number | undefined;
+  let hitSlots: number[] | undefined;
+  let allyTarget = allyish;
+
+  if (healAll && opts?.allyOccupiedSlots?.length) {
+    hitSlots = [...opts.allyOccupiedSlots];
+    allyTarget = true;
+  } else if (slot != null) {
+    toSlot = slot;
+    allyTarget = allyish || isHeal;
+  } else {
+    // Без слота: хил/чистка себе → свой оракул; удар/поджог → враг.
+    hitHero = true;
+    if (
+      isHeal ||
+      allyish ||
+      (!enemyish && def?.icon !== "burn" && def?.icon !== "strike")
+    ) {
+      allyTarget = true;
+    } else {
+      allyTarget = false;
+    }
+  }
+
+  return {
+    side,
+    kind: isHeal ? "heal" : "spell",
+    school: def?.faction,
+    oracleCast: true,
+    oracleSkillName: def?.name,
+    allyTarget,
+    toSlot,
+    hitSlots,
+    hitHero: hitHero || undefined,
+  };
+}
+
+export type OraclePopupTone = "buff" | "heal" | "dmg" | "kill" | "status" | "summon";
+
+export type OraclePopup = {
+  key: string;
+  side: "you" | "enemy";
+  /** Слот 0…4; null = оракул/герой этой стороны. */
+  slot: number | null;
+  text: string;
+  tone: OraclePopupTone;
+};
+
+/** Сравнение стола до/после умения — подписи «что именно сделали». */
+export function collectOraclePopups(
+  before: BattleState,
+  after: BattleState,
+): OraclePopup[] {
+  const out: OraclePopup[] = [];
+  const stamp = Date.now();
+  let n = 0;
+  const push = (
+    side: "you" | "enemy",
+    slot: number | null,
+    text: string,
+    tone: OraclePopupTone,
+  ) => {
+    out.push({
+      key: `op-${side}-${slot ?? "h"}-${n++}-${stamp}`,
+      side,
+      slot,
+      text,
+      tone,
+    });
+  };
+
+  for (const side of ["you", "enemy"] as const) {
+    const bHp = before[side].hp;
+    const aHp = after[side].hp;
+    if (aHp !== bHp) {
+      const d = aHp - bHp;
+      push(side, null, d > 0 ? `+${d} HP` : `−${Math.abs(d)} HP`, d > 0 ? "heal" : "dmg");
+    }
+    const bBurn = before[side].heroBurn;
+    const aBurn = after[side].heroBurn;
+    if (!bBurn && aBurn) push(side, null, "ГОРИТ", "status");
+    if (bBurn && !aBurn) push(side, null, "очищен", "heal");
+
+    for (let i = 0; i < 5; i++) {
+      const was = before[side].slots[i];
+      const now = after[side].slots[i];
+      if (was && !now) {
+        const bounced =
+          side === "enemy"
+            ? after.enemy.hand.includes(was.cardId) &&
+              !before.enemy.hand.includes(was.cardId)
+            : after.you.hand.includes(was.cardId) &&
+              !before.you.hand.includes(was.cardId);
+        push(
+          side,
+          i,
+          bounced ? "→ в руку" : "УБРАН",
+          bounced ? "status" : "kill",
+        );
+        continue;
+      }
+      if (!was && now) {
+        push(side, i, "ПРИЗЫВ", "summon");
+        continue;
+      }
+      if (!was || !now || was.uid !== now.uid) continue;
+
+      const dAtk = now.attack - was.attack;
+      const dHp = now.health - was.health;
+      if (dAtk !== 0 || dHp !== 0) {
+        const parts: string[] = [];
+        if (dAtk !== 0) parts.push(`${dAtk > 0 ? "+" : ""}${dAtk}⚔`);
+        if (dHp !== 0) parts.push(`${dHp > 0 ? "+" : ""}${dHp}❤`);
+        const tone: OraclePopupTone =
+          dAtk > 0 || dHp > 0 ? (dHp > 0 && dAtk <= 0 ? "heal" : "buff") : "dmg";
+        push(side, i, parts.join(" "), tone);
+      }
+
+      const had = (t: string) => was.statuses.some((s) => s.type === t);
+      const has = (t: string) => now.statuses.some((s) => s.type === t);
+      if (!had("poison") && has("poison")) push(side, i, "ЯД", "status");
+      if (!had("burn") && has("burn")) push(side, i, "ОЖОГ", "status");
+      if (!had("sleep") && has("sleep")) push(side, i, "СОН", "status");
+      if (!had("shield") && has("shield")) push(side, i, "ЩИТ", "buff");
+      if (had("poison") && !has("poison") && had("burn") && !has("burn")) {
+        push(side, i, "очищен", "heal");
+      } else if (
+        (had("poison") && !has("poison")) ||
+        (had("burn") && !has("burn"))
+      ) {
+        push(side, i, "очищен", "heal");
+      }
+    }
+  }
+  return out;
+}
 
 function uidLocal(): string {
   return `osk_${Math.random().toString(36).slice(2, 10)}`;

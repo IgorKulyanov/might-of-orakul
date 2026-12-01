@@ -26,6 +26,7 @@ import { XpBar } from "./XpBar";
 type Props = {
   owned: OwnedState;
   onChange: (o: OwnedState) => void;
+  onApplyServerOwned?: (o: OwnedState) => void;
   onBack: () => void;
   onBattle: () => void;
   authToken?: string | null;
@@ -35,6 +36,7 @@ function HeroCard({
   h,
   owned,
   onChange,
+  onApplyServerOwned,
   level,
   foreign,
   authToken,
@@ -43,6 +45,7 @@ function HeroCard({
   owned: OwnedState;
   authToken?: string | null;
   onChange: (o: OwnedState) => void;
+  onApplyServerOwned?: (o: OwnedState) => void;
   level: number;
   /** Чужая фракция — только витрина, выбрать нельзя. */
   foreign?: boolean;
@@ -74,7 +77,8 @@ function HeroCard({
             heroId: user.owned.heroId ?? h.id,
           };
           setHint(null);
-          onChange(next);
+          if (onApplyServerOwned) onApplyServerOwned(next);
+          else onChange(next);
         } catch (e) {
           setHint(e instanceof Error ? e.message : "Покупка не прошла");
         }
@@ -171,6 +175,7 @@ function HeroCard({
 export function HeroSelect({
   owned,
   onChange,
+  onApplyServerOwned,
   onBack,
   onBattle,
   authToken = null,
@@ -223,6 +228,7 @@ export function HeroSelect({
             h={h}
             owned={owned}
             onChange={onChange}
+            onApplyServerOwned={onApplyServerOwned}
             level={level}
             authToken={authToken}
           />
@@ -240,6 +246,7 @@ export function HeroSelect({
             h={h}
             owned={owned}
             onChange={onChange}
+            onApplyServerOwned={onApplyServerOwned}
             level={level}
             authToken={authToken}
           />

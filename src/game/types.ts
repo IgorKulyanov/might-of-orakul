@@ -462,8 +462,8 @@ export interface PlayerState {
    * (для энта ур.1).
    */
   natureSummonHpTotal?: number;
-  /** Экипированные умения оракула (до 4 id). */
-  oracleSkillLoadout?: string[];
+  /** Экипированные умения оракула (до 4 id, пустые слоты — null). */
+  oracleSkillLoadout?: (string | null)[];
   /** Какие активки уже потрачены в этом бою (skillId → true). */
   oracleSkillUsed?: Record<string, boolean>;
   /** Уже кастанул активку на этом ходу. */
