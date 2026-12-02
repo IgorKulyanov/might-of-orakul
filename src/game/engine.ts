@@ -5737,6 +5737,23 @@ export function enrichSpellFx(fx: BattleFx, state: BattleState): BattleFx {
         next.hitHero = true;
       }
     }
+    // «Я в домике» и прочие бафы на союзника — цель на своей стороне.
+    if (
+      effects.some(
+        (e) =>
+          e.type === "bunker" ||
+          e.type === "shield_ally" ||
+          e.type === "buff_permanent" ||
+          e.type === "last_stand" ||
+          e.type === "wake_ally" ||
+          e.type === "cure_poison",
+      )
+    ) {
+      next.allyTarget = true;
+      if (next.toSlot != null && !next.hitSlots?.length) {
+        next.hitSlots = [next.toSlot];
+      }
+    }
     if (
       !next.hitSlots?.length &&
       effects.some(

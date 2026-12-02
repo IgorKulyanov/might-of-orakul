@@ -275,6 +275,16 @@ export function CardView({
       tone: "warn",
     });
   }
+  const bunker = statuses.find((s) => s.type === "bunker");
+  if (bunker) {
+    marks.push({
+      key: "bunker",
+      icon: "🏠",
+      label: `${bunker.amount}х`,
+      title: `В домике: нельзя поразить и действовать, ещё ${bunker.amount} хода`,
+      tone: "buff",
+    });
+  }
   if (permAttack > 0 || permHealth > 0) {
     marks.push({
       key: "buff",

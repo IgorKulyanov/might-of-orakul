@@ -1012,6 +1012,7 @@ function BoardCard({
   summonSchool,
   heal,
   oracleTarget,
+  bunkerCast,
   dying,
   onClick,
 }: {
@@ -1034,11 +1035,16 @@ function BoardCard({
   heal?: boolean;
   /** Цель активного умения оракула. */
   oracleTarget?: boolean;
+  /** Каст «Я в домике» — купол раскрывается. */
+  bunkerCast?: boolean;
   dying?: boolean;
   onClick: () => void;
 }) {
   const poisoned = creature.statuses.some((st) => st.type === "poison");
   const burning = creature.statuses.some((st) => st.type === "burn");
+  const bunkered = creature.statuses.some((st) => st.type === "bunker");
+  const bunkerTurns =
+    creature.statuses.find((st) => st.type === "bunker")?.amount ?? 0;
   const [lingerBurn, setLingerBurn] = useState(false);
   const [burnResidualKey, setBurnResidualKey] = useState(0);
   const [lingerPoison, setLingerPoison] = useState(false);
@@ -1118,6 +1124,8 @@ function BoardCard({
         glowSchool ? schoolTone(glowSchool) : "",
         heal ? "is-heal" : "",
         oracleTarget ? "is-oracle-target" : "",
+        bunkered || bunkerCast ? "is-bunker" : "",
+        bunkerCast ? "is-bunker-opening" : "",
         dying ? "is-dying" : "",
       ]
         .filter(Boolean)
@@ -1158,6 +1166,24 @@ function BoardCard({
         onClick={onClick}
       />
       {sleeping && <span className="sleep-tag">сон</span>}
+      {bunkered || bunkerCast ? (
+        <span
+          className={`fx-bunker-dome ${bunkerCast ? "is-opening" : "is-held"}`}
+          aria-hidden
+          title={
+            bunkered
+              ? `В домике · ещё ${bunkerTurns} ход.`
+              : "Я в домике"
+          }
+        >
+          <i className="dome-glow" />
+          <i className="dome-shell" />
+          <i className="dome-rim" />
+          {bunkered ? (
+            <span className="dome-turns">{bunkerTurns}</span>
+          ) : null}
+        </span>
+      ) : null}
       {impact === "burn" ? (
         <BurnImpactStack burstKey={`${creature.uid}-burn-${impact}`} />
       ) : impact === "shock" ? (
@@ -3476,7 +3502,10 @@ export function Battle({
             break;
           }
           if (!step) break;
-          const stepFx = normalizeBattleFx(step.fx);
+          const stepFx =
+            step.fx.kind === "spell"
+              ? enrichSpellFx(step.fx, s)
+              : normalizeBattleFx(step.fx);
           const isSpellCard = stepFx.kind === "spell" && !!stepFx.cardId;
           const hitFace =
             !!stepFx.hitHero &&
@@ -3681,6 +3710,11 @@ export function Battle({
       summonSchool: school,
       summonTarget: summonPlay && landing.includes(slot),
       oracleTarget,
+      bunkerCast:
+        !!fx &&
+        fx.cardId === "bunker" &&
+        fx.side === "you" &&
+        (fx.toSlot === slot || !!fx.hitSlots?.includes(slot)),
       heal:
         oracleTarget &&
         (!!fx?.allyTarget || fx?.kind === "heal") ||
@@ -3692,7 +3726,11 @@ export function Battle({
         (fx?.side === "you" &&
           fx.kind === "lunge" &&
           !!fx.healSelf &&
-          fx.fromSlot === slot),
+          fx.fromSlot === slot) ||
+        (fx?.side === "you" &&
+          !!fx.allyTarget &&
+          fx.kind === "spell" &&
+          (fx.toSlot === slot || !!fx.hitSlots?.includes(slot))),
     };
   };
 
@@ -3726,6 +3764,11 @@ export function Battle({
       summonSchool: school,
       summonTarget: summonPlay && landing.includes(slot),
       oracleTarget,
+      bunkerCast:
+        !!fx &&
+        fx.cardId === "bunker" &&
+        fx.side === "enemy" &&
+        (fx.toSlot === slot || !!fx.hitSlots?.includes(slot)),
       heal:
         oracleTarget &&
         (!!fx?.allyTarget || fx?.kind === "heal") ||
@@ -3737,7 +3780,11 @@ export function Battle({
         (fx?.side === "enemy" &&
           fx.kind === "lunge" &&
           !!fx.healSelf &&
-          fx.fromSlot === slot),
+          fx.fromSlot === slot) ||
+        (fx?.side === "enemy" &&
+          !!fx.allyTarget &&
+          fx.kind === "spell" &&
+          (fx.toSlot === slot || !!fx.hitSlots?.includes(slot))),
     };
   };
 
@@ -4508,6 +4555,7 @@ export function Battle({
                           }
                           heal={anim.heal}
                           oracleTarget={anim.oracleTarget}
+                          bunkerCast={anim.bunkerCast}
                           onClick={() => onEnemySlot(i)}
                         />
                       ) : ghost ? (
@@ -4661,6 +4709,7 @@ export function Battle({
                           }
                           heal={anim.heal}
                           oracleTarget={anim.oracleTarget}
+                          bunkerCast={anim.bunkerCast}
                           onClick={() => onYourSlot(i)}
                         />
                       ) : ghost ? (
