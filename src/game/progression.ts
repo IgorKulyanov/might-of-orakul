@@ -63,14 +63,11 @@ export function levelUpReward(_newLevel: number): LevelUpReward {
 }
 
 /**
- * Золото за бой — как drip в HS/Snap: копит медленно.
- * ~5 побед/день ≈ 55–70 🪙; легенду (T5) не купить за вечер.
+ * Золото за бой с ботом / кампанию / арену.
+ * Фикс: 25 победа · 10 поражение.
  */
-/** Мета-слой искусств: золото слегка растёт с уровнем (кампания/арена/бот). */
-export function battleGold(won: boolean, playerLevel: number): number {
-  const lv = Math.max(1, playerLevel);
-  if (won) return 10 + Math.floor(lv / 5) + Math.floor(lv / 15);
-  return 3 + Math.floor(lv / 20);
+export function battleGold(won: boolean, _playerLevel?: number): number {
+  return won ? 25 : 10;
 }
 
 export type ProgressState = {
@@ -156,11 +153,10 @@ export function battleXp(won: boolean, playerLevel: number): number {
  * Множители сетевой дуэли vs бот.
  * Победа в PvP жирнее бота, но без ×2 к и так большому XP.
  */
+/** Множители только для XP; золото PvP — фикс в battleGoldPvp. */
 export const PVP_REWARD = {
   winXpMult: 1.55,
   lossXpMult: 1.2,
-  winGoldMult: 2.5,
-  lossGoldMult: 2,
 } as const;
 
 export function battleXpPvp(won: boolean, playerLevel: number): number {
@@ -169,10 +165,9 @@ export function battleXpPvp(won: boolean, playerLevel: number): number {
   return Math.max(1, Math.floor(base * mult));
 }
 
-export function battleGoldPvp(won: boolean, playerLevel: number): number {
-  const base = battleGold(won, playerLevel);
-  const mult = won ? PVP_REWARD.winGoldMult : PVP_REWARD.lossGoldMult;
-  return Math.max(1, Math.floor(base * mult));
+/** Золото за PvP: 50 победа · 10 поражение. */
+export function battleGoldPvp(won: boolean, _playerLevel?: number): number {
+  return won ? 50 : 10;
 }
 
 /**
