@@ -2090,7 +2090,7 @@ function tryStealMana(
     return;
   }
   const f = factions[Math.floor(Math.random() * factions.length)]!;
-  victim.mana[f] -= 1;
+  victim.mana[f] = Math.max(0, (victim.mana[f] ?? 0) - 1);
   addMana(thief.mana, f, 1);
   log.unshift(`${thief.name}: разбойник украл 1 ману (${f})`);
 }
@@ -6700,8 +6700,10 @@ export function takeAiStep(
 
   const canAffordCreature = () => {
     for (let hi = 0; hi < me.hand.length; hi++) {
-      const c = getCard(me.hand[hi]!);
-      if (c.kind === "creature" && canPay(me.mana, c.manaCost ?? {})) {
+      const id = me.hand[hi]!;
+      const c = getCard(id);
+      // Та же цена, что при розыгрыше (налог арены / скидка воде).
+      if (c.kind === "creature" && canPay(me.mana, costOf(id))) {
         return true;
       }
     }
@@ -6773,10 +6775,11 @@ export function takeAiStep(
   if (!mission.canLethal || mission.mustDefend) {
     const develop = boardCount < skill.developUntil && !mission.mustDefend;
     for (let hi = 0; hi < me.hand.length; hi++) {
-      const card = getCard(me.hand[hi]!);
+      const id = me.hand[hi]!;
+      const card = getCard(id);
       if (card.kind !== "creature") continue;
-      if (!canPay(me.mana, card.manaCost ?? {})) continue;
-      const cost = card.manaCost ?? {};
+      const cost = costOf(id);
+      if (!canPay(me.mana, cost)) continue;
       const costN = Object.values(cost).reduce((s, n) => s + (n ?? 0), 0);
       const power =
         (card.attack ?? 0) * 3 +
@@ -6787,13 +6790,14 @@ export function takeAiStep(
       const trial: Record<Faction, number> = { ...me.mana };
       for (const f of ["water", "hell", "death", "life", "nature"] as const) {
         const need = cost[f] ?? 0;
-        if (need) trial[f] = (trial[f] ?? 0) - need;
+        if (need) trial[f] = Math.max(0, (trial[f] ?? 0) - need);
       }
       for (let j = 0; j < me.hand.length; j++) {
         if (j === hi) continue;
-        const c2 = getCard(me.hand[j]!);
+        const id2 = me.hand[j]!;
+        const c2 = getCard(id2);
         if (c2.kind !== "creature") continue;
-        if (canPay(trial, c2.manaCost ?? {})) leftAfford += 1;
+        if (canPay(trial, costOf(id2))) leftAfford += 1;
       }
       const multi =
         leftAfford > 0 && emptySlots > 1
@@ -6919,8 +6923,8 @@ export function takeAiStep(
       for (const id of me.hand) {
         const c = getCard(id);
         if (c.kind !== "creature") continue;
-        // Та же цена, что в розыгрыше существ ИИ ниже (card.manaCost).
-        const cc = c.manaCost ?? {};
+        // Та же цена, что при розыгрыше (battleManaCost / налог арены).
+        const cc = costOf(id);
         if (canPay(reach, cc) && !canPay(after, cc)) return true;
       }
       return false;
@@ -7559,6 +7563,11 @@ export function takeAiStep(
     const card = getCard(me.hand[best.hi]!);
     const id = me.hand[best.hi]!;
     const cost = battleManaCost(next, id);
+    if (!canPay(me.mana, cost)) {
+      // Рассинхрон цены (налог арены) — не ставим в долг.
+      console.error("[ai] creature unaffordable after tax:", id, cost, me.mana);
+      return null;
+    }
     payMana(me.mana, cost);
     consumeOracleWaterDiscount(me, id, next.log);
     me.hand.splice(best.hi, 1);

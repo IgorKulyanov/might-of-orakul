@@ -12,7 +12,9 @@ export function canPay(pool: ManaPool, cost: ManaCost): boolean {
 export function payMana(pool: ManaPool, cost: ManaCost): void {
   for (const f of FACTIONS) {
     const need = cost[f] ?? 0;
-    if (need > 0) pool[f] -= need;
+    if (need <= 0) continue;
+    // Не уходим в минус (баг ИИ / рассинхрон цены), даже если canPay промахнулся.
+    pool[f] = Math.max(0, (pool[f] ?? 0) - need);
   }
 }
 
