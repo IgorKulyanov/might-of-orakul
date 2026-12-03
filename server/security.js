@@ -141,6 +141,18 @@ export function sanitizeOwned(raw, prev) {
   // Дейлики/арена/апы — единицы алмазов. +40/сейв режет «телепорт пакета» с клиента.
   if (next.diamonds > prevDia + 40) next.diamonds = prevDia + 40;
 
+  // Золото через PUT /api/me нельзя СНИЖАТЬ. Списание — только shop/buy|buy-hero.
+  // Иначе багнутый клиент (миграция кошелька / старый кэш) заливает обрезок всем.
+  if (next.gold < prevGold) {
+    console.warn(
+      "[orakul] blocked gold drop via PUT owned",
+      prevGold,
+      "→",
+      next.gold,
+    );
+    next.gold = prevGold;
+  }
+
   if (typeof next.heroId === "string") {
     const h = sanitizeHeroId(next.heroId);
     if (h) next.heroId = h;
