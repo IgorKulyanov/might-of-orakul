@@ -35,7 +35,7 @@ export type FactionWarState = {
 };
 
 /** v2: север=смерть, ЮВ=жизнь (жёлтый). */
-const KEY = "orakul-faction-war-v2";
+const KEY = "orakul-faction-war-v3";
 
 function aiGuards(faction: Faction | null, count: number): WarGarrisonMember[] {
   const tag = faction ?? "neutral";

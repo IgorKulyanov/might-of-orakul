@@ -13140,7 +13140,10 @@ html.is-hand-dragging .oracle-folio {
   left: 50%;
   top: 115%;
   transform: translateX(-50%);
-  white-space: nowrap;
+  max-width: 6.5rem;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.15;
   font-size: 0.58rem;
   padding: 0.1rem 0.25rem;
   border-radius: 4px;
