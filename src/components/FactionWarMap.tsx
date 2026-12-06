@@ -153,16 +153,26 @@ export function FactionWarMap({
     if (!el) return { x: x0, y: y0, scale };
     const w = Math.max(1, el.clientWidth);
     const h = Math.max(1, el.clientHeight);
-    // В расстановке даём сильный запас по Y, чтобы низ карты вытащить из-под панели.
-    const placePad = placeModeRef.current ? 0.42 : 0.12;
+    const pw = Math.max(1, planeBox.w || w);
+    const ph = Math.max(1, planeBox.h || h);
+    if (placeModeRef.current) {
+      // Можно утащить любой край плоскости в центр экрана (+ запас).
+      const maxPanX = (pw * scale) / 2 + w * 0.2;
+      const maxPanY = (ph * scale) / 2 + h * 0.35;
+      return {
+        scale,
+        x: clamp(x0, -maxPanX, maxPanX),
+        y: clamp(y0, -maxPanY, maxPanY),
+      };
+    }
     const maxPanX = ((scale - 1) * w) / 2 + w * 0.12;
-    const maxPanY = ((scale - 1) * h) / 2 + h * placePad;
+    const maxPanY = ((scale - 1) * h) / 2 + h * 0.12;
     return {
       scale,
       x: clamp(x0, -maxPanX, maxPanX),
       y: clamp(y0, -maxPanY, maxPanY),
     };
-  }, []);
+  }, [planeBox.w, planeBox.h]);
 
   const applyCam = useCallback(
     (next: Cam, syncLod = false) => {
@@ -716,13 +726,24 @@ export function FactionWarMap({
               type="button"
               className="faction-war-fab ghost"
               onClick={() => {
-                const scale = Math.max(camRef.current.scale, 1.2);
+                const scale = Math.max(camRef.current.scale, 1.35);
                 const ph = Math.max(1, planeBox.h || 400);
-                // Отрицательный Y поднимает карту — низ выходит из-под края.
-                applyCam({ x: 0, y: -ph * 0.38 * scale, scale }, true);
+                // Низ карты (~92%) в центр экрана.
+                applyCam({ x: 0, y: (0.5 - 0.92) * ph * scale, scale }, true);
               }}
             >
               К низу
+            </button>
+            <button
+              type="button"
+              className="faction-war-fab ghost"
+              onClick={() => {
+                const scale = Math.max(camRef.current.scale, 1.35);
+                const ph = Math.max(1, planeBox.h || 400);
+                applyCam({ x: 0, y: (0.5 - 0.08) * ph * scale, scale }, true);
+              }}
+            >
+              К верху
             </button>
             <button
               type="button"
