@@ -12972,3 +12972,269 @@ html.is-hand-dragging .oracle-folio {
   }
 }
 
+
+/* ——— Война фракций ——— */
+.faction-war-screen {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  max-width: 520px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  background: #0a0c12;
+  color: #f1faee;
+  overflow: hidden;
+}
+
+.faction-war-top {
+  flex: 0 0 10%;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.5rem;
+  background: linear-gradient(180deg, rgba(8, 10, 16, 0.96), rgba(8, 10, 16, 0.75));
+  border-bottom: 1px solid rgba(212, 163, 115, 0.25);
+  z-index: 5;
+}
+
+.faction-war-top-mid {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.82rem;
+  min-width: 0;
+}
+
+.faction-war-count,
+.faction-war-gold,
+.faction-war-daily,
+.faction-war-actions {
+  white-space: nowrap;
+}
+
+.faction-war-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 0.78rem;
+  line-height: 1.15;
+}
+
+.faction-war-regen {
+  opacity: 0.7;
+  font-size: 0.7rem;
+}
+
+.faction-war-viewport {
+  flex: 1;
+  position: relative;
+  touch-action: none;
+  overflow: hidden;
+  background: #061018;
+}
+
+.faction-war-world {
+  position: absolute;
+  inset: 0;
+  transform-origin: center center;
+  will-change: transform;
+}
+
+.faction-war-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  pointer-events: none;
+  user-select: none;
+}
+
+.faction-war-roads {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0.55;
+}
+
+.faction-war-road {
+  stroke: rgba(241, 250, 238, 0.35);
+  stroke-width: 0.35;
+}
+
+.faction-war-node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 1.35rem;
+  height: 1.35rem;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.faction-war-node-dot {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: var(--node, #8d99ae);
+  box-shadow:
+    0 0 0 2px rgba(0, 0, 0, 0.55),
+    0 0 10px color-mix(in srgb, var(--node, #8d99ae) 70%, transparent);
+}
+
+.faction-war-node.is-citadel .faction-war-node-dot {
+  border-radius: 4px;
+  transform: rotate(45deg) scale(0.9);
+}
+
+.faction-war-node.is-front .faction-war-node-dot {
+  box-shadow:
+    0 0 0 2px #f4a261,
+    0 0 14px rgba(244, 162, 97, 0.75);
+}
+
+.faction-war-node.is-selected .faction-war-node-dot {
+  box-shadow:
+    0 0 0 3px #fff,
+    0 0 16px var(--node, #8d99ae);
+}
+
+.faction-war-node.is-debug-pick .faction-war-node-dot {
+  box-shadow: 0 0 0 3px #ff006e, 0 0 18px #ff006e;
+}
+
+.faction-war-node-badge {
+  position: absolute;
+  top: -0.45rem;
+  right: -0.55rem;
+  min-width: 1rem;
+  padding: 0 0.2rem;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  font-size: 0.62rem;
+  line-height: 1.15;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.faction-war-node-name {
+  position: absolute;
+  left: 50%;
+  top: 115%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 0.58rem;
+  padding: 0.1rem 0.25rem;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+}
+
+.faction-war-node.is-far {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.faction-war-fab-col {
+  position: absolute;
+  right: 0.55rem;
+  bottom: 42%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  z-index: 6;
+}
+
+.faction-war-fab {
+  border: 1px solid rgba(212, 163, 115, 0.45);
+  background: rgba(12, 14, 22, 0.88);
+  color: inherit;
+  border-radius: 999px;
+  padding: 0.45rem 0.7rem;
+  font-size: 0.78rem;
+  backdrop-filter: blur(6px);
+}
+
+.faction-war-fab.on {
+  border-color: #ff006e;
+  color: #ffc2d4;
+}
+
+.faction-war-debug-hint {
+  position: absolute;
+  left: 0.5rem;
+  right: 0.5rem;
+  bottom: 41%;
+  z-index: 6;
+  margin: 0;
+  padding: 0.35rem 0.5rem;
+  font-size: 0.72rem;
+  background: rgba(0, 0, 0, 0.7);
+  border-radius: 8px;
+}
+
+.faction-war-sheet {
+  flex: 0 0 auto;
+  height: 38%;
+  max-height: 42dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.55rem 0.65rem 0.75rem;
+  background: linear-gradient(180deg, rgba(16, 18, 28, 0.98), #0c0e14);
+  border-top: 1px solid rgba(212, 163, 115, 0.35);
+  border-radius: 16px 16px 0 0;
+  z-index: 7;
+}
+
+.faction-war-sheet-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.faction-war-sheet-sub {
+  font-size: 0.75rem;
+  opacity: 0.8;
+  margin-top: 0.15rem;
+}
+
+.faction-war-sheet-main {
+  width: 100%;
+}
+
+.faction-war-sheet-list {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding-bottom: 0.25rem;
+}
+
+.faction-war-defender {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.4rem 0.5rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.faction-war-defender span {
+  display: block;
+  font-size: 0.72rem;
+  opacity: 0.75;
+}

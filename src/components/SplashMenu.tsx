@@ -41,6 +41,8 @@ type Panel = "root" | "solo";
 type Props = {
   onSolo: () => void;
   onArena: () => void;
+  /** Глобальная карта «Война фракций». */
+  onFactionWar?: () => void;
   onMulti: () => void;
   onCabinet: () => void;
   onCollection: () => void;
@@ -68,6 +70,7 @@ type Props = {
 export function SplashMenu({
   onSolo,
   onArena,
+  onFactionWar,
   onMulti,
   onCabinet,
   onCollection,
@@ -360,6 +363,21 @@ export function SplashMenu({
               >
                 Одиночная кампания
               </button>
+              {onFactionWar ? (
+                <button
+                  type="button"
+                  className="primary large"
+                  onClick={() => {
+                    if (seeker) {
+                      window.alert("Война фракций — после выбора школы.");
+                      return;
+                    }
+                    onFactionWar();
+                  }}
+                >
+                  Война фракций
+                </button>
+              ) : null}
               {onOraclePath ? (
                 <button
                   type="button"
@@ -421,8 +439,7 @@ export function SplashMenu({
                 Арена · 5 боёв дня
               </button>
               <p className="splash-subhint">
-                Тропа — длинная карта на день. Арена — короткие 5 боёв: каждый
-                добавляет правило, проигрыш обрывает забег до завтра.
+                Тропа — длинная карта на день. Арена — короткие 5 боёв.
               </p>
             </>
           )}

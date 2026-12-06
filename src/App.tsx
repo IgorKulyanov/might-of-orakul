@@ -22,7 +22,17 @@ import { NameOnboarding } from "./components/NameOnboarding";
 import { PrologueScreen } from "./components/PrologueScreen";
 import { SchoolTrailsScreen } from "./components/SchoolTrailsScreen";
 import { HubTutorial } from "./components/HubTutorial";
+import { FactionWarMap } from "./components/FactionWarMap";
 import { SplashMenu } from "./components/SplashMenu";
+import {
+  WAR_ACTION_DIAMOND_COST,
+  WAR_ACTION_MAX,
+} from "./game/factionWarConfig";
+import {
+  loadWarState,
+  saveWarState,
+  tickActions as tickWarActions,
+} from "./game/factionWarState";
 import {
   clearPrologueSeen,
   hasSeenPrologue,
@@ -176,6 +186,7 @@ type Screen =
   | "menu"
   | "campaign"
   | "arena"
+  | "faction_war"
   | "battle"
   | "battle_bot"
   | "battle_campaign"
@@ -2580,6 +2591,41 @@ export default function App() {
     );
   }
 
+  if (screen === "faction_war") {
+    return (
+      <FactionWarMap
+        owned={owned}
+        displayName={displayName}
+        onBack={() => setScreen("menu")}
+        onBuyAction={() => {
+          const cost = WAR_ACTION_DIAMOND_COST;
+          const dia = owned.diamonds ?? 0;
+          if (dia < cost) {
+            window.alert(`Нужно ${cost} алмазов.`);
+            return;
+          }
+          let war = tickWarActions(loadWarState());
+          if (war.actions >= WAR_ACTION_MAX) {
+            window.alert("Ходы уже полные.");
+            return;
+          }
+          war = {
+            ...war,
+            actions: Math.min(WAR_ACTION_MAX, war.actions + 1),
+            actionsUpdatedAt: Date.now(),
+          };
+          saveWarState(war);
+          updateOwned({ ...owned, diamonds: dia - cost });
+        }}
+        onStartBattle={(nodeId, defenderId) => {
+          window.alert(
+            `Бой (заглушка): ${nodeId} vs ${defenderId}. Подключим движок следом.`,
+          );
+        }}
+      />
+    );
+  }
+
   if (screen === "collection") {
     const hubTip =
       hubTutStep != null ? HUB_TUTORIAL_TIPS[hubTutStep] : undefined;
@@ -2889,6 +2935,13 @@ export default function App() {
           }
           setArena(refreshArenaDay(arenaRef.current));
           setScreen("arena");
+        }}
+        onFactionWar={() => {
+          if (!owned.homeFaction) {
+            window.alert("Война фракций — после выбора школы.");
+            return;
+          }
+          setScreen("faction_war");
         }}
         onMulti={() => setScreen("multi")}
         onCabinet={() => setScreen("cabinet")}

@@ -1,0 +1,615 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import { SCHOOL_COLOR, SCHOOL_LABEL } from "../game/cards";
+import {
+  WAR_ACTION_DIAMOND_COST,
+  WAR_ACTION_MAX,
+  WAR_ACTION_REGEN_MS,
+  WAR_LOD_FAR,
+  WAR_LOD_NEAR,
+  WAR_MAP_BG,
+  WAR_SECTOR_LABEL,
+  WAR_ZOOM_MAX,
+  WAR_ZOOM_MIN,
+  warGarrisonCap,
+} from "../game/factionWarConfig";
+import { MAP_NODES, type WarMapNode } from "../game/mapNodes";
+import {
+  canAttackNode,
+  frontNodeIds,
+  loadWarState,
+  resolvedNode,
+  saveWarState,
+  spendAction,
+  tickActions,
+  type FactionWarState,
+  type WarGarrisonMember,
+} from "../game/factionWarState";
+import { activeHeroId, playerLevel } from "../game/owned";
+import { getHero } from "../game/heroes";
+import type { Faction, OwnedState } from "../game/types";
+import { GameIcon, SchoolBadge } from "./GameIcon";
+
+type Props = {
+  owned: OwnedState;
+  displayName?: string;
+  onBack: () => void;
+  onBuyAction?: () => void;
+  /** Заглушка боя: nodeId + defenderId. */
+  onStartBattle?: (nodeId: string, defenderId: string) => void;
+};
+
+type Cam = { x: number; y: number; scale: number };
+
+function clamp(n: number, a: number, b: number) {
+  return Math.max(a, Math.min(b, n));
+}
+
+function factionColor(f: Faction | null | undefined): string {
+  if (!f) return "#8d99ae";
+  return SCHOOL_COLOR[f] ?? "#8d99ae";
+}
+
+export function FactionWarMap({
+  owned,
+  displayName = "Оракул",
+  onBack,
+  onBuyAction,
+  onStartBattle,
+}: Props) {
+  const faction = (owned.homeFaction ??
+    getHero(activeHeroId(owned)).faction) as Faction;
+  const [war, setWar] = useState<FactionWarState>(() => loadWarState());
+  const [cam, setCam] = useState<Cam>({ x: 0, y: 0, scale: 1 });
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [debug, setDebug] = useState(false);
+  const [debugPick, setDebugPick] = useState<string | null>(null);
+  const [now, setNow] = useState(Date.now());
+
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const pointers = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinch0 = useRef<{ dist: number; scale: number } | null>(null);
+  const pan0 = useRef<{ x: number; y: number; camX: number; camY: number } | null>(
+    null,
+  );
+  const moved = useRef(false);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setNow(Date.now());
+      setWar((s) => {
+        const next = tickActions(s);
+        if (next !== s) saveWarState(next);
+        return next;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const nodes = useMemo(
+    () => MAP_NODES.map((n) => resolvedNode(n, war)),
+    [war],
+  );
+  const nodeById = useMemo(() => {
+    const m = new Map<string, WarMapNode>();
+    for (const n of nodes) m.set(n.id, n);
+    return m;
+  }, [nodes]);
+
+  const selected = selectedId ? nodeById.get(selectedId) : null;
+  const selectedState = selectedId ? war.nodes[selectedId] : null;
+  const lodFar = cam.scale < WAR_LOD_FAR;
+  const lodNear = cam.scale >= WAR_LOD_NEAR;
+
+  const ownedN = useMemo(() => {
+    let n = 0;
+    for (const id of Object.keys(war.nodes)) {
+      if (war.nodes[id]?.owner === faction) n += 1;
+    }
+    return n;
+  }, [war, faction]);
+
+  const regenLeftMs = useMemo(() => {
+    if (war.actions >= WAR_ACTION_MAX) return 0;
+    const passed = now - war.actionsUpdatedAt;
+    return Math.max(0, WAR_ACTION_REGEN_MS - (passed % WAR_ACTION_REGEN_MS));
+  }, [war, now]);
+
+  const dailyLeftMs = Math.max(0, war.nextDailyAt - now);
+
+  const clampCam = useCallback((next: Cam): Cam => {
+    const el = viewportRef.current;
+    if (!el) return next;
+    const scale = clamp(next.scale, WAR_ZOOM_MIN, WAR_ZOOM_MAX);
+    const w = el.clientWidth;
+    const h = el.clientHeight;
+    // Карта = cover по меньшей стороне viewport * scale, центр смещаем.
+    const maxPanX = ((scale - 1) * w) / 2 + w * 0.05;
+    const maxPanY = ((scale - 1) * h) / 2 + h * 0.05;
+    return {
+      scale,
+      x: clamp(next.x, -maxPanX, maxPanX),
+      y: clamp(next.y, -maxPanY, maxPanY),
+    };
+  }, []);
+
+  const focusNode = useCallback(
+    (id: string) => {
+      const n = nodeById.get(id);
+      const el = viewportRef.current;
+      if (!n || !el) return;
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      const scale = clamp(Math.max(cam.scale, 1.6), WAR_ZOOM_MIN, WAR_ZOOM_MAX);
+      // Узел в % → смещение так, чтобы узел оказался в центре.
+      const x = (0.5 - n.x / 100) * w * scale;
+      const y = (0.5 - n.y / 100) * h * scale;
+      setCam(clampCam({ x, y, scale }));
+      setSelectedId(id);
+    },
+    [nodeById, cam.scale, clampCam],
+  );
+
+  const goFront = () => {
+    const front = frontNodeIds(war, faction);
+    if (!front.length) {
+      // Нет фронта — к цитадели своей школы.
+      const home = nodes.find(
+        (n) => n.homeFaction === faction && n.kind === "citadel",
+      );
+      if (home) focusNode(home.id);
+      return;
+    }
+    focusNode(front[0]!);
+  };
+
+  const onPointerDown = (e: ReactPointerEvent) => {
+    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    moved.current = false;
+    if (pointers.current.size === 1) {
+      pan0.current = {
+        x: e.clientX,
+        y: e.clientY,
+        camX: cam.x,
+        camY: cam.y,
+      };
+      pinch0.current = null;
+    } else if (pointers.current.size === 2) {
+      const pts = [...pointers.current.values()];
+      const dist = Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y);
+      pinch0.current = { dist: Math.max(1, dist), scale: cam.scale };
+      pan0.current = null;
+    }
+  };
+
+  const onPointerMove = (e: ReactPointerEvent) => {
+    if (!pointers.current.has(e.pointerId)) return;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size === 2 && pinch0.current) {
+      const pts = [...pointers.current.values()];
+      const dist = Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y);
+      const ratio = dist / pinch0.current.dist;
+      setCam((c) =>
+        clampCam({ ...c, scale: pinch0.current!.scale * ratio }),
+      );
+      moved.current = true;
+      return;
+    }
+    if (pointers.current.size === 1 && pan0.current) {
+      const dx = e.clientX - pan0.current.x;
+      const dy = e.clientY - pan0.current.y;
+      if (Math.hypot(dx, dy) > 6) moved.current = true;
+      setCam(
+        clampCam({
+          scale: cam.scale,
+          x: pan0.current.camX + dx,
+          y: pan0.current.camY + dy,
+        }),
+      );
+    }
+  };
+
+  const onPointerUp = (e: ReactPointerEvent) => {
+    pointers.current.delete(e.pointerId);
+    if (pointers.current.size < 2) pinch0.current = null;
+    if (pointers.current.size === 0) pan0.current = null;
+  };
+
+  const onMapClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (moved.current) return;
+    const el = viewportRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    // Обратное преобразование экран → % карты.
+    const lx = e.clientX - rect.left - rect.width / 2;
+    const ly = e.clientY - rect.top - rect.height / 2;
+    const mx = (lx - cam.x) / cam.scale + rect.width / 2;
+    const my = (ly - cam.y) / cam.scale + rect.height / 2;
+    const pctX = clamp((mx / rect.width) * 100, 0, 100);
+    const pctY = clamp((my / rect.height) * 100, 0, 100);
+
+    if (debug && debugPick) {
+      setWar((s) => {
+        const next: FactionWarState = {
+          ...s,
+          debugOverrides: {
+            ...(s.debugOverrides ?? {}),
+            [debugPick]: { x: +pctX.toFixed(2), y: +pctY.toFixed(2) },
+          },
+        };
+        saveWarState(next);
+        return next;
+      });
+      return;
+    }
+
+    // Ближайший узел в радиусе тапа.
+    let best: WarMapNode | null = null;
+    let bestD = 1e9;
+    for (const n of nodes) {
+      const nx = (n.x / 100) * rect.width;
+      const ny = (n.y / 100) * rect.height;
+      const d = Math.hypot(nx - mx, ny - my);
+      if (d < bestD) {
+        bestD = d;
+        best = n;
+      }
+    }
+    const hitR = lodFar ? 28 : 22;
+    if (best && bestD <= hitR) {
+      focusNode(best.id);
+    } else {
+      setSelectedId(null);
+    }
+  };
+
+  const joinGarrison = () => {
+    if (!selected || !selectedState) return;
+    if (selectedState.owner !== faction) return;
+    const cap = warGarrisonCap(selected.kind);
+    if (selectedState.garrison.length >= cap) {
+      window.alert(`Гарнизон полон (${cap}).`);
+      return;
+    }
+    const meId = `player_${owned.heroId ?? "you"}`;
+    if (selectedState.garrison.some((g) => g.id === meId)) {
+      window.alert("Ты уже в гарнизоне этой точки.");
+      return;
+    }
+    const member: WarGarrisonMember = {
+      id: meId,
+      name: displayName,
+      kind: "player",
+      power: playerLevel(owned),
+    };
+    setWar((s) => {
+      const cur = s.nodes[selected.id]!;
+      const next: FactionWarState = {
+        ...s,
+        nodes: {
+          ...s.nodes,
+          [selected.id]: {
+            ...cur,
+            garrison: [...cur.garrison, member],
+          },
+        },
+      };
+      saveWarState(next);
+      return next;
+    });
+  };
+
+  const fight = (defender: WarGarrisonMember) => {
+    if (!selected || !selectedState) return;
+    if (!canAttackNode(war, selected.id, faction)) {
+      window.alert("Нет линии фронта — нужна соседняя своя точка.");
+      return;
+    }
+    const spent = spendAction(war);
+    if (!spent) {
+      window.alert("Нет ходов. Подожди реген или купи заряд алмазами.");
+      return;
+    }
+    // MVP: мгновенно «победа» + выбивание защитника (бой подключим позже).
+    const rest = selectedState.garrison.filter((g) => g.id !== defender.id);
+    let nextNodes = { ...spent.nodes };
+    if (rest.length === 0) {
+      const meId = `player_${owned.heroId ?? "you"}`;
+      nextNodes = {
+        ...nextNodes,
+        [selected.id]: {
+          owner: faction,
+          garrison: [
+            {
+              id: meId,
+              name: displayName,
+              kind: "player",
+              power: playerLevel(owned),
+            },
+          ],
+        },
+      };
+    } else {
+      nextNodes = {
+        ...nextNodes,
+        [selected.id]: { ...selectedState, garrison: rest },
+      };
+    }
+    const next = { ...spent, nodes: nextNodes };
+    saveWarState(next);
+    setWar(next);
+    onStartBattle?.(selected.id, defender.id);
+  };
+
+  const fmtMs = (ms: number) => {
+    const s = Math.ceil(ms / 1000);
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${m}:${String(r).padStart(2, "0")}`;
+  };
+
+  const exportDebug = () => {
+    const payload = nodes.map((n) => ({
+      id: n.id,
+      name: n.name,
+      x: n.x,
+      y: n.y,
+      sector: n.sector,
+      kind: n.kind,
+      connections: n.connections,
+    }));
+    void navigator.clipboard?.writeText(JSON.stringify(payload, null, 2));
+    window.alert("Координаты скопированы в буфер (JSON).");
+  };
+
+  return (
+    <div className="faction-war-screen">
+      <header className="faction-war-top">
+        <button type="button" className="ghost" onClick={onBack}>
+          ← Меню
+        </button>
+        <div className="faction-war-top-mid">
+          <SchoolBadge school={faction} size={18} />
+          <span className="faction-war-count">
+            {ownedN}/51
+          </span>
+          <span className="faction-war-gold">
+            <GameIcon name="gold" size={14} /> {owned.gold ?? 0}
+          </span>
+          <span className="faction-war-daily" title="До суточной выплаты">
+            ⏳ {fmtMs(dailyLeftMs)}
+          </span>
+        </div>
+        <div className="faction-war-actions" title="Заряды атаки">
+          <span>
+            ⚔ {war.actions}/{WAR_ACTION_MAX}
+          </span>
+          {war.actions < WAR_ACTION_MAX ? (
+            <span className="faction-war-regen">{fmtMs(regenLeftMs)}</span>
+          ) : null}
+        </div>
+      </header>
+
+      <div
+        className="faction-war-viewport"
+        ref={viewportRef}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onClick={onMapClick}
+      >
+        <div
+          className="faction-war-world"
+          style={{
+            transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.scale})`,
+          }}
+        >
+          <img
+            className="faction-war-bg"
+            src={WAR_MAP_BG}
+            alt="Карта Войны фракций"
+            draggable={false}
+          />
+
+          {!lodFar && (
+            <svg className="faction-war-roads" viewBox="0 0 100 100" preserveAspectRatio="none">
+              {nodes.flatMap((n) =>
+                n.connections
+                  .filter((c) => c > n.id)
+                  .map((c) => {
+                    const o = nodeById.get(c);
+                    if (!o) return null;
+                    return (
+                      <line
+                        key={`${n.id}-${c}`}
+                        x1={n.x}
+                        y1={n.y}
+                        x2={o.x}
+                        y2={o.y}
+                        className="faction-war-road"
+                      />
+                    );
+                  }),
+              )}
+            </svg>
+          )}
+
+          {nodes.map((n) => {
+            const st = war.nodes[n.id]!;
+            const color = factionColor(st.owner);
+            const isSel = selectedId === n.id;
+            const front = canAttackNode(war, n.id, faction);
+            const gCount = st.garrison.length;
+            return (
+              <button
+                key={n.id}
+                type="button"
+                className={[
+                  "faction-war-node",
+                  `is-${n.kind}`,
+                  lodFar ? "is-far" : "",
+                  lodNear ? "is-near" : "",
+                  isSel ? "is-selected" : "",
+                  front ? "is-front" : "",
+                  debugPick === n.id ? "is-debug-pick" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                style={{
+                  left: `${n.x}%`,
+                  top: `${n.y}%`,
+                  ["--node" as string]: color,
+                }}
+                onClick={(ev) => {
+                  ev.stopPropagation();
+                  if (debug) {
+                    setDebugPick(n.id);
+                    setSelectedId(n.id);
+                    return;
+                  }
+                  focusNode(n.id);
+                }}
+              >
+                <span className="faction-war-node-dot" />
+                {!lodFar && (
+                  <span className="faction-war-node-badge">{gCount}</span>
+                )}
+                {lodNear && (
+                  <span className="faction-war-node-name">{n.name}</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="faction-war-fab-col">
+        <button type="button" className="faction-war-fab" onClick={goFront}>
+          На фронт
+        </button>
+        <button
+          type="button"
+          className={`faction-war-fab ghost ${debug ? "on" : ""}`}
+          onClick={() => setDebug((d) => !d)}
+        >
+          Debug
+        </button>
+        {debug ? (
+          <button type="button" className="faction-war-fab ghost" onClick={exportDebug}>
+            Copy JSON
+          </button>
+        ) : null}
+        {war.actions < WAR_ACTION_MAX && onBuyAction ? (
+          <button
+            type="button"
+            className="faction-war-fab"
+            onClick={() => {
+              onBuyAction();
+              setWar(tickActions(loadWarState()));
+            }}
+          >
+            +1 ход · {WAR_ACTION_DIAMOND_COST}💎
+          </button>
+        ) : null}
+      </div>
+
+      {debug && (
+        <p className="faction-war-debug-hint">
+          Debug: выбери узел, затем тапни по карте — поставим координаты.
+          {debugPick ? ` Активен: ${debugPick}` : ""}
+        </p>
+      )}
+
+      {selected && selectedState ? (
+        <div className="faction-war-sheet" role="dialog" aria-label={selected.name}>
+          <div className="faction-war-sheet-head">
+            <div>
+              <strong>{selected.name}</strong>
+              <div className="faction-war-sheet-sub">
+                {WAR_SECTOR_LABEL[selected.sector]} ·{" "}
+                {selectedState.owner
+                  ? SCHOOL_LABEL[selectedState.owner]
+                  : "Нейтрал"}{" "}
+                · Защитников: {selectedState.garrison.length}/
+                {warGarrisonCap(selected.kind)}
+              </div>
+            </div>
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => setSelectedId(null)}
+            >
+              ✕
+            </button>
+          </div>
+
+          {selectedState.owner === faction ? (
+            <button
+              type="button"
+              className="primary large faction-war-sheet-main"
+              onClick={joinGarrison}
+            >
+              Встать на защиту
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="primary large faction-war-sheet-main"
+              disabled={
+                !canAttackNode(war, selected.id, faction) ||
+                selectedState.garrison.length === 0 ||
+                war.actions < 1
+              }
+              onClick={() => {
+                const pool = selectedState.garrison;
+                if (!pool.length) return;
+                const pick = pool[Math.floor(Math.random() * pool.length)]!;
+                fight(pick);
+              }}
+            >
+              Быстрый бой
+            </button>
+          )}
+
+          <div className="faction-war-sheet-list">
+            {selectedState.garrison.length === 0 ? (
+              <p className="hint">Гарнизон пуст.</p>
+            ) : (
+              selectedState.garrison.map((g) => (
+                <div key={g.id} className="faction-war-defender">
+                  <div>
+                    <strong>{g.name}</strong>
+                    <span>
+                      {g.kind === "ai" ? "ИИ" : "Игрок"} · сила {g.power}
+                    </span>
+                  </div>
+                  {selectedState.owner !== faction ? (
+                    <button
+                      type="button"
+                      className="primary"
+                      disabled={
+                        !canAttackNode(war, selected.id, faction) ||
+                        war.actions < 1
+                      }
+                      onClick={() => fight(g)}
+                    >
+                      В бой
+                    </button>
+                  ) : null}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
