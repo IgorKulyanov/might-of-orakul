@@ -79,7 +79,7 @@ export const WAR_SECTOR_LABEL: Record<WarSectorId, string> = {
   center: "Центр · Спорный",
 };
 
-/** Цвета маркеров на войне (жизнь — жёлтый; в остальной игре life может оставаться зелёным). */
+/** Цвета маркеров на войне (жизнь — жёлто-золотой, как SCHOOL_COLOR). */
 export const WAR_FACTION_COLOR: Record<Faction | "neutral", string> = {
   water: "#0077b6",
   hell: "#e85d04",

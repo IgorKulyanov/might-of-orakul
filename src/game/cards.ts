@@ -133,7 +133,7 @@ export const SCHOOL_COLOR: Record<School, string> = {
   water: "#0077b6",
   hell: "#e85d04",
   death: "#5a189a",
-  life: "#2d6a4f",
+  life: "#e9c46a",
   nature: "#40916c",
   neutral: "#6c757d",
 };
