@@ -76,8 +76,9 @@ export function FactionWarMap({
   /** LOD/React — только после жеста, не на каждом кадре pinch. */
   const [lodScale, setLodScale] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [debug, setDebug] = useState(false);
-  const [debugPick, setDebugPick] = useState<string | null>(null);
+  /** Режим ручной расстановки точек на карте. */
+  const [placeMode, setPlaceMode] = useState(false);
+  const [placePick, setPlacePick] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
 
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -307,6 +308,23 @@ export function FactionWarMap({
     );
   };
 
+  const placeNodeAt = useCallback(
+    (id: string, pctX: number, pctY: number) => {
+      setWar((s) => {
+        const next: FactionWarState = {
+          ...s,
+          debugOverrides: {
+            ...(s.debugOverrides ?? {}),
+            [id]: { x: +pctX.toFixed(2), y: +pctY.toFixed(2) },
+          },
+        };
+        saveWarState(next);
+        return next;
+      });
+    },
+    [],
+  );
+
   const onMapClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (moved.current) return;
     const el = viewportRef.current;
@@ -320,18 +338,8 @@ export function FactionWarMap({
     const pctX = clamp((mx / rect.width) * 100, 0, 100);
     const pctY = clamp((my / rect.height) * 100, 0, 100);
 
-    if (debug && debugPick) {
-      setWar((s) => {
-        const next: FactionWarState = {
-          ...s,
-          debugOverrides: {
-            ...(s.debugOverrides ?? {}),
-            [debugPick]: { x: +pctX.toFixed(2), y: +pctY.toFixed(2) },
-          },
-        };
-        saveWarState(next);
-        return next;
-      });
+    if (placeMode && placePick) {
+      placeNodeAt(placePick, pctX, pctY);
       return;
     }
 
@@ -346,15 +354,15 @@ export function FactionWarMap({
         best = n;
       }
     }
-    const hitR = (lodFar ? 36 : 28) / Math.max(0.01, cam.scale);
+    const hitR =
+      (placeMode ? 52 : lodFar ? 36 : 28) / Math.max(0.01, cam.scale);
     if (best && bestD <= hitR) {
-      if (debug) {
-        setDebugPick(best.id);
-        setSelectedId(best.id);
+      if (placeMode) {
+        setPlacePick(best.id);
         return;
       }
       focusNode(best.id);
-    } else {
+    } else if (!placeMode) {
       setSelectedId(null);
     }
   };
@@ -437,7 +445,7 @@ export function FactionWarMap({
     onStartBattle?.(selected.id, defender.id);
   };
 
-  const exportDebug = () => {
+  const exportPlaces = () => {
     const payload = nodes.map((n) => ({
       id: n.id,
       name: n.name,
@@ -445,11 +453,32 @@ export function FactionWarMap({
       y: n.y,
       sector: n.sector,
       kind: n.kind,
-      connections: n.connections,
     }));
     void navigator.clipboard?.writeText(JSON.stringify(payload, null, 2));
-    window.alert("Координаты скопированы в буфер (JSON).");
+    window.alert("Координаты скопированы. Скинь мне JSON — вшью в код.");
   };
+
+  const resetPlaces = () => {
+    if (!window.confirm("Сбросить все ручные точки к черновику?")) return;
+    setWar((s) => {
+      const next = { ...s, debugOverrides: {} };
+      saveWarState(next);
+      return next;
+    });
+    setPlacePick(null);
+  };
+
+  const placePickNode = placePick ? nodeById.get(placePick) : null;
+  const nodesBySector = useMemo(() => {
+    const order = Object.keys(WAR_SECTOR_LABEL) as Array<
+      keyof typeof WAR_SECTOR_LABEL
+    >;
+    return order.map((sector) => ({
+      sector,
+      label: WAR_SECTOR_LABEL[sector],
+      list: nodes.filter((n) => n.sector === sector),
+    }));
+  }, [nodes]);
 
   return (
     <div className="faction-war-screen">
@@ -508,11 +537,12 @@ export function FactionWarMap({
                 className={[
                   "faction-war-node",
                   `is-${n.kind}`,
-                  lodFar ? "is-far" : "",
-                  lodNear ? "is-near" : "",
+                  placeMode ? "is-placing" : "",
+                  !placeMode && lodFar ? "is-far" : "",
+                  placeMode || lodNear ? "is-near" : "",
                   isSel ? "is-selected" : "",
-                  front ? "is-front" : "",
-                  debugPick === n.id ? "is-debug-pick" : "",
+                  front && !placeMode ? "is-front" : "",
+                  placePick === n.id ? "is-place-pick" : "",
                 ]
                   .filter(Boolean)
                   .join(" ")}
@@ -524,7 +554,9 @@ export function FactionWarMap({
                 aria-hidden
               >
                 <span className="faction-war-node-dot" />
-                <span className="faction-war-node-badge">{gCount}</span>
+                {!placeMode ? (
+                  <span className="faction-war-node-badge">{gCount}</span>
+                ) : null}
                 <span className="faction-war-node-name">{n.name}</span>
               </div>
             );
@@ -533,26 +565,44 @@ export function FactionWarMap({
       </div>
 
       <div className="faction-war-fab-col">
-        <button type="button" className="faction-war-fab" onClick={goFront}>
-          На фронт
-        </button>
-        <button
-          type="button"
-          className={`faction-war-fab ghost ${debug ? "on" : ""}`}
-          onClick={() => setDebug((d) => !d)}
-        >
-          Debug
-        </button>
-        {debug ? (
-          <button
-            type="button"
-            className="faction-war-fab ghost"
-            onClick={exportDebug}
-          >
-            Copy JSON
+        {!placeMode ? (
+          <button type="button" className="faction-war-fab" onClick={goFront}>
+            На фронт
           </button>
         ) : null}
-        {war.actions < WAR_ACTION_MAX && onBuyAction ? (
+        <button
+          type="button"
+          className={`faction-war-fab ghost ${placeMode ? "on" : ""}`}
+          onClick={() => {
+            setPlaceMode((v) => {
+              const next = !v;
+              if (!next) setPlacePick(null);
+              else setSelectedId(null);
+              return next;
+            });
+          }}
+        >
+          {placeMode ? "Готово" : "Точки"}
+        </button>
+        {placeMode ? (
+          <>
+            <button
+              type="button"
+              className="faction-war-fab ghost"
+              onClick={exportPlaces}
+            >
+              Копировать
+            </button>
+            <button
+              type="button"
+              className="faction-war-fab ghost"
+              onClick={resetPlaces}
+            >
+              Сброс
+            </button>
+          </>
+        ) : null}
+        {!placeMode && war.actions < WAR_ACTION_MAX && onBuyAction ? (
           <button
             type="button"
             className="faction-war-fab"
@@ -566,14 +616,36 @@ export function FactionWarMap({
         ) : null}
       </div>
 
-      {debug && (
-        <p className="faction-war-debug-hint">
-          Debug: тапни узел, затем тапни карту — поставим координаты.
-          {debugPick ? ` Активен: ${debugPick}` : ""}
-        </p>
-      )}
+      {placeMode ? (
+        <div className="faction-war-place-panel">
+          <p className="faction-war-place-hint">
+            {placePickNode
+              ? `Выбрано: ${placePickNode.name} — тапни карту, куда поставить`
+              : "Выбери точку в списке или тапни кружок на карте"}
+          </p>
+          <div className="faction-war-place-list">
+            {nodesBySector.map(({ sector, label, list }) => (
+              <div key={sector} className="faction-war-place-sector">
+                <div className="faction-war-place-sector-title">{label}</div>
+                <div className="faction-war-place-sector-row">
+                  {list.map((n) => (
+                    <button
+                      key={n.id}
+                      type="button"
+                      className={`faction-war-place-chip ${placePick === n.id ? "on" : ""}`}
+                      onClick={() => setPlacePick(n.id)}
+                    >
+                      {n.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
-      {selected && selectedState ? (
+      {!placeMode && selected && selectedState ? (
         <div className="faction-war-sheet" role="dialog" aria-label={selected.name}>
           <div className="faction-war-sheet-head">
             <div>
