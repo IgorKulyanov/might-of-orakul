@@ -13139,14 +13139,14 @@ html.is-hand-dragging .oracle-folio {
   height: 1.55rem;
 }
 
-.faction-war-node.is-placing .faction-war-node-name {
-  opacity: 1;
-  z-index: 3;
-}
-
 .faction-war-node.is-place-pick {
   cursor: grabbing !important;
   z-index: 4;
+}
+
+.faction-war-node.is-place-pick .faction-war-node-name {
+  opacity: 1;
+  z-index: 5;
 }
 
 .faction-war-node-badge {
@@ -13221,89 +13221,15 @@ html.is-hand-dragging .oracle-folio {
   color: #ffc2d4;
 }
 
-.faction-war-place-panel {
-  position: absolute;
-  left: 0.5rem;
-  right: 0.5rem;
-  bottom: 0.45rem;
-  height: auto;
-  max-height: none;
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  padding: 0.35rem 0.5rem;
-  background: rgba(12, 14, 20, 0.78);
-  border: 1px solid rgba(255, 0, 110, 0.35);
-  border-radius: 12px;
-  z-index: 7;
-  backdrop-filter: blur(8px);
-  pointer-events: none;
-}
-
-.faction-war-place-panel.is-open {
-  max-height: 34dvh;
-  pointer-events: auto;
-}
-
-.faction-war-place-panel.is-dragging {
-  opacity: 0.35;
-  pointer-events: none;
-}
-
-.faction-war-place-panel .faction-war-place-hint {
-  pointer-events: none;
-}
-
 .faction-war-screen.is-placing .faction-war-viewport {
   flex: 1 1 auto;
   min-height: 0;
 }
 
 .faction-war-screen.is-placing .faction-war-fab-col {
-  bottom: 4.2rem;
-}
-
-.faction-war-place-hint {
-  margin: 0;
-  padding: 0.25rem 0.35rem;
-  font-size: 0.75rem;
-  color: #ffc2d4;
-}
-
-.faction-war-place-list {
-  flex: 1 1 auto;
-  min-height: 0;
+  bottom: 1rem;
+  max-height: 70dvh;
   overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-}
-
-.faction-war-place-sector-title {
-  font-size: 0.68rem;
-  opacity: 0.7;
-  margin-bottom: 0.2rem;
-}
-
-.faction-war-place-sector-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-}
-
-.faction-war-place-chip {
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(255, 255, 255, 0.06);
-  color: inherit;
-  border-radius: 999px;
-  padding: 0.28rem 0.55rem;
-  font-size: 0.68rem;
-}
-
-.faction-war-place-chip.on {
-  border-color: #ff006e;
-  background: rgba(255, 0, 110, 0.22);
-  color: #ffc2d4;
 }
 
 .faction-war-sheet {
