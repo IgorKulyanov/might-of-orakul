@@ -80,6 +80,7 @@ export function FactionWarMap({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** Режим ручной расстановки точек на карте. */
   const [placeMode, setPlaceMode] = useState(false);
+  const [placeListOpen, setPlaceListOpen] = useState(false);
   const [placePick, setPlacePick] = useState<string | null>(null);
   /** Живая позиция при drag (без сейва на каждый кадр). */
   const [dragLive, setDragLive] = useState<{
@@ -152,8 +153,10 @@ export function FactionWarMap({
     if (!el) return { x: x0, y: y0, scale };
     const w = Math.max(1, el.clientWidth);
     const h = Math.max(1, el.clientHeight);
+    // В расстановке даём сильный запас по Y, чтобы низ карты вытащить из-под панели.
+    const placePad = placeModeRef.current ? 0.42 : 0.12;
     const maxPanX = ((scale - 1) * w) / 2 + w * 0.12;
-    const maxPanY = ((scale - 1) * h) / 2 + h * 0.12;
+    const maxPanY = ((scale - 1) * h) / 2 + h * placePad;
     return {
       scale,
       x: clamp(x0, -maxPanX, maxPanX),
@@ -336,6 +339,7 @@ export function FactionWarMap({
         dragRef.current = { id: hit.id, pointerId: e.pointerId };
         setPlacePick(hit.id);
         setDragLive({ id: hit.id, x: hit.x, y: hit.y });
+        setPlaceListOpen(false);
         pan0.current = null;
         pinch0.current = null;
         return;
@@ -687,8 +691,10 @@ export function FactionWarMap({
                 dragRef.current = null;
                 setDragLive(null);
                 setPlacePick(null);
+                setPlaceListOpen(false);
               } else {
                 setSelectedId(null);
+                setPlaceListOpen(false);
                 applyCam({ x: 0, y: 0, scale: 1 }, true);
               }
               return next;
@@ -699,6 +705,25 @@ export function FactionWarMap({
         </button>
         {placeMode ? (
           <>
+            <button
+              type="button"
+              className={`faction-war-fab ghost ${placeListOpen ? "on" : ""}`}
+              onClick={() => setPlaceListOpen((o) => !o)}
+            >
+              {placeListOpen ? "Скрыть список" : "Список"}
+            </button>
+            <button
+              type="button"
+              className="faction-war-fab ghost"
+              onClick={() => {
+                const scale = Math.max(camRef.current.scale, 1.2);
+                const ph = Math.max(1, planeBox.h || 400);
+                // Отрицательный Y поднимает карту — низ выходит из-под края.
+                applyCam({ x: 0, y: -ph * 0.38 * scale, scale }, true);
+              }}
+            >
+              К низу
+            </button>
             <button
               type="button"
               className="faction-war-fab ghost"
@@ -730,34 +755,39 @@ export function FactionWarMap({
       </div>
 
       {placeMode ? (
-        <div className="faction-war-place-panel">
+        <div
+          className={`faction-war-place-panel${placeListOpen ? " is-open" : ""}${dragLive ? " is-dragging" : ""}`}
+        >
           <p className="faction-war-place-hint">
             {dragLive
               ? "Отпусти — точка встанет здесь"
-              : "Зажми кружок и перетащи мышкой / пальцем. Пустое место — сдвиг карты."}
+              : "Тащи кружки. Низ карты: кнопка «К низу» или сдвинь карту вверх. Список — по кнопке."}
           </p>
-          <div className="faction-war-place-list">
-            {nodesBySector.map(({ sector, label, list }) => (
-              <div key={sector} className="faction-war-place-sector">
-                <div className="faction-war-place-sector-title">{label}</div>
-                <div className="faction-war-place-sector-row">
-                  {list.map((n) => (
-                    <button
-                      key={n.id}
-                      type="button"
-                      className={`faction-war-place-chip ${placePick === n.id || dragLive?.id === n.id ? "on" : ""}`}
-                      onClick={() => {
-                        setPlacePick(n.id);
-                        focusNode(n.id);
-                      }}
-                    >
-                      {n.name}
-                    </button>
-                  ))}
+          {placeListOpen && !dragLive ? (
+            <div className="faction-war-place-list">
+              {nodesBySector.map(({ sector, label, list }) => (
+                <div key={sector} className="faction-war-place-sector">
+                  <div className="faction-war-place-sector-title">{label}</div>
+                  <div className="faction-war-place-sector-row">
+                    {list.map((n) => (
+                      <button
+                        key={n.id}
+                        type="button"
+                        className={`faction-war-place-chip ${placePick === n.id || dragLive?.id === n.id ? "on" : ""}`}
+                        onClick={() => {
+                          setPlacePick(n.id);
+                          focusNode(n.id);
+                          setPlaceListOpen(false);
+                        }}
+                      >
+                        {n.name}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          ) : null}
         </div>
       ) : null}
 
