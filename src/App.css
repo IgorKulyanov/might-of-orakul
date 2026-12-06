@@ -13130,6 +13130,11 @@ html.is-hand-dragging .oracle-folio {
   z-index: 3;
 }
 
+.faction-war-node.is-place-pick {
+  cursor: grabbing !important;
+  z-index: 4;
+}
+
 .faction-war-node-badge {
   position: absolute;
   top: -0.45rem;
