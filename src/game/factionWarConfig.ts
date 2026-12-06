@@ -48,18 +48,18 @@ export const WAR_ZOOM_MAX = 3.2;
 
 /**
  * Биом на арте → школа.
- * Север снег=life, запад лес=nature, восток вулкан=hell,
- * ЮЗ болото=water, ЮВ пустыня=death, центр=спорный.
+ * Север снег=death, запад лес=nature, восток вулкан=hell,
+ * ЮЗ болото=water, ЮВ пустыня=life (жёлтый), центр=спорный.
  */
 export const WAR_SECTOR_FACTION: Record<
   Exclude<WarSectorId, "center">,
   Faction
 > = {
-  north: "life",
+  north: "death",
   west: "nature",
   east: "hell",
   southwest: "water",
-  southeast: "death",
+  southeast: "life",
 };
 
 export type WarSectorId =
@@ -71,12 +71,22 @@ export type WarSectorId =
   | "center";
 
 export const WAR_SECTOR_LABEL: Record<WarSectorId, string> = {
-  north: "Север · Жизнь",
+  north: "Север · Смерть",
   west: "Запад · Природа",
   east: "Восток · Ад",
   southwest: "Юго-запад · Вода",
-  southeast: "Юго-восток · Смерть",
+  southeast: "Юго-восток · Жизнь",
   center: "Центр · Спорный",
+};
+
+/** Цвета маркеров на войне (жизнь — жёлтый; в остальной игре life может оставаться зелёным). */
+export const WAR_FACTION_COLOR: Record<Faction | "neutral", string> = {
+  water: "#0077b6",
+  hell: "#e85d04",
+  death: "#5a189a",
+  life: "#e9c46a",
+  nature: "#40916c",
+  neutral: "#8d99ae",
 };
 
 export function warGarrisonCap(kind: "outpost" | "citadel" | "center"): number {

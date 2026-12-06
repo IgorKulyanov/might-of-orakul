@@ -35,8 +35,8 @@ type Seed = {
 
 /** Черновые позиции по биомам арта. */
 const SEEDS: Seed[] = [
-  // —— Север · Жизнь (снег) ——
-  { id: "n_citadel", name: "Цитадель Инея", x: 50, y: 10, sector: "north", kind: "citadel" },
+  // —— Север · Смерть (снег) ——
+  { id: "n_citadel", name: "Цитадель Могильного Льда", x: 50, y: 10, sector: "north", kind: "citadel" },
   { id: "n1", name: "Северный перевал", x: 42, y: 16, sector: "north", kind: "outpost" },
   { id: "n2", name: "Ледник", x: 58, y: 15, sector: "north", kind: "outpost" },
   { id: "n3", name: "Снежный дозор", x: 35, y: 20, sector: "north", kind: "outpost" },
@@ -79,15 +79,15 @@ const SEEDS: Seed[] = [
   { id: "sw7", name: "Водяные врата", x: 34, y: 66, sector: "southwest", kind: "outpost" },
   { id: "sw8", name: "Тропа к центру", x: 36, y: 62, sector: "southwest", kind: "outpost" },
 
-  // —— ЮВ · Смерть (пустыня) ——
-  { id: "se_citadel", name: "Цитадель Пыли", x: 78, y: 78, sector: "southeast", kind: "citadel" },
+  // —— ЮВ · Жизнь (пустыня / каньон) ——
+  { id: "se_citadel", name: "Цитадель Солнца", x: 78, y: 78, sector: "southeast", kind: "citadel" },
   { id: "se1", name: "Каньон", x: 72, y: 68, sector: "southeast", kind: "outpost" },
-  { id: "se2", name: "Песчаный дозор", x: 82, y: 70, sector: "southeast", kind: "outpost" },
+  { id: "se2", name: "Солнечный дозор", x: 82, y: 70, sector: "southeast", kind: "outpost" },
   { id: "se3", name: "Сухой брод", x: 74, y: 76, sector: "southeast", kind: "outpost" },
   { id: "se4", name: "Южные скалы", x: 84, y: 84, sector: "southeast", kind: "outpost" },
-  { id: "se5", name: "Пыльный тракт", x: 68, y: 72, sector: "southeast", kind: "outpost" },
-  { id: "se6", name: "Гробница ветра", x: 76, y: 84, sector: "southeast", kind: "outpost" },
-  { id: "se7", name: "Врата праха", x: 66, y: 66, sector: "southeast", kind: "outpost" },
+  { id: "se5", name: "Золотой тракт", x: 68, y: 72, sector: "southeast", kind: "outpost" },
+  { id: "se6", name: "Оазис света", x: 76, y: 84, sector: "southeast", kind: "outpost" },
+  { id: "se7", name: "Врата зари", x: 66, y: 66, sector: "southeast", kind: "outpost" },
   { id: "se8", name: "Тропа к центру", x: 64, y: 62, sector: "southeast", kind: "outpost" },
 
   // —— Центр · спорный ——

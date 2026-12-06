@@ -6,11 +6,12 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { SCHOOL_COLOR, SCHOOL_LABEL } from "../game/cards";
+import { SCHOOL_LABEL } from "../game/cards";
 import {
   WAR_ACTION_DIAMOND_COST,
   WAR_ACTION_MAX,
   WAR_ACTION_REGEN_MS,
+  WAR_FACTION_COLOR,
   WAR_LOD_FAR,
   WAR_LOD_NEAR,
   WAR_MAP_BG,
@@ -51,8 +52,8 @@ function clamp(n: number, a: number, b: number) {
 }
 
 function factionColor(f: Faction | null | undefined): string {
-  if (!f) return "#8d99ae";
-  return SCHOOL_COLOR[f] ?? "#8d99ae";
+  if (!f) return WAR_FACTION_COLOR.neutral;
+  return WAR_FACTION_COLOR[f] ?? WAR_FACTION_COLOR.neutral;
 }
 
 function fmtMs(ms: number) {

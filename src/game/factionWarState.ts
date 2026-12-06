@@ -34,7 +34,8 @@ export type FactionWarState = {
   debugOverrides?: Record<string, { x: number; y: number }>;
 };
 
-const KEY = "orakul-faction-war-v1";
+/** v2: север=смерть, ЮВ=жизнь (жёлтый). */
+const KEY = "orakul-faction-war-v2";
 
 function aiGuards(faction: Faction | null, count: number): WarGarrisonMember[] {
   const tag = faction ?? "neutral";
