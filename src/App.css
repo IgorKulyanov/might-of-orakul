@@ -13135,13 +13135,24 @@ html.is-hand-dragging .oracle-folio {
 }
 
 .faction-war-node.is-placing {
-  width: 1.55rem;
-  height: 1.55rem;
+  width: 2.1rem;
+  height: 2.1rem;
+  pointer-events: auto !important;
+  touch-action: none;
+  z-index: 8;
+}
+
+.faction-war-node.is-placing .faction-war-node-name {
+  opacity: 0;
 }
 
 .faction-war-node.is-place-pick {
   cursor: grabbing !important;
-  z-index: 4;
+  z-index: 30 !important;
+}
+
+.faction-war-node.is-place-pick .faction-war-node-dot {
+  box-shadow: 0 0 0 3px #ff006e, 0 0 18px #ff006e;
 }
 
 .faction-war-node.is-place-pick .faction-war-node-name {

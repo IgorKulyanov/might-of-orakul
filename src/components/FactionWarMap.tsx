@@ -80,13 +80,6 @@ export function FactionWarMap({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** Режим ручной расстановки точек на карте. */
   const [placeMode, setPlaceMode] = useState(false);
-  const [placePick, setPlacePick] = useState<string | null>(null);
-  /** Живая позиция при drag (без сейва на каждый кадр). */
-  const [dragLive, setDragLive] = useState<{
-    id: string;
-    x: number;
-    y: number;
-  } | null>(null);
   const [now, setNow] = useState(Date.now());
 
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -100,15 +93,22 @@ export function FactionWarMap({
   );
   const moved = useRef(false);
   const rafPaint = useRef(0);
-  const dragRef = useRef<{ id: string; pointerId: number } | null>(null);
+  /** Drag только с самой точки: замороженный rect плоскости + прямой DOM. */
+  const dragRef = useRef<{
+    id: string;
+    pointerId: number;
+    left: number;
+    top: number;
+    w: number;
+    h: number;
+    el: HTMLElement;
+    pctX: number;
+    pctY: number;
+  } | null>(null);
   const placeModeRef = useRef(placeMode);
   placeModeRef.current = placeMode;
   const nodesRef = useRef<WarMapNode[]>([]);
   const [planeBox, setPlaneBox] = useState({ w: 0, h: 0 });
-  const planeBoxRef = useRef(planeBox);
-  planeBoxRef.current = planeBox;
-  const dragLatest = useRef<{ pctX: number; pctY: number } | null>(null);
-  const rafDrag = useRef(0);
 
   const paintCam = useCallback(() => {
     const el = worldRef.current;
@@ -196,6 +196,7 @@ export function FactionWarMap({
 
   useEffect(() => {
     const id = window.setInterval(() => {
+      if (dragRef.current) return; // не дёргать React во время drag
       setNow(Date.now());
       setWar((s) => {
         const next = tickActions(s);
@@ -210,15 +211,10 @@ export function FactionWarMap({
     };
   }, []);
 
-  const nodes = useMemo(() => {
-    return MAP_NODES.map((n) => {
-      const base = resolvedNode(n, war);
-      if (dragLive && dragLive.id === base.id) {
-        return { ...base, x: dragLive.x, y: dragLive.y };
-      }
-      return base;
-    });
-  }, [war, dragLive]);
+  const nodes = useMemo(
+    () => MAP_NODES.map((n) => resolvedNode(n, war)),
+    [war],
+  );
   nodesRef.current = nodes;
   const nodeById = useMemo(() => {
     const m = new Map<string, WarMapNode>();
@@ -226,51 +222,23 @@ export function FactionWarMap({
     return m;
   }, [nodes]);
 
-  /**
-   * Клиент → % плоскости через камеру (без getBoundingClientRect плоскости —
-   * он врал при scale/translate и точки «пропадали»).
-   */
-  const clientToPct = useCallback((clientX: number, clientY: number) => {
-    const vp = viewportRef.current;
-    const { w: pw, h: ph } = planeBoxRef.current;
-    if (!vp || pw < 1 || ph < 1) return null;
-    const rect = vp.getBoundingClientRect();
-    const cam = camRef.current;
-    const scale = Math.max(0.01, cam.scale);
-    const lx = clientX - rect.left - rect.width / 2;
-    const ly = clientY - rect.top - rect.height / 2;
-    const wx = (lx - cam.x) / scale;
-    const wy = (ly - cam.y) / scale;
-    const px = wx + pw / 2;
-    const py = wy + ph / 2;
-    const pctX = clamp((px / pw) * 100, 0, 100);
-    const pctY = clamp((py / ph) * 100, 0, 100);
+  const pctFromDrag = (clientX: number, clientY: number) => {
+    const d = dragRef.current;
+    if (!d || d.w < 1 || d.h < 1) return null;
+    const pctX = clamp(((clientX - d.left) / d.w) * 100, 0, 100);
+    const pctY = clamp(((clientY - d.top) / d.h) * 100, 0, 100);
     if (!Number.isFinite(pctX) || !Number.isFinite(pctY)) return null;
-    return { pctX, pctY, px, py, pw, ph, cam };
-  }, []);
+    return { pctX, pctY };
+  };
 
-  const hitTestNode = useCallback(
-    (clientX: number, clientY: number, hitPx: number) => {
-      const info = clientToPct(clientX, clientY);
-      if (!info) return null;
-      const { px, py, pw, ph, cam } = info;
-      let best: WarMapNode | null = null;
-      let bestD = 1e9;
-      for (const n of nodesRef.current) {
-        const nx = (n.x / 100) * pw;
-        const ny = (n.y / 100) * ph;
-        const d = Math.hypot(nx - px, ny - py);
-        if (d < bestD) {
-          bestD = d;
-          best = n;
-        }
-      }
-      const hitR = hitPx / Math.max(0.01, cam.scale);
-      if (best && bestD <= hitR) return best;
-      return null;
-    },
-    [clientToPct],
-  );
+  const applyDragDom = (pctX: number, pctY: number) => {
+    const d = dragRef.current;
+    if (!d) return;
+    d.pctX = pctX;
+    d.pctY = pctY;
+    d.el.style.left = `${pctX}%`;
+    d.el.style.top = `${pctY}%`;
+  };
 
   const selected = selectedId ? nodeById.get(selectedId) : null;
   const selectedState = selectedId ? war.nodes[selectedId] : null;
@@ -342,7 +310,76 @@ export function FactionWarMap({
     [],
   );
 
+  const onNodePointerDown = (
+    e: ReactPointerEvent<HTMLDivElement>,
+    node: WarMapNode,
+  ) => {
+    if (!placeModeRef.current) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const plane = planeRef.current;
+    if (!plane) return;
+    const rect = plane.getBoundingClientRect();
+    if (rect.width < 8 || rect.height < 8) return;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+    pan0.current = null;
+    pinch0.current = null;
+    moved.current = false;
+    dragRef.current = {
+      id: node.id,
+      pointerId: e.pointerId,
+      left: rect.left,
+      top: rect.top,
+      w: rect.width,
+      h: rect.height,
+      el: e.currentTarget,
+      pctX: node.x,
+      pctY: node.y,
+    };
+    e.currentTarget.classList.add("is-place-pick");
+  };
+
+  const onNodePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    const pct = pctFromDrag(e.clientX, e.clientY);
+    if (!pct) return;
+    moved.current = true;
+    applyDragDom(pct.pctX, pct.pctY);
+  };
+
+  const onNodePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    const pct = pctFromDrag(e.clientX, e.clientY);
+    const pctX = pct?.pctX ?? d.pctX;
+    const pctY = pct?.pctY ?? d.pctY;
+    d.el.classList.remove("is-place-pick");
+    try {
+      if (d.el.hasPointerCapture?.(e.pointerId)) {
+        d.el.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      /* ignore */
+    }
+    dragRef.current = null;
+    if (Number.isFinite(pctX) && Number.isFinite(pctY)) {
+      // Сразу фиксируем в DOM, потом в state — без мигания/пропадания.
+      d.el.style.left = `${pctX}%`;
+      d.el.style.top = `${pctY}%`;
+      placeNodeAt(d.id, pctX, pctY);
+    }
+    moved.current = true;
+  };
+
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (dragRef.current) return;
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
@@ -350,18 +387,6 @@ export function FactionWarMap({
     }
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     moved.current = false;
-
-    if (placeModeRef.current && pointers.current.size === 1) {
-      const hit = hitTestNode(e.clientX, e.clientY, 56);
-      if (hit) {
-        dragRef.current = { id: hit.id, pointerId: e.pointerId };
-        setPlacePick(hit.id);
-        setDragLive({ id: hit.id, x: hit.x, y: hit.y });
-        pan0.current = null;
-        pinch0.current = null;
-        return;
-      }
-    }
 
     if (pointers.current.size === 1) {
       pan0.current = {
@@ -372,8 +397,6 @@ export function FactionWarMap({
       };
       pinch0.current = null;
     } else if (pointers.current.size >= 2) {
-      dragRef.current = null;
-      setDragLive(null);
       const pts = [...pointers.current.values()];
       const a = pts[0]!;
       const b = pts[1]!;
@@ -384,26 +407,9 @@ export function FactionWarMap({
   };
 
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (dragRef.current) return;
     if (!pointers.current.has(e.pointerId)) return;
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
-    const drag = dragRef.current;
-    if (drag && drag.pointerId === e.pointerId) {
-      const info = clientToPct(e.clientX, e.clientY);
-      if (!info) return;
-      moved.current = true;
-      dragLatest.current = { pctX: info.pctX, pctY: info.pctY };
-      if (!rafDrag.current) {
-        rafDrag.current = requestAnimationFrame(() => {
-          rafDrag.current = 0;
-          const d = dragRef.current;
-          const p = dragLatest.current;
-          if (!d || !p) return;
-          setDragLive({ id: d.id, x: p.pctX, y: p.pctY });
-        });
-      }
-      return;
-    }
 
     if (pointers.current.size >= 2 && pinch0.current) {
       const pts = [...pointers.current.values()];
@@ -431,35 +437,8 @@ export function FactionWarMap({
     }
   };
 
-  const finishDrag = (pointerId: number, clientX: number, clientY: number) => {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== pointerId) return false;
-    if (rafDrag.current) {
-      cancelAnimationFrame(rafDrag.current);
-      rafDrag.current = 0;
-    }
-    const info = clientToPct(clientX, clientY);
-    const last = dragLatest.current;
-    const pctX = info?.pctX ?? last?.pctX;
-    const pctY = info?.pctY ?? last?.pctY;
-    dragRef.current = null;
-    dragLatest.current = null;
-    if (
-      pctX != null &&
-      pctY != null &&
-      Number.isFinite(pctX) &&
-      Number.isFinite(pctY)
-    ) {
-      placeNodeAt(drag.id, pctX, pctY);
-    }
-    setDragLive(null);
-    setPlacePick(null);
-    moved.current = true;
-    return true;
-  };
-
   const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
-    finishDrag(e.pointerId, e.clientX, e.clientY);
+    if (dragRef.current) return;
     pointers.current.delete(e.pointerId);
     try {
       if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
@@ -496,9 +475,26 @@ export function FactionWarMap({
   };
 
   const onMapClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (moved.current || placeMode) return;
-    const hit = hitTestNode(e.clientX, e.clientY, lodFar ? 36 : 28);
-    if (hit) focusNode(hit.id);
+    if (moved.current || placeMode || dragRef.current) return;
+    const plane = planeRef.current;
+    if (!plane) return;
+    const rect = plane.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) return;
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    let best: WarMapNode | null = null;
+    let bestD = 1e9;
+    for (const n of nodesRef.current) {
+      const nx = (n.x / 100) * rect.width;
+      const ny = (n.y / 100) * rect.height;
+      const d = Math.hypot(nx - mx, ny - my);
+      if (d < bestD) {
+        bestD = d;
+        best = n;
+      }
+    }
+    const hitR = (lodFar ? 36 : 28) * Math.max(0.75, camRef.current.scale);
+    if (best && bestD <= hitR) focusNode(best.id);
     else setSelectedId(null);
   };
 
@@ -596,13 +592,11 @@ export function FactionWarMap({
   const resetPlaces = () => {
     if (!window.confirm("Сбросить все ручные точки к черновику?")) return;
     dragRef.current = null;
-    setDragLive(null);
     setWar((s) => {
       const next = { ...s, debugOverrides: {} };
       saveWarState(next);
       return next;
     });
-    setPlacePick(null);
   };
   return (
     <div
@@ -666,6 +660,8 @@ export function FactionWarMap({
               const isSel = selectedId === n.id;
               const front = canAttackNode(war, n.id, faction);
               const gCount = st?.garrison?.length ?? 0;
+              // Во время drag не даём React перебить left/top из state.
+              const liveDrag = dragRef.current?.id === n.id;
               return (
                 <div
                   key={n.id}
@@ -677,29 +673,39 @@ export function FactionWarMap({
                     !placeMode && lodNear ? "is-near" : "",
                     isSel ? "is-selected" : "",
                     front && !placeMode ? "is-front" : "",
-                    placePick === n.id || dragLive?.id === n.id
-                      ? "is-place-pick"
-                      : "",
                   ]
                     .filter(Boolean)
                     .join(" ")}
-                  style={{
-                    left: `${n.x}%`,
-                    top: `${n.y}%`,
-                    ["--node" as string]: color,
-                    cursor: placeMode ? "grab" : undefined,
-                  }}
-                  aria-hidden
+                  style={
+                    liveDrag
+                      ? {
+                          ["--node" as string]: color,
+                          cursor: "grabbing",
+                        }
+                      : {
+                          left: `${n.x}%`,
+                          top: `${n.y}%`,
+                          ["--node" as string]: color,
+                          cursor: placeMode ? "grab" : undefined,
+                        }
+                  }
+                  title={placeMode ? n.name : undefined}
+                  onPointerDown={
+                    placeMode ? (ev) => onNodePointerDown(ev, n) : undefined
+                  }
+                  onPointerMove={placeMode ? onNodePointerMove : undefined}
+                  onPointerUp={placeMode ? onNodePointerUp : undefined}
+                  onPointerCancel={placeMode ? onNodePointerUp : undefined}
                 >
                   <span className="faction-war-node-dot" />
                   {!placeMode ? (
                     <span className="faction-war-node-badge">{gCount}</span>
                   ) : null}
-                  {!placeMode ||
-                  placePick === n.id ||
-                  dragLive?.id === n.id ? (
+                  {!placeMode ? (
                     <span className="faction-war-node-name">{n.name}</span>
-                  ) : null}
+                  ) : (
+                    <span className="faction-war-node-name">{n.name}</span>
+                  )}
                 </div>
               );
             })}
@@ -721,8 +727,6 @@ export function FactionWarMap({
               const next = !v;
               if (!next) {
                 dragRef.current = null;
-                setDragLive(null);
-                setPlacePick(null);
               } else {
                 setSelectedId(null);
                 applyCam({ x: 0, y: 0, scale: 1 }, true);
