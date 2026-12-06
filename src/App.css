@@ -12987,6 +12987,10 @@ html.is-hand-dragging .oracle-folio {
   overflow: hidden;
 }
 
+.faction-war-screen.is-placing {
+  max-width: min(720px, 100%);
+}
+
 .faction-war-top {
   flex: 0 0 10%;
   min-height: 52px;
@@ -13045,12 +13049,22 @@ html.is-hand-dragging .oracle-folio {
   backface-visibility: hidden;
 }
 
+.faction-war-plane {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
 .faction-war-bg {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: fill;
   object-position: center;
   pointer-events: none;
   user-select: none;
@@ -13208,17 +13222,31 @@ html.is-hand-dragging .oracle-folio {
 }
 
 .faction-war-place-panel {
-  flex: 0 0 auto;
-  height: 38%;
-  max-height: 42dvh;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: auto;
+  max-height: 26dvh;
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
   padding: 0.45rem 0.55rem 0.65rem;
-  background: linear-gradient(180deg, rgba(16, 18, 28, 0.98), #0c0e14);
+  background: linear-gradient(180deg, rgba(16, 18, 28, 0.72), rgba(12, 14, 20, 0.92));
   border-top: 1px solid rgba(255, 0, 110, 0.35);
   border-radius: 16px 16px 0 0;
   z-index: 7;
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+}
+
+.faction-war-screen.is-placing .faction-war-viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.faction-war-screen.is-placing .faction-war-fab-col {
+  bottom: calc(26dvh + 0.5rem);
 }
 
 .faction-war-place-hint {

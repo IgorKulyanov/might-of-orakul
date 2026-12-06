@@ -36,6 +36,11 @@ export const WAR_DAILY_CYCLE_MS = 24 * 60 * 60 * 1000;
 /** Фон карты. */
 export const WAR_MAP_BG = "/maps/map-bg.png";
 
+/** Пиксельный размер арта карты (для contain-плоскости). */
+export const WAR_MAP_W = 941;
+export const WAR_MAP_H = 1672;
+export const WAR_MAP_ASPECT = WAR_MAP_W / WAR_MAP_H;
+
 /** LOD: дальше этого scale — только маркеры. */
 export const WAR_LOD_FAR = 1.15;
 
@@ -45,6 +50,8 @@ export const WAR_LOD_NEAR = 1.85;
 /** Мин/макс зум камеры. */
 export const WAR_ZOOM_MIN = 1;
 export const WAR_ZOOM_MAX = 3.2;
+/** В режиме расстановки можно чуть отдалить. */
+export const WAR_ZOOM_MIN_PLACE = 0.72;
 
 /**
  * Биом на арте → школа.

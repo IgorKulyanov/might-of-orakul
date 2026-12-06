@@ -14,10 +14,12 @@ import {
   WAR_FACTION_COLOR,
   WAR_LOD_FAR,
   WAR_LOD_NEAR,
+  WAR_MAP_ASPECT,
   WAR_MAP_BG,
   WAR_SECTOR_LABEL,
   WAR_ZOOM_MAX,
   WAR_ZOOM_MIN,
+  WAR_ZOOM_MIN_PLACE,
   warGarrisonCap,
 } from "../game/factionWarConfig";
 import { MAP_NODES, type WarMapNode } from "../game/mapNodes";
@@ -89,6 +91,7 @@ export function FactionWarMap({
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
+  const planeRef = useRef<HTMLDivElement>(null);
   const camRef = useRef<Cam>({ x: 0, y: 0, scale: 1 });
   const pointers = useRef<Map<number, { x: number; y: number }>>(new Map());
   const pinch0 = useRef<{ dist: number; scale: number } | null>(null);
@@ -101,6 +104,7 @@ export function FactionWarMap({
   const placeModeRef = useRef(placeMode);
   placeModeRef.current = placeMode;
   const nodesRef = useRef<WarMapNode[]>([]);
+  const [planeBox, setPlaneBox] = useState({ w: 0, h: 0 });
 
   const paintCam = useCallback(() => {
     const el = worldRef.current;
@@ -109,11 +113,38 @@ export function FactionWarMap({
     el.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`;
   }, []);
 
+  const fitPlane = useCallback(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const vw = Math.max(1, el.clientWidth);
+    const vh = Math.max(1, el.clientHeight);
+    let w = vw;
+    let h = w / WAR_MAP_ASPECT;
+    if (h > vh) {
+      h = vh;
+      w = h * WAR_MAP_ASPECT;
+    }
+    setPlaneBox({ w, h });
+  }, []);
+
+  useEffect(() => {
+    fitPlane();
+    const el = viewportRef.current;
+    if (!el || typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", fitPlane);
+      return () => window.removeEventListener("resize", fitPlane);
+    }
+    const ro = new ResizeObserver(() => fitPlane());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fitPlane, placeMode]);
+
   const clampCam = useCallback((next: Cam): Cam => {
     const el = viewportRef.current;
+    const zMin = placeModeRef.current ? WAR_ZOOM_MIN_PLACE : WAR_ZOOM_MIN;
     const scale = clamp(
       Number.isFinite(next.scale) ? next.scale : 1,
-      WAR_ZOOM_MIN,
+      zMin,
       WAR_ZOOM_MAX,
     );
     const x0 = Number.isFinite(next.x) ? next.x : 0;
@@ -121,8 +152,8 @@ export function FactionWarMap({
     if (!el) return { x: x0, y: y0, scale };
     const w = Math.max(1, el.clientWidth);
     const h = Math.max(1, el.clientHeight);
-    const maxPanX = ((scale - 1) * w) / 2 + w * 0.08;
-    const maxPanY = ((scale - 1) * h) / 2 + h * 0.08;
+    const maxPanX = ((scale - 1) * w) / 2 + w * 0.12;
+    const maxPanY = ((scale - 1) * h) / 2 + h * 0.12;
     return {
       scale,
       x: clamp(x0, -maxPanX, maxPanX),
@@ -179,22 +210,21 @@ export function FactionWarMap({
     return m;
   }, [nodes]);
 
+  /** Координаты относительно плоскости карты (учитывает зум через DOM rect). */
   const clientToPct = useCallback((clientX: number, clientY: number) => {
-    const el = viewportRef.current;
-    if (!el) return null;
-    const rect = el.getBoundingClientRect();
-    const cam = camRef.current;
-    const lx = clientX - rect.left - rect.width / 2;
-    const ly = clientY - rect.top - rect.height / 2;
-    const mx = (lx - cam.x) / cam.scale + rect.width / 2;
-    const my = (ly - cam.y) / cam.scale + rect.height / 2;
+    const plane = planeRef.current;
+    if (!plane) return null;
+    const rect = plane.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) return null;
+    const mx = clientX - rect.left;
+    const my = clientY - rect.top;
     return {
       pctX: clamp((mx / rect.width) * 100, 0, 100),
       pctY: clamp((my / rect.height) * 100, 0, 100),
       mx,
       my,
       rect,
-      cam,
+      cam: camRef.current,
     };
   }, []);
 
@@ -214,7 +244,7 @@ export function FactionWarMap({
           best = n;
         }
       }
-      const hitR = hitPx / Math.max(0.01, cam.scale);
+      const hitR = hitPx * Math.max(0.75, cam.scale);
       if (best && bestD <= hitR) return best;
       return null;
     },
@@ -245,21 +275,21 @@ export function FactionWarMap({
   const focusNode = useCallback(
     (id: string) => {
       const n = nodeById.get(id);
-      const el = viewportRef.current;
-      if (!n || !el) return;
-      const w = Math.max(1, el.clientWidth);
-      const h = Math.max(1, el.clientHeight);
+      if (!n) return;
+      const pw = Math.max(1, planeBox.w || viewportRef.current?.clientWidth || 1);
+      const ph = Math.max(1, planeBox.h || viewportRef.current?.clientHeight || 1);
+      const zMin = placeModeRef.current ? WAR_ZOOM_MIN_PLACE : WAR_ZOOM_MIN;
       const scale = clamp(
-        Math.max(camRef.current.scale, 1.6),
-        WAR_ZOOM_MIN,
+        Math.max(camRef.current.scale, placeModeRef.current ? 1 : 1.6),
+        zMin,
         WAR_ZOOM_MAX,
       );
-      const x = (0.5 - n.x / 100) * w * scale;
-      const y = (0.5 - n.y / 100) * h * scale;
+      const x = (0.5 - n.x / 100) * pw * scale;
+      const y = (0.5 - n.y / 100) * ph * scale;
       applyCam({ x, y, scale }, true);
-      setSelectedId(id);
+      if (!placeModeRef.current) setSelectedId(id);
     },
-    [nodeById, applyCam],
+    [nodeById, applyCam, planeBox],
   );
 
   const goFront = () => {
@@ -543,7 +573,9 @@ export function FactionWarMap({
   }, [nodes]);
 
   return (
-    <div className="faction-war-screen">
+    <div
+      className={`faction-war-screen${placeMode ? " is-placing" : ""}`}
+    >
       <header className="faction-war-top">
         <button type="button" className="ghost" onClick={onBack}>
           ← Меню
@@ -579,53 +611,63 @@ export function FactionWarMap({
         onClick={onMapClick}
       >
         <div className="faction-war-world" ref={worldRef}>
-          <img
-            className="faction-war-bg"
-            src={WAR_MAP_BG}
-            alt=""
-            draggable={false}
-          />
+          <div
+            className="faction-war-plane"
+            ref={planeRef}
+            style={
+              planeBox.w > 0
+                ? { width: planeBox.w, height: planeBox.h }
+                : undefined
+            }
+          >
+            <img
+              className="faction-war-bg"
+              src={WAR_MAP_BG}
+              alt=""
+              draggable={false}
+            />
 
-          {nodes.map((n) => {
-            const st = war.nodes[n.id];
-            const owner = st?.owner ?? n.homeFaction;
-            const color = factionColor(owner);
-            const isSel = selectedId === n.id;
-            const front = canAttackNode(war, n.id, faction);
-            const gCount = st?.garrison?.length ?? 0;
-            return (
-              <div
-                key={n.id}
-                className={[
-                  "faction-war-node",
-                  `is-${n.kind}`,
-                  placeMode ? "is-placing" : "",
-                  !placeMode && lodFar ? "is-far" : "",
-                  placeMode || lodNear ? "is-near" : "",
-                  isSel ? "is-selected" : "",
-                  front && !placeMode ? "is-front" : "",
-                  placePick === n.id || dragLive?.id === n.id
-                    ? "is-place-pick"
-                    : "",
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-                style={{
-                  left: `${n.x}%`,
-                  top: `${n.y}%`,
-                  ["--node" as string]: color,
-                  cursor: placeMode ? "grab" : undefined,
-                }}
-                aria-hidden
-              >
-                <span className="faction-war-node-dot" />
-                {!placeMode ? (
-                  <span className="faction-war-node-badge">{gCount}</span>
-                ) : null}
-                <span className="faction-war-node-name">{n.name}</span>
-              </div>
-            );
-          })}
+            {nodes.map((n) => {
+              const st = war.nodes[n.id];
+              const owner = st?.owner ?? n.homeFaction;
+              const color = factionColor(owner);
+              const isSel = selectedId === n.id;
+              const front = canAttackNode(war, n.id, faction);
+              const gCount = st?.garrison?.length ?? 0;
+              return (
+                <div
+                  key={n.id}
+                  className={[
+                    "faction-war-node",
+                    `is-${n.kind}`,
+                    placeMode ? "is-placing" : "",
+                    !placeMode && lodFar ? "is-far" : "",
+                    placeMode || lodNear ? "is-near" : "",
+                    isSel ? "is-selected" : "",
+                    front && !placeMode ? "is-front" : "",
+                    placePick === n.id || dragLive?.id === n.id
+                      ? "is-place-pick"
+                      : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                  style={{
+                    left: `${n.x}%`,
+                    top: `${n.y}%`,
+                    ["--node" as string]: color,
+                    cursor: placeMode ? "grab" : undefined,
+                  }}
+                  aria-hidden
+                >
+                  <span className="faction-war-node-dot" />
+                  {!placeMode ? (
+                    <span className="faction-war-node-badge">{gCount}</span>
+                  ) : null}
+                  <span className="faction-war-node-name">{n.name}</span>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -647,6 +689,7 @@ export function FactionWarMap({
                 setPlacePick(null);
               } else {
                 setSelectedId(null);
+                applyCam({ x: 0, y: 0, scale: 1 }, true);
               }
               return next;
             });
