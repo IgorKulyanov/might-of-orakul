@@ -123,19 +123,38 @@ export function FactionWarMap({
 
   const dailyLeftMs = Math.max(0, war.nextDailyAt - now);
 
+  const roadLines = useMemo(() => {
+    const lines: Array<{ key: string; x1: number; y1: number; x2: number; y2: number }> =
+      [];
+    for (const n of nodes) {
+      for (const c of n.connections) {
+        if (c <= n.id) continue;
+        const o = nodeById.get(c);
+        if (!o) continue;
+        lines.push({ key: `${n.id}-${c}`, x1: n.x, y1: n.y, x2: o.x, y2: o.y });
+      }
+    }
+    return lines;
+  }, [nodes, nodeById]);
+
   const clampCam = useCallback((next: Cam): Cam => {
     const el = viewportRef.current;
-    if (!el) return next;
-    const scale = clamp(next.scale, WAR_ZOOM_MIN, WAR_ZOOM_MAX);
-    const w = el.clientWidth;
-    const h = el.clientHeight;
-    // Карта = cover по меньшей стороне viewport * scale, центр смещаем.
+    const scale = clamp(
+      Number.isFinite(next.scale) ? next.scale : 1,
+      WAR_ZOOM_MIN,
+      WAR_ZOOM_MAX,
+    );
+    const x0 = Number.isFinite(next.x) ? next.x : 0;
+    const y0 = Number.isFinite(next.y) ? next.y : 0;
+    if (!el) return { x: x0, y: y0, scale };
+    const w = Math.max(1, el.clientWidth);
+    const h = Math.max(1, el.clientHeight);
     const maxPanX = ((scale - 1) * w) / 2 + w * 0.05;
     const maxPanY = ((scale - 1) * h) / 2 + h * 0.05;
     return {
       scale,
-      x: clamp(next.x, -maxPanX, maxPanX),
-      y: clamp(next.y, -maxPanY, maxPanY),
+      x: clamp(x0, -maxPanX, maxPanX),
+      y: clamp(y0, -maxPanY, maxPanY),
     };
   }, []);
 
@@ -144,22 +163,22 @@ export function FactionWarMap({
       const n = nodeById.get(id);
       const el = viewportRef.current;
       if (!n || !el) return;
-      const w = el.clientWidth;
-      const h = el.clientHeight;
-      const scale = clamp(Math.max(cam.scale, 1.6), WAR_ZOOM_MIN, WAR_ZOOM_MAX);
-      // Узел в % → смещение так, чтобы узел оказался в центре.
-      const x = (0.5 - n.x / 100) * w * scale;
-      const y = (0.5 - n.y / 100) * h * scale;
-      setCam(clampCam({ x, y, scale }));
+      const w = Math.max(1, el.clientWidth);
+      const h = Math.max(1, el.clientHeight);
+      setCam((prev) => {
+        const scale = clamp(Math.max(prev.scale, 1.6), WAR_ZOOM_MIN, WAR_ZOOM_MAX);
+        const x = (0.5 - n.x / 100) * w * scale;
+        const y = (0.5 - n.y / 100) * h * scale;
+        return clampCam({ x, y, scale });
+      });
       setSelectedId(id);
     },
-    [nodeById, cam.scale, clampCam],
+    [nodeById, clampCam],
   );
 
   const goFront = () => {
     const front = frontNodeIds(war, faction);
     if (!front.length) {
-      // Нет фронта — к цитадели своей школы.
       const home = nodes.find(
         (n) => n.homeFaction === faction && n.kind === "citadel",
       );
@@ -169,8 +188,13 @@ export function FactionWarMap({
     focusNode(front[0]!);
   };
 
-  const onPointerDown = (e: ReactPointerEvent) => {
-    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    // Capture только на viewport — иначе LOD/кнопки под пальцем роняют React.
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     moved.current = false;
     if (pointers.current.size === 1) {
@@ -181,24 +205,28 @@ export function FactionWarMap({
         camY: cam.y,
       };
       pinch0.current = null;
-    } else if (pointers.current.size === 2) {
+    } else if (pointers.current.size >= 2) {
       const pts = [...pointers.current.values()];
-      const dist = Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y);
-      pinch0.current = { dist: Math.max(1, dist), scale: cam.scale };
+      const a = pts[0]!;
+      const b = pts[1]!;
+      const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+      pinch0.current = { dist, scale: cam.scale };
       pan0.current = null;
     }
   };
 
-  const onPointerMove = (e: ReactPointerEvent) => {
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!pointers.current.has(e.pointerId)) return;
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pointers.current.size === 2 && pinch0.current) {
+    if (pointers.current.size >= 2 && pinch0.current) {
       const pts = [...pointers.current.values()];
-      const dist = Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y);
+      const a = pts[0]!;
+      const b = pts[1]!;
+      const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
       const ratio = dist / pinch0.current.dist;
-      setCam((c) =>
-        clampCam({ ...c, scale: pinch0.current!.scale * ratio }),
-      );
+      const nextScale = pinch0.current.scale * ratio;
+      if (!Number.isFinite(nextScale)) return;
+      setCam((c) => clampCam({ ...c, scale: nextScale }));
       moved.current = true;
       return;
     }
@@ -206,19 +234,37 @@ export function FactionWarMap({
       const dx = e.clientX - pan0.current.x;
       const dy = e.clientY - pan0.current.y;
       if (Math.hypot(dx, dy) > 6) moved.current = true;
-      setCam(
+      setCam((c) =>
         clampCam({
-          scale: cam.scale,
-          x: pan0.current.camX + dx,
-          y: pan0.current.camY + dy,
+          scale: c.scale,
+          x: pan0.current!.camX + dx,
+          y: pan0.current!.camY + dy,
         }),
       );
     }
   };
 
-  const onPointerUp = (e: ReactPointerEvent) => {
+  const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
     pointers.current.delete(e.pointerId);
+    try {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      /* ignore */
+    }
     if (pointers.current.size < 2) pinch0.current = null;
+    if (pointers.current.size === 1) {
+      const only = [...pointers.current.entries()][0];
+      if (only) {
+        pan0.current = {
+          x: only[1].x,
+          y: only[1].y,
+          camX: cam.x,
+          camY: cam.y,
+        };
+      }
+    }
     if (pointers.current.size === 0) pan0.current = null;
   };
 
@@ -250,7 +296,7 @@ export function FactionWarMap({
       return;
     }
 
-    // Ближайший узел в радиусе тапа.
+    // Ближайший узел в радиусе тапа (маркеры без pointer-events).
     let best: WarMapNode | null = null;
     let bestD = 1e9;
     for (const n of nodes) {
@@ -262,8 +308,13 @@ export function FactionWarMap({
         best = n;
       }
     }
-    const hitR = lodFar ? 28 : 22;
+    const hitR = (lodFar ? 36 : 28) / Math.max(0.01, cam.scale);
     if (best && bestD <= hitR) {
+      if (debug) {
+        setDebugPick(best.id);
+        setSelectedId(best.id);
+        return;
+      }
       focusNode(best.id);
     } else {
       setSelectedId(null);
@@ -419,39 +470,34 @@ export function FactionWarMap({
             draggable={false}
           />
 
-          {!lodFar && (
-            <svg className="faction-war-roads" viewBox="0 0 100 100" preserveAspectRatio="none">
-              {nodes.flatMap((n) =>
-                n.connections
-                  .filter((c) => c > n.id)
-                  .map((c) => {
-                    const o = nodeById.get(c);
-                    if (!o) return null;
-                    return (
-                      <line
-                        key={`${n.id}-${c}`}
-                        x1={n.x}
-                        y1={n.y}
-                        x2={o.x}
-                        y2={o.y}
-                        className="faction-war-road"
-                      />
-                    );
-                  }),
-              )}
-            </svg>
-          )}
+          <svg
+            className={`faction-war-roads ${lodFar ? "is-hidden" : ""}`}
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            aria-hidden
+          >
+            {roadLines.map((l) => (
+              <line
+                key={l.key}
+                x1={l.x1}
+                y1={l.y1}
+                x2={l.x2}
+                y2={l.y2}
+                className="faction-war-road"
+              />
+            ))}
+          </svg>
 
           {nodes.map((n) => {
-            const st = war.nodes[n.id]!;
-            const color = factionColor(st.owner);
+            const st = war.nodes[n.id];
+            const owner = st?.owner ?? n.homeFaction;
+            const color = factionColor(owner);
             const isSel = selectedId === n.id;
             const front = canAttackNode(war, n.id, faction);
-            const gCount = st.garrison.length;
+            const gCount = st?.garrison?.length ?? 0;
             return (
-              <button
+              <div
                 key={n.id}
-                type="button"
                 className={[
                   "faction-war-node",
                   `is-${n.kind}`,
@@ -468,24 +514,12 @@ export function FactionWarMap({
                   top: `${n.y}%`,
                   ["--node" as string]: color,
                 }}
-                onClick={(ev) => {
-                  ev.stopPropagation();
-                  if (debug) {
-                    setDebugPick(n.id);
-                    setSelectedId(n.id);
-                    return;
-                  }
-                  focusNode(n.id);
-                }}
+                aria-hidden
               >
                 <span className="faction-war-node-dot" />
-                {!lodFar && (
-                  <span className="faction-war-node-badge">{gCount}</span>
-                )}
-                {lodNear && (
-                  <span className="faction-war-node-name">{n.name}</span>
-                )}
-              </button>
+                <span className="faction-war-node-badge">{gCount}</span>
+                <span className="faction-war-node-name">{n.name}</span>
+              </div>
             );
           })}
         </div>

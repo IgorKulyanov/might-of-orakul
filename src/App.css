@@ -13061,6 +13061,11 @@ html.is-hand-dragging .oracle-folio {
   height: 100%;
   pointer-events: none;
   opacity: 0.55;
+  transition: opacity 0.15s ease;
+}
+
+.faction-war-roads.is-hidden {
+  opacity: 0;
 }
 
 .faction-war-road {
@@ -13076,7 +13081,7 @@ html.is-hand-dragging .oracle-folio {
   padding: 0;
   border: none;
   background: transparent;
-  cursor: pointer;
+  pointer-events: none;
   z-index: 2;
 }
 
@@ -13124,6 +13129,8 @@ html.is-hand-dragging .oracle-folio {
   font-size: 0.62rem;
   line-height: 1.15;
   border: 1px solid rgba(255, 255, 255, 0.25);
+  opacity: 1;
+  transition: opacity 0.12s ease;
 }
 
 .faction-war-node-name {
@@ -13137,11 +13144,21 @@ html.is-hand-dragging .oracle-folio {
   border-radius: 4px;
   background: rgba(0, 0, 0, 0.65);
   pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s ease;
 }
 
 .faction-war-node.is-far {
   width: 0.95rem;
   height: 0.95rem;
+}
+
+.faction-war-node.is-far .faction-war-node-badge {
+  opacity: 0;
+}
+
+.faction-war-node.is-near .faction-war-node-name {
+  opacity: 1;
 }
 
 .faction-war-fab-col {
