@@ -105,6 +105,10 @@ export function FactionWarMap({
   placeModeRef.current = placeMode;
   const nodesRef = useRef<WarMapNode[]>([]);
   const [planeBox, setPlaneBox] = useState({ w: 0, h: 0 });
+  const planeBoxRef = useRef(planeBox);
+  planeBoxRef.current = planeBox;
+  const dragLatest = useRef<{ pctX: number; pctY: number } | null>(null);
+  const rafDrag = useRef(0);
 
   const paintCam = useCallback(() => {
     const el = worldRef.current;
@@ -222,41 +226,46 @@ export function FactionWarMap({
     return m;
   }, [nodes]);
 
-  /** Координаты относительно плоскости карты (учитывает зум через DOM rect). */
+  /**
+   * Клиент → % плоскости через камеру (без getBoundingClientRect плоскости —
+   * он врал при scale/translate и точки «пропадали»).
+   */
   const clientToPct = useCallback((clientX: number, clientY: number) => {
-    const plane = planeRef.current;
-    if (!plane) return null;
-    const rect = plane.getBoundingClientRect();
-    if (rect.width < 1 || rect.height < 1) return null;
-    const mx = clientX - rect.left;
-    const my = clientY - rect.top;
-    return {
-      pctX: clamp((mx / rect.width) * 100, 0, 100),
-      pctY: clamp((my / rect.height) * 100, 0, 100),
-      mx,
-      my,
-      rect,
-      cam: camRef.current,
-    };
+    const vp = viewportRef.current;
+    const { w: pw, h: ph } = planeBoxRef.current;
+    if (!vp || pw < 1 || ph < 1) return null;
+    const rect = vp.getBoundingClientRect();
+    const cam = camRef.current;
+    const scale = Math.max(0.01, cam.scale);
+    const lx = clientX - rect.left - rect.width / 2;
+    const ly = clientY - rect.top - rect.height / 2;
+    const wx = (lx - cam.x) / scale;
+    const wy = (ly - cam.y) / scale;
+    const px = wx + pw / 2;
+    const py = wy + ph / 2;
+    const pctX = clamp((px / pw) * 100, 0, 100);
+    const pctY = clamp((py / ph) * 100, 0, 100);
+    if (!Number.isFinite(pctX) || !Number.isFinite(pctY)) return null;
+    return { pctX, pctY, px, py, pw, ph, cam };
   }, []);
 
   const hitTestNode = useCallback(
     (clientX: number, clientY: number, hitPx: number) => {
       const info = clientToPct(clientX, clientY);
       if (!info) return null;
-      const { mx, my, rect, cam } = info;
+      const { px, py, pw, ph, cam } = info;
       let best: WarMapNode | null = null;
       let bestD = 1e9;
       for (const n of nodesRef.current) {
-        const nx = (n.x / 100) * rect.width;
-        const ny = (n.y / 100) * rect.height;
-        const d = Math.hypot(nx - mx, ny - my);
+        const nx = (n.x / 100) * pw;
+        const ny = (n.y / 100) * ph;
+        const d = Math.hypot(nx - px, ny - py);
         if (d < bestD) {
           bestD = d;
           best = n;
         }
       }
-      const hitR = hitPx * Math.max(0.75, cam.scale);
+      const hitR = hitPx / Math.max(0.01, cam.scale);
       if (best && bestD <= hitR) return best;
       return null;
     },
@@ -383,7 +392,16 @@ export function FactionWarMap({
       const info = clientToPct(e.clientX, e.clientY);
       if (!info) return;
       moved.current = true;
-      setDragLive({ id: drag.id, x: info.pctX, y: info.pctY });
+      dragLatest.current = { pctX: info.pctX, pctY: info.pctY };
+      if (!rafDrag.current) {
+        rafDrag.current = requestAnimationFrame(() => {
+          rafDrag.current = 0;
+          const d = dragRef.current;
+          const p = dragLatest.current;
+          if (!d || !p) return;
+          setDragLive({ id: d.id, x: p.pctX, y: p.pctY });
+        });
+      }
       return;
     }
 
@@ -416,10 +434,23 @@ export function FactionWarMap({
   const finishDrag = (pointerId: number, clientX: number, clientY: number) => {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== pointerId) return false;
+    if (rafDrag.current) {
+      cancelAnimationFrame(rafDrag.current);
+      rafDrag.current = 0;
+    }
     const info = clientToPct(clientX, clientY);
+    const last = dragLatest.current;
+    const pctX = info?.pctX ?? last?.pctX;
+    const pctY = info?.pctY ?? last?.pctY;
     dragRef.current = null;
-    if (info) {
-      placeNodeAt(drag.id, info.pctX, info.pctY);
+    dragLatest.current = null;
+    if (
+      pctX != null &&
+      pctY != null &&
+      Number.isFinite(pctX) &&
+      Number.isFinite(pctY)
+    ) {
+      placeNodeAt(drag.id, pctX, pctY);
     }
     setDragLive(null);
     setPlacePick(null);
