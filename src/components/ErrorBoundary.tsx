@@ -50,10 +50,23 @@ export class ErrorBoundary extends Component<Props, State> {
           <h1 style={{ fontSize: "1.4rem", marginBottom: 8 }}>
             Что-то сломалось
           </h1>
-          <p style={{ opacity: 0.75, fontSize: "0.95rem", marginBottom: 20 }}>
+          <p style={{ opacity: 0.75, fontSize: "0.95rem", marginBottom: 12 }}>
             Игра поймала ошибку и не упала совсем. Можно продолжить или
             перезагрузить.
           </p>
+          <pre
+            style={{
+              textAlign: "left",
+              fontSize: "0.7rem",
+              opacity: 0.55,
+              maxHeight: 80,
+              overflow: "auto",
+              marginBottom: 16,
+              whiteSpace: "pre-wrap",
+            }}
+          >
+            {this.state.error.message}
+          </pre>
           <div style={{ display: "flex", gap: 12, justifyContent: "center" }}>
             <button type="button" onClick={this.softReset}>
               Попробовать снова
