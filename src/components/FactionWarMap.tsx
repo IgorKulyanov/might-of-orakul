@@ -41,7 +41,6 @@ type Props = {
   displayName?: string;
   onBack: () => void;
   onBuyAction?: () => void;
-  /** Заглушка боя: nodeId + defenderId. */
   onStartBattle?: (nodeId: string, defenderId: string) => void;
 };
 
@@ -56,6 +55,13 @@ function factionColor(f: Faction | null | undefined): string {
   return SCHOOL_COLOR[f] ?? "#8d99ae";
 }
 
+function fmtMs(ms: number) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}:${String(r).padStart(2, "0")}`;
+}
+
 export function FactionWarMap({
   owned,
   displayName = "Оракул",
@@ -66,30 +72,83 @@ export function FactionWarMap({
   const faction = (owned.homeFaction ??
     getHero(activeHeroId(owned)).faction) as Faction;
   const [war, setWar] = useState<FactionWarState>(() => loadWarState());
-  const [cam, setCam] = useState<Cam>({ x: 0, y: 0, scale: 1 });
+  /** LOD/React — только после жеста, не на каждом кадре pinch. */
+  const [lodScale, setLodScale] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [debug, setDebug] = useState(false);
   const [debugPick, setDebugPick] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
 
   const viewportRef = useRef<HTMLDivElement>(null);
+  const worldRef = useRef<HTMLDivElement>(null);
+  const camRef = useRef<Cam>({ x: 0, y: 0, scale: 1 });
   const pointers = useRef<Map<number, { x: number; y: number }>>(new Map());
   const pinch0 = useRef<{ dist: number; scale: number } | null>(null);
   const pan0 = useRef<{ x: number; y: number; camX: number; camY: number } | null>(
     null,
   );
   const moved = useRef(false);
+  const rafPaint = useRef(0);
+
+  const paintCam = useCallback(() => {
+    const el = worldRef.current;
+    if (!el) return;
+    const { x, y, scale } = camRef.current;
+    el.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`;
+  }, []);
+
+  const clampCam = useCallback((next: Cam): Cam => {
+    const el = viewportRef.current;
+    const scale = clamp(
+      Number.isFinite(next.scale) ? next.scale : 1,
+      WAR_ZOOM_MIN,
+      WAR_ZOOM_MAX,
+    );
+    const x0 = Number.isFinite(next.x) ? next.x : 0;
+    const y0 = Number.isFinite(next.y) ? next.y : 0;
+    if (!el) return { x: x0, y: y0, scale };
+    const w = Math.max(1, el.clientWidth);
+    const h = Math.max(1, el.clientHeight);
+    const maxPanX = ((scale - 1) * w) / 2 + w * 0.08;
+    const maxPanY = ((scale - 1) * h) / 2 + h * 0.08;
+    return {
+      scale,
+      x: clamp(x0, -maxPanX, maxPanX),
+      y: clamp(y0, -maxPanY, maxPanY),
+    };
+  }, []);
+
+  const applyCam = useCallback(
+    (next: Cam, syncLod = false) => {
+      camRef.current = clampCam(next);
+      if (rafPaint.current) cancelAnimationFrame(rafPaint.current);
+      rafPaint.current = requestAnimationFrame(() => {
+        rafPaint.current = 0;
+        paintCam();
+      });
+      if (syncLod) setLodScale(camRef.current.scale);
+    },
+    [clampCam, paintCam],
+  );
+
+  useEffect(() => {
+    paintCam();
+  }, [paintCam]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
       setNow(Date.now());
       setWar((s) => {
         const next = tickActions(s);
-        if (next !== s) saveWarState(next);
+        if (next === s) return s;
+        saveWarState(next);
         return next;
       });
     }, 1000);
-    return () => window.clearInterval(id);
+    return () => {
+      window.clearInterval(id);
+      if (rafPaint.current) cancelAnimationFrame(rafPaint.current);
+    };
   }, []);
 
   const nodes = useMemo(
@@ -104,8 +163,8 @@ export function FactionWarMap({
 
   const selected = selectedId ? nodeById.get(selectedId) : null;
   const selectedState = selectedId ? war.nodes[selectedId] : null;
-  const lodFar = cam.scale < WAR_LOD_FAR;
-  const lodNear = cam.scale >= WAR_LOD_NEAR;
+  const lodFar = lodScale < WAR_LOD_FAR;
+  const lodNear = lodScale >= WAR_LOD_NEAR;
 
   const ownedN = useMemo(() => {
     let n = 0;
@@ -123,41 +182,6 @@ export function FactionWarMap({
 
   const dailyLeftMs = Math.max(0, war.nextDailyAt - now);
 
-  const roadLines = useMemo(() => {
-    const lines: Array<{ key: string; x1: number; y1: number; x2: number; y2: number }> =
-      [];
-    for (const n of nodes) {
-      for (const c of n.connections) {
-        if (c <= n.id) continue;
-        const o = nodeById.get(c);
-        if (!o) continue;
-        lines.push({ key: `${n.id}-${c}`, x1: n.x, y1: n.y, x2: o.x, y2: o.y });
-      }
-    }
-    return lines;
-  }, [nodes, nodeById]);
-
-  const clampCam = useCallback((next: Cam): Cam => {
-    const el = viewportRef.current;
-    const scale = clamp(
-      Number.isFinite(next.scale) ? next.scale : 1,
-      WAR_ZOOM_MIN,
-      WAR_ZOOM_MAX,
-    );
-    const x0 = Number.isFinite(next.x) ? next.x : 0;
-    const y0 = Number.isFinite(next.y) ? next.y : 0;
-    if (!el) return { x: x0, y: y0, scale };
-    const w = Math.max(1, el.clientWidth);
-    const h = Math.max(1, el.clientHeight);
-    const maxPanX = ((scale - 1) * w) / 2 + w * 0.05;
-    const maxPanY = ((scale - 1) * h) / 2 + h * 0.05;
-    return {
-      scale,
-      x: clamp(x0, -maxPanX, maxPanX),
-      y: clamp(y0, -maxPanY, maxPanY),
-    };
-  }, []);
-
   const focusNode = useCallback(
     (id: string) => {
       const n = nodeById.get(id);
@@ -165,15 +189,17 @@ export function FactionWarMap({
       if (!n || !el) return;
       const w = Math.max(1, el.clientWidth);
       const h = Math.max(1, el.clientHeight);
-      setCam((prev) => {
-        const scale = clamp(Math.max(prev.scale, 1.6), WAR_ZOOM_MIN, WAR_ZOOM_MAX);
-        const x = (0.5 - n.x / 100) * w * scale;
-        const y = (0.5 - n.y / 100) * h * scale;
-        return clampCam({ x, y, scale });
-      });
+      const scale = clamp(
+        Math.max(camRef.current.scale, 1.6),
+        WAR_ZOOM_MIN,
+        WAR_ZOOM_MAX,
+      );
+      const x = (0.5 - n.x / 100) * w * scale;
+      const y = (0.5 - n.y / 100) * h * scale;
+      applyCam({ x, y, scale }, true);
       setSelectedId(id);
     },
-    [nodeById, clampCam],
+    [nodeById, applyCam],
   );
 
   const goFront = () => {
@@ -189,7 +215,6 @@ export function FactionWarMap({
   };
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    // Capture только на viewport — иначе LOD/кнопки под пальцем роняют React.
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
@@ -201,8 +226,8 @@ export function FactionWarMap({
       pan0.current = {
         x: e.clientX,
         y: e.clientY,
-        camX: cam.x,
-        camY: cam.y,
+        camX: camRef.current.x,
+        camY: camRef.current.y,
       };
       pinch0.current = null;
     } else if (pointers.current.size >= 2) {
@@ -210,7 +235,7 @@ export function FactionWarMap({
       const a = pts[0]!;
       const b = pts[1]!;
       const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
-      pinch0.current = { dist, scale: cam.scale };
+      pinch0.current = { dist, scale: camRef.current.scale };
       pan0.current = null;
     }
   };
@@ -223,10 +248,9 @@ export function FactionWarMap({
       const a = pts[0]!;
       const b = pts[1]!;
       const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
-      const ratio = dist / pinch0.current.dist;
-      const nextScale = pinch0.current.scale * ratio;
+      const nextScale = pinch0.current.scale * (dist / pinch0.current.dist);
       if (!Number.isFinite(nextScale)) return;
-      setCam((c) => clampCam({ ...c, scale: nextScale }));
+      applyCam({ ...camRef.current, scale: nextScale }, false);
       moved.current = true;
       return;
     }
@@ -234,12 +258,13 @@ export function FactionWarMap({
       const dx = e.clientX - pan0.current.x;
       const dy = e.clientY - pan0.current.y;
       if (Math.hypot(dx, dy) > 6) moved.current = true;
-      setCam((c) =>
-        clampCam({
-          scale: c.scale,
-          x: pan0.current!.camX + dx,
-          y: pan0.current!.camY + dy,
-        }),
+      applyCam(
+        {
+          scale: camRef.current.scale,
+          x: pan0.current.camX + dx,
+          y: pan0.current.camY + dy,
+        },
+        false,
       );
     }
   };
@@ -255,17 +280,30 @@ export function FactionWarMap({
     }
     if (pointers.current.size < 2) pinch0.current = null;
     if (pointers.current.size === 1) {
-      const only = [...pointers.current.entries()][0];
+      const only = [...pointers.current.values()][0];
       if (only) {
         pan0.current = {
-          x: only[1].x,
-          y: only[1].y,
-          camX: cam.x,
-          camY: cam.y,
+          x: only.x,
+          y: only.y,
+          camX: camRef.current.x,
+          camY: camRef.current.y,
         };
       }
     }
-    if (pointers.current.size === 0) pan0.current = null;
+    if (pointers.current.size === 0) {
+      pan0.current = null;
+      // LOD обновляем после жеста — без React-шторма на каждом кадре.
+      setLodScale(camRef.current.scale);
+    }
+  };
+
+  const onWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const factor = e.deltaY > 0 ? 0.9 : 1.1;
+    applyCam(
+      { ...camRef.current, scale: camRef.current.scale * factor },
+      true,
+    );
   };
 
   const onMapClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -273,7 +311,7 @@ export function FactionWarMap({
     const el = viewportRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    // Обратное преобразование экран → % карты.
+    const cam = camRef.current;
     const lx = e.clientX - rect.left - rect.width / 2;
     const ly = e.clientY - rect.top - rect.height / 2;
     const mx = (lx - cam.x) / cam.scale + rect.width / 2;
@@ -296,7 +334,6 @@ export function FactionWarMap({
       return;
     }
 
-    // Ближайший узел в радиусе тапа (маркеры без pointer-events).
     let best: WarMapNode | null = null;
     let bestD = 1e9;
     for (const n of nodes) {
@@ -341,7 +378,8 @@ export function FactionWarMap({
       power: playerLevel(owned),
     };
     setWar((s) => {
-      const cur = s.nodes[selected.id]!;
+      const cur = s.nodes[selected.id];
+      if (!cur) return s;
       const next: FactionWarState = {
         ...s,
         nodes: {
@@ -368,7 +406,6 @@ export function FactionWarMap({
       window.alert("Нет ходов. Подожди реген или купи заряд алмазами.");
       return;
     }
-    // MVP: мгновенно «победа» + выбивание защитника (бой подключим позже).
     const rest = selectedState.garrison.filter((g) => g.id !== defender.id);
     let nextNodes = { ...spent.nodes };
     if (rest.length === 0) {
@@ -399,13 +436,6 @@ export function FactionWarMap({
     onStartBattle?.(selected.id, defender.id);
   };
 
-  const fmtMs = (ms: number) => {
-    const s = Math.ceil(ms / 1000);
-    const m = Math.floor(s / 60);
-    const r = s % 60;
-    return `${m}:${String(r).padStart(2, "0")}`;
-  };
-
   const exportDebug = () => {
     const payload = nodes.map((n) => ({
       id: n.id,
@@ -427,10 +457,8 @@ export function FactionWarMap({
           ← Меню
         </button>
         <div className="faction-war-top-mid">
-          <SchoolBadge school={faction} size={18} />
-          <span className="faction-war-count">
-            {ownedN}/51
-          </span>
+          <SchoolBadge school={faction} size={18} hideLabel />
+          <span className="faction-war-count">{ownedN}/51</span>
           <span className="faction-war-gold">
             <GameIcon name="gold" size={14} /> {owned.gold ?? 0}
           </span>
@@ -455,38 +483,16 @@ export function FactionWarMap({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onWheel={onWheel}
         onClick={onMapClick}
       >
-        <div
-          className="faction-war-world"
-          style={{
-            transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.scale})`,
-          }}
-        >
+        <div className="faction-war-world" ref={worldRef}>
           <img
             className="faction-war-bg"
             src={WAR_MAP_BG}
-            alt="Карта Войны фракций"
+            alt=""
             draggable={false}
           />
-
-          <svg
-            className={`faction-war-roads ${lodFar ? "is-hidden" : ""}`}
-            viewBox="0 0 100 100"
-            preserveAspectRatio="none"
-            aria-hidden
-          >
-            {roadLines.map((l) => (
-              <line
-                key={l.key}
-                x1={l.x1}
-                y1={l.y1}
-                x2={l.x2}
-                y2={l.y2}
-                className="faction-war-road"
-              />
-            ))}
-          </svg>
 
           {nodes.map((n) => {
             const st = war.nodes[n.id];
@@ -537,7 +543,11 @@ export function FactionWarMap({
           Debug
         </button>
         {debug ? (
-          <button type="button" className="faction-war-fab ghost" onClick={exportDebug}>
+          <button
+            type="button"
+            className="faction-war-fab ghost"
+            onClick={exportDebug}
+          >
             Copy JSON
           </button>
         ) : null}
@@ -557,7 +567,7 @@ export function FactionWarMap({
 
       {debug && (
         <p className="faction-war-debug-hint">
-          Debug: выбери узел, затем тапни по карте — поставим координаты.
+          Debug: тапни узел, затем тапни карту — поставим координаты.
           {debugPick ? ` Активен: ${debugPick}` : ""}
         </p>
       )}

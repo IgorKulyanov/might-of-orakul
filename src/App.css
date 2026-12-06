@@ -13040,7 +13040,9 @@ html.is-hand-dragging .oracle-folio {
   position: absolute;
   inset: 0;
   transform-origin: center center;
+  transform: translate3d(0, 0, 0) scale(1);
   will-change: transform;
+  backface-visibility: hidden;
 }
 
 .faction-war-bg {

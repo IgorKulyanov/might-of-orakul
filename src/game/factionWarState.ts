@@ -87,7 +87,10 @@ export function saveWarState(state: FactionWarState): void {
 
 export function tickActions(state: FactionWarState): FactionWarState {
   if (state.actions >= WAR_ACTION_MAX) {
-    return { ...state, actions: WAR_ACTION_MAX };
+    // Тот же объект — иначе таймер каждую секунду гоняет React и сейв.
+    return state.actions === WAR_ACTION_MAX
+      ? state
+      : { ...state, actions: WAR_ACTION_MAX };
   }
   const now = Date.now();
   const elapsed = Math.max(0, now - (state.actionsUpdatedAt || now));
