@@ -25,16 +25,24 @@ import {
 import { MAP_NODES, type WarMapNode } from "../game/mapNodes";
 import {
   canAttackNode,
+  emptyWarState,
   frontNodeIds,
-  loadWarState,
   resolvedNode,
-  saveWarState,
-  spendAction,
+  savePlaceOverrides,
   tickActions,
+  warStateFromServer,
   type FactionWarState,
   type WarGarrisonMember,
 } from "../game/factionWarState";
-import { activeHeroId, playerLevel } from "../game/owned";
+import {
+  apiWarAttack,
+  apiWarBuyAction,
+  apiWarJoin,
+  apiWarLeave,
+  apiWarMap,
+  type WarAttackResponse,
+} from "../game/warApi";
+import { activeHeroId } from "../game/owned";
 import { getHero } from "../game/heroes";
 import type { Faction, OwnedState } from "../game/types";
 import { GameIcon, SchoolBadge } from "./GameIcon";
@@ -42,9 +50,10 @@ import { GameIcon, SchoolBadge } from "./GameIcon";
 type Props = {
   owned: OwnedState;
   displayName?: string;
+  authToken: string | null;
   onBack: () => void;
-  onBuyAction?: () => void;
-  onStartBattle?: (nodeId: string, defenderId: string) => void;
+  onBuyActionDiamonds?: (diamonds: number) => void;
+  onStartBattle?: (payload: WarAttackResponse) => void;
 };
 
 type Cam = { x: number; y: number; scale: number };
@@ -68,19 +77,44 @@ function fmtMs(ms: number) {
 export function FactionWarMap({
   owned,
   displayName = "Оракул",
+  authToken,
   onBack,
-  onBuyAction,
+  onBuyActionDiamonds,
   onStartBattle,
 }: Props) {
   const faction = (owned.homeFaction ??
     getHero(activeHeroId(owned)).faction) as Faction;
-  const [war, setWar] = useState<FactionWarState>(() => loadWarState());
+  const [war, setWar] = useState<FactionWarState>(() => emptyWarState());
+  const [loading, setLoading] = useState(true);
+  const [busyAction, setBusyAction] = useState(false);
   /** LOD/React — только после жеста, не на каждом кадре pinch. */
   const [lodScale, setLodScale] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** Режим ручной расстановки точек на карте. */
   const [placeMode, setPlaceMode] = useState(false);
   const [now, setNow] = useState(Date.now());
+
+  const refreshMap = useCallback(async () => {
+    if (!authToken) {
+      setLoading(false);
+      return;
+    }
+    try {
+      const map = await apiWarMap(authToken);
+      setWar((prev) => ({
+        ...warStateFromServer(map),
+        debugOverrides: prev.debugOverrides,
+      }));
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : "Не удалось загрузить войну");
+    } finally {
+      setLoading(false);
+    }
+  }, [authToken]);
+
+  useEffect(() => {
+    void refreshMap();
+  }, [refreshMap]);
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
@@ -196,13 +230,11 @@ export function FactionWarMap({
 
   useEffect(() => {
     const id = window.setInterval(() => {
-      if (dragRef.current) return; // не дёргать React во время drag
+      if (dragRef.current) return;
       setNow(Date.now());
       setWar((s) => {
         const next = tickActions(s);
-        if (next === s) return s;
-        saveWarState(next);
-        return next;
+        return next === s ? s : next;
       });
     }, 1000);
     return () => {
@@ -293,22 +325,16 @@ export function FactionWarMap({
     focusNode(front[0]!);
   };
 
-  const placeNodeAt = useCallback(
-    (id: string, pctX: number, pctY: number) => {
-      setWar((s) => {
-        const next: FactionWarState = {
-          ...s,
-          debugOverrides: {
-            ...(s.debugOverrides ?? {}),
-            [id]: { x: +pctX.toFixed(2), y: +pctY.toFixed(2) },
-          },
-        };
-        saveWarState(next);
-        return next;
-      });
-    },
-    [],
-  );
+  const placeNodeAt = useCallback((id: string, pctX: number, pctY: number) => {
+    setWar((s) => {
+      const debugOverrides = {
+        ...(s.debugOverrides ?? {}),
+        [id]: { x: +pctX.toFixed(2), y: +pctY.toFixed(2) },
+      };
+      savePlaceOverrides(debugOverrides);
+      return { ...s, debugOverrides };
+    });
+  }, []);
 
   const onNodePointerDown = (
     e: ReactPointerEvent<HTMLDivElement>,
@@ -498,82 +524,75 @@ export function FactionWarMap({
     else setSelectedId(null);
   };
 
-  const joinGarrison = () => {
-    if (!selected || !selectedState) return;
+  const joinGarrison = async () => {
+    if (!selected || !selectedState || !authToken || busyAction) return;
     if (selectedState.owner !== faction) return;
     const cap = warGarrisonCap(selected.kind);
-    if (selectedState.garrison.length >= cap) {
+    const players = selectedState.garrison.filter((g) => g.kind === "player")
+      .length;
+    if (Number.isFinite(cap) && players >= cap) {
       window.alert(`Гарнизон полон (${cap}).`);
       return;
     }
-    const meId = `player_${owned.heroId ?? "you"}`;
-    if (selectedState.garrison.some((g) => g.id === meId)) {
-      window.alert("Ты уже в гарнизоне этой точки.");
-      return;
+    setBusyAction(true);
+    try {
+      const res = await apiWarJoin(authToken, selected.id);
+      setWar((prev) => ({
+        ...warStateFromServer(res.map),
+        debugOverrides: prev.debugOverrides,
+      }));
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : "Не удалось войти");
+    } finally {
+      setBusyAction(false);
     }
-    const member: WarGarrisonMember = {
-      id: meId,
-      name: displayName,
-      kind: "player",
-      power: playerLevel(owned),
-    };
-    setWar((s) => {
-      const cur = s.nodes[selected.id];
-      if (!cur) return s;
-      const next: FactionWarState = {
-        ...s,
-        nodes: {
-          ...s.nodes,
-          [selected.id]: {
-            ...cur,
-            garrison: [...cur.garrison, member],
-          },
-        },
-      };
-      saveWarState(next);
-      return next;
-    });
   };
 
-  const fight = (defender: WarGarrisonMember) => {
-    if (!selected || !selectedState) return;
+  const leaveGarrison = async () => {
+    if (!selected || !authToken || busyAction) return;
+    setBusyAction(true);
+    try {
+      const res = await apiWarLeave(authToken, selected.id);
+      setWar((prev) => ({
+        ...warStateFromServer(res.map),
+        debugOverrides: prev.debugOverrides,
+      }));
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : "Не удалось выйти");
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const fight = async (defender: WarGarrisonMember) => {
+    if (!selected || !selectedState || !authToken || busyAction) return;
     if (!canAttackNode(war, selected.id, faction)) {
       window.alert("Нет линии фронта — нужна соседняя своя точка.");
       return;
     }
-    const spent = spendAction(war);
-    if (!spent) {
+    if (defender.locked) {
+      window.alert("Этот защитник уже в бою.");
+      return;
+    }
+    if (war.actions < 1) {
       window.alert("Нет ходов. Подожди реген или купи заряд алмазами.");
       return;
     }
-    const rest = selectedState.garrison.filter((g) => g.id !== defender.id);
-    let nextNodes = { ...spent.nodes };
-    if (rest.length === 0) {
-      const meId = `player_${owned.heroId ?? "you"}`;
-      nextNodes = {
-        ...nextNodes,
-        [selected.id]: {
-          owner: faction,
-          garrison: [
-            {
-              id: meId,
-              name: displayName,
-              kind: "player",
-              power: playerLevel(owned),
-            },
-          ],
-        },
-      };
-    } else {
-      nextNodes = {
-        ...nextNodes,
-        [selected.id]: { ...selectedState, garrison: rest },
-      };
+    setBusyAction(true);
+    try {
+      const res = await apiWarAttack(authToken, selected.id, defender.id);
+      setWar((prev) => ({
+        ...prev,
+        actions: res.actions,
+        actionsUpdatedAt: res.actionsUpdatedAt,
+      }));
+      onStartBattle?.(res);
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : "Атака не удалась");
+      void refreshMap();
+    } finally {
+      setBusyAction(false);
     }
-    const next = { ...spent, nodes: nextNodes };
-    saveWarState(next);
-    setWar(next);
-    onStartBattle?.(selected.id, defender.id);
   };
 
   const exportPlaces = () => {
@@ -592,12 +611,33 @@ export function FactionWarMap({
   const resetPlaces = () => {
     if (!window.confirm("Сбросить все ручные точки к черновику?")) return;
     dragRef.current = null;
-    setWar((s) => {
-      const next = { ...s, debugOverrides: {} };
-      saveWarState(next);
-      return next;
-    });
+    savePlaceOverrides({});
+    setWar((s) => ({ ...s, debugOverrides: {} }));
   };
+
+  const buyAction = async () => {
+    if (!authToken || busyAction) return;
+    setBusyAction(true);
+    try {
+      const res = await apiWarBuyAction(authToken);
+      onBuyActionDiamonds?.(res.diamonds);
+      setWar((prev) => ({
+        ...warStateFromServer(res.map),
+        debugOverrides: prev.debugOverrides,
+      }));
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : "Не удалось купить ход");
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const capLabel = (kind: WarMapNode["kind"]) => {
+    const c = warGarrisonCap(kind);
+    return Number.isFinite(c) ? String(c) : "∞";
+  };
+
+  const iAmHere = !!selected && war.yourNodeId === selected.id;
   return (
     <div
       className={`faction-war-screen${placeMode ? " is-placing" : ""}`}
@@ -777,19 +817,23 @@ export function FactionWarMap({
             </button>
           </>
         ) : null}
-        {!placeMode && war.actions < WAR_ACTION_MAX && onBuyAction ? (
+        {!placeMode && war.actions < WAR_ACTION_MAX && authToken ? (
           <button
             type="button"
             className="faction-war-fab"
-            onClick={() => {
-              onBuyAction();
-              setWar(tickActions(loadWarState()));
-            }}
+            disabled={busyAction}
+            onClick={() => void buyAction()}
           >
             +1 ход · {WAR_ACTION_DIAMOND_COST}💎
           </button>
         ) : null}
       </div>
+
+      {loading ? (
+        <p className="faction-war-place-hint" style={{ bottom: "1rem" }}>
+          Загрузка карты войны…
+        </p>
+      ) : null}
 
       {!placeMode && selected && selectedState ? (
         <div className="faction-war-sheet" role="dialog" aria-label={selected.name}>
@@ -802,7 +846,7 @@ export function FactionWarMap({
                   ? SCHOOL_LABEL[selectedState.owner]
                   : "Нейтрал"}{" "}
                 · Защитников: {selectedState.garrison.length}/
-                {warGarrisonCap(selected.kind)}
+                {capLabel(selected.kind)}
               </div>
             </div>
             <button
@@ -815,27 +859,43 @@ export function FactionWarMap({
           </div>
 
           {selectedState.owner === faction ? (
-            <button
-              type="button"
-              className="primary large faction-war-sheet-main"
-              onClick={joinGarrison}
-            >
-              Встать на защиту
-            </button>
+            iAmHere ? (
+              <button
+                type="button"
+                className="primary large faction-war-sheet-main"
+                disabled={busyAction}
+                onClick={() => void leaveGarrison()}
+              >
+                Уйти с защиты
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="primary large faction-war-sheet-main"
+                disabled={busyAction}
+                onClick={() => void joinGarrison()}
+              >
+                Встать на защиту
+              </button>
+            )
           ) : (
             <button
               type="button"
               className="primary large faction-war-sheet-main"
               disabled={
+                busyAction ||
                 !canAttackNode(war, selected.id, faction) ||
                 selectedState.garrison.length === 0 ||
                 war.actions < 1
               }
               onClick={() => {
-                const pool = selectedState.garrison;
-                if (!pool.length) return;
+                const pool = selectedState.garrison.filter((g) => !g.locked);
+                if (!pool.length) {
+                  window.alert("Все защитники сейчас в бою.");
+                  return;
+                }
                 const pick = pool[Math.floor(Math.random() * pool.length)]!;
-                fight(pick);
+                void fight(pick);
               }}
             >
               Быстрый бой
@@ -851,7 +911,8 @@ export function FactionWarMap({
                   <div>
                     <strong>{g.name}</strong>
                     <span>
-                      {g.kind === "ai" ? "ИИ" : "Игрок"} · сила {g.power}
+                      {g.kind === "ai" ? "Страж" : "Игрок"} · ур. {g.power}
+                      {g.locked ? " · в бою" : ""}
                     </span>
                   </div>
                   {selectedState.owner !== faction ? (
@@ -859,10 +920,12 @@ export function FactionWarMap({
                       type="button"
                       className="primary"
                       disabled={
+                        busyAction ||
+                        g.locked ||
                         !canAttackNode(war, selected.id, faction) ||
                         war.actions < 1
                       }
-                      onClick={() => fight(g)}
+                      onClick={() => void fight(g)}
                     >
                       В бой
                     </button>

@@ -44,6 +44,10 @@ import {
   applyShardUnlockCard,
 } from "./shopCatalog.js";
 import { maybeAutoSnapshot } from "./ownedSnapshots.js";
+import {
+  mountFactionWarRoutes,
+  syncDefenseSnapshot,
+} from "./factionWar.js";
 
 const VERIFY_TTL_MS = 15 * 60 * 1000;
 
@@ -1182,6 +1186,12 @@ app.put(
               const h = sanitizeHeroId(user.owned.heroId);
               if (h) user.heroId = h;
             }
+            // Актуальная колода для оффлайн-бота в гарнизоне войны.
+            try {
+              syncDefenseSnapshot(db, user);
+            } catch (e) {
+              console.warn("[orakul] war snapshot sync:", e.message);
+            }
           }
         }
         if (body.clearPendingWipeOwned) {
@@ -1436,6 +1446,13 @@ mountAdminRoutes(app, {
   persistLiveDb,
   publicUser,
   getLiveDb,
+  rateLimitMiddleware,
+});
+
+mountFactionWarRoutes(app, {
+  withDb,
+  persistLiveDb,
+  auth,
   rateLimitMiddleware,
 });
 

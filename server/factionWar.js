@@ -1,0 +1,782 @@
+/**
+ * Серверная Война фракций: гарнизон, снимки колод, атака → бот, суточный бонус.
+ */
+import crypto from "node:crypto";
+import { pushMail } from "./mailbox.js";
+import {
+  WAR_ACTION_MAX,
+  WAR_ACTION_REGEN_MS,
+  WAR_BATTLE_LOCK_MS,
+  WAR_DAILY_CYCLE_MS,
+  WAR_DAILY_GOLD_CENTER_NODE,
+  WAR_DAILY_GOLD_FULL_SECTOR,
+  WAR_DAILY_GOLD_GARRISON_BONUS,
+  WAR_DAILY_GOLD_PER_NODE,
+  WAR_NODES,
+  getWarNode,
+  SECTOR_NODE_IDS,
+  warGarrisonCap,
+} from "./warMapData.js";
+
+function nowMs() {
+  return Date.now();
+}
+
+function battleId() {
+  return `wb_${Date.now().toString(36)}_${crypto.randomBytes(4).toString("hex")}`;
+}
+
+/** Из owned игрока — публичный снимок для честного бота. */
+export function buildDefenseSnapshot(user) {
+  const owned = user?.owned && typeof user.owned === "object" ? user.owned : {};
+  const heroId = String(owned.heroId || user?.heroId || "hero_life").slice(0, 64);
+  const level = Math.max(1, Math.min(99, Math.floor(Number(owned.level) || 1)));
+  const decks = owned.decks && typeof owned.decks === "object" ? owned.decks : {};
+  const activeId = String(owned.activeDeckId || "starter");
+  let deck = Array.isArray(decks[activeId]) ? decks[activeId] : null;
+  if (!deck || deck.length < 4) {
+    const first = Object.values(decks).find((d) => Array.isArray(d) && d.length >= 4);
+    deck = Array.isArray(first) ? first : [];
+  }
+  const cleanDeck = deck
+    .map((id) => String(id || "").slice(0, 64))
+    .filter(Boolean)
+    .slice(0, 40);
+  const oracleSkills = Array.isArray(owned.oracleSkillLoadout)
+    ? owned.oracleSkillLoadout.map((s) => String(s).slice(0, 64)).filter(Boolean).slice(0, 8)
+    : [];
+  const cardUpgrades =
+    owned.cardUpgrades && typeof owned.cardUpgrades === "object"
+      ? Object.fromEntries(
+          Object.entries(owned.cardUpgrades)
+            .slice(0, 80)
+            .map(([k, v]) => [
+              String(k).slice(0, 64),
+              Math.max(0, Math.min(5, Math.floor(Number(v) || 0))),
+            ]),
+        )
+      : {};
+  return {
+    heroId,
+    deck: cleanDeck,
+    level,
+    oracleSkills,
+    cardUpgrades,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function ensureWar(db) {
+  if (!db.factionWar || typeof db.factionWar !== "object") {
+    db.factionWar = {
+      nodes: {},
+      garrison: {},
+      snapshots: {},
+      actions: {},
+      battles: {},
+      nextDailyAt: nowMs() + WAR_DAILY_CYCLE_MS,
+    };
+  }
+  const w = db.factionWar;
+  if (!w.nodes) w.nodes = {};
+  if (!w.garrison) w.garrison = {};
+  if (!w.snapshots) w.snapshots = {};
+  if (!w.actions) w.actions = {};
+  if (!w.battles) w.battles = {};
+  if (!w.nextDailyAt) w.nextDailyAt = nowMs() + WAR_DAILY_CYCLE_MS;
+
+  for (const [id, meta] of WAR_NODES) {
+    if (!w.nodes[id]) {
+      w.nodes[id] = { owner: meta.homeFaction, version: 1 };
+    }
+    if (!Array.isArray(w.garrison[id])) {
+      w.garrison[id] = [];
+      // Стартовые NPC-стражи только пока нет игроков.
+      const seed =
+        meta.kind === "citadel" ? 4 : meta.kind === "center" ? 3 : 2;
+      const tag = meta.homeFaction ?? "neutral";
+      for (let i = 0; i < seed; i++) {
+        w.garrison[id].push({
+          userId: `npc_${id}_${i}`,
+          displayName: meta.homeFaction
+            ? `Страж · ${meta.homeFaction}`
+            : "Нейтральный страж",
+          faction: meta.homeFaction,
+          kind: "npc",
+          power: 8 + (i % 5) * 2,
+          joinedAt: new Date().toISOString(),
+          lockedUntil: null,
+          lockedBattleId: null,
+        });
+      }
+    }
+  }
+  return w;
+}
+
+function tickUserActions(row) {
+  const now = nowMs();
+  let actions = Math.max(0, Math.floor(Number(row?.actions) || 0));
+  let updatedAt = Math.max(0, Math.floor(Number(row?.actionsUpdatedAt) || now));
+  if (actions >= WAR_ACTION_MAX) {
+    return { actions: WAR_ACTION_MAX, actionsUpdatedAt: updatedAt };
+  }
+  const gained = Math.floor(Math.max(0, now - updatedAt) / WAR_ACTION_REGEN_MS);
+  if (gained <= 0) return { actions, actionsUpdatedAt: updatedAt };
+  actions = Math.min(WAR_ACTION_MAX, actions + gained);
+  updatedAt = updatedAt + gained * WAR_ACTION_REGEN_MS;
+  return { actions, actionsUpdatedAt: updatedAt };
+}
+
+function getActions(w, userId) {
+  const row = w.actions[userId] || {
+    actions: WAR_ACTION_MAX,
+    actionsUpdatedAt: nowMs(),
+  };
+  const ticked = tickUserActions(row);
+  w.actions[userId] = ticked;
+  return ticked;
+}
+
+function playerFaction(user) {
+  const f = user?.owned?.homeFaction;
+  if (typeof f === "string" && f) return f;
+  return null;
+}
+
+function findMembership(w, userId) {
+  for (const [nodeId, list] of Object.entries(w.garrison)) {
+    const i = list.findIndex((m) => m.userId === userId && m.kind !== "npc");
+    if (i >= 0) return { nodeId, index: i, member: list[i] };
+  }
+  return null;
+}
+
+function clearExpiredLocks(list) {
+  const now = nowMs();
+  for (const m of list) {
+    if (m.lockedUntil && m.lockedUntil <= now) {
+      m.lockedUntil = null;
+      m.lockedBattleId = null;
+    }
+  }
+}
+
+function canAttackNode(w, nodeId, faction) {
+  const st = w.nodes[nodeId];
+  if (!st) return false;
+  if (st.owner === faction) return false;
+  const meta = getWarNode(nodeId);
+  if (!meta) return false;
+  return meta.connections.some((c) => w.nodes[c]?.owner === faction);
+}
+
+function npcSnapshot(member) {
+  const level = Math.max(1, Math.floor(Number(member.power) || 8));
+  return {
+    heroId: "hero_life",
+    deck: [], // клиент при пустой колоде подставит rollBotOpponent
+    level,
+    oracleSkills: [],
+    cardUpgrades: {},
+    updatedAt: new Date().toISOString(),
+    npc: true,
+  };
+}
+
+function publicGarrison(list) {
+  clearExpiredLocks(list);
+  return list.map((m) => ({
+    id: m.userId,
+    name: m.displayName,
+    kind: m.kind === "npc" ? "ai" : "player",
+    faction: m.faction,
+    power: m.power ?? 1,
+    locked: Boolean(m.lockedUntil && m.lockedUntil > nowMs()),
+  }));
+}
+
+export function publicWarMap(db, user) {
+  const w = ensureWar(db);
+  maybeDailyPayout(db, w);
+  const faction = playerFaction(user);
+  const actions = getActions(w, user.id);
+  const nodes = {};
+  for (const [id, meta] of WAR_NODES) {
+    const st = w.nodes[id] || { owner: meta.homeFaction, version: 1 };
+    const list = w.garrison[id] || [];
+    nodes[id] = {
+      owner: st.owner ?? null,
+      version: st.version || 1,
+      kind: meta.kind,
+      name: meta.name,
+      sector: meta.sector,
+      garrison: publicGarrison(list),
+      count: list.length,
+    };
+  }
+  const mine = findMembership(w, user.id);
+  return {
+    nodes,
+    actions: actions.actions,
+    actionsUpdatedAt: actions.actionsUpdatedAt,
+    nextDailyAt: w.nextDailyAt,
+    yourFaction: faction,
+    yourNodeId: mine?.nodeId ?? null,
+    actionMax: WAR_ACTION_MAX,
+    actionRegenMs: WAR_ACTION_REGEN_MS,
+  };
+}
+
+export function syncDefenseSnapshot(db, user) {
+  if (!user?.id) return;
+  const w = ensureWar(db);
+  const mem = findMembership(w, user.id);
+  if (!mem) return;
+  const snap = buildDefenseSnapshot(user);
+  if (snap.deck.length < 4) return;
+  w.snapshots[user.id] = snap;
+  mem.member.power = snap.level;
+  mem.member.displayName =
+    String(user.displayName || user.login || "Оракул").slice(0, 40);
+}
+
+export function warJoin(db, user, nodeId) {
+  const w = ensureWar(db);
+  const meta = getWarNode(nodeId);
+  if (!meta) return { error: "Нет такой точки", status: 404 };
+  const faction = playerFaction(user);
+  if (!faction) return { error: "Сначала выбери школу", status: 400 };
+  const st = w.nodes[nodeId];
+  if (!st || st.owner !== faction) {
+    return { error: "Точка не вашей фракции", status: 403 };
+  }
+  const list = w.garrison[nodeId] || (w.garrison[nodeId] = []);
+  clearExpiredLocks(list);
+  if (list.some((m) => m.userId === user.id)) {
+    syncDefenseSnapshot(db, user);
+    return { ok: true, map: publicWarMap(db, user) };
+  }
+  const cap = warGarrisonCap(meta.kind);
+  const players = list.filter((m) => m.kind !== "npc").length;
+  if (Number.isFinite(cap) && players >= cap) {
+    return { error: `Гарнизон полон (${cap})`, status: 409 };
+  }
+  const snap = buildDefenseSnapshot(user);
+  if (snap.deck.length < 4) {
+    return { error: "Собери колоду (минимум 4 карты)", status: 400 };
+  }
+  // Один гарнизон на игрока.
+  const prev = findMembership(w, user.id);
+  if (prev) {
+    prev.member; // eslint
+    w.garrison[prev.nodeId].splice(prev.index, 1);
+  }
+  // Игроки вытесняют NPC при входе на «живую» точку.
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (list[i].kind === "npc") list.splice(i, 1);
+  }
+  list.push({
+    userId: user.id,
+    displayName: String(user.displayName || user.login || "Оракул").slice(0, 40),
+    faction,
+    kind: "player",
+    power: snap.level,
+    joinedAt: new Date().toISOString(),
+    lockedUntil: null,
+    lockedBattleId: null,
+  });
+  w.snapshots[user.id] = snap;
+  return { ok: true, map: publicWarMap(db, user) };
+}
+
+export function warLeave(db, user, nodeId) {
+  const w = ensureWar(db);
+  const list = w.garrison[nodeId];
+  if (!list) return { error: "Нет точки", status: 404 };
+  const i = list.findIndex((m) => m.userId === user.id);
+  if (i < 0) return { error: "Ты не в гарнизоне", status: 400 };
+  if (list[i].lockedUntil && list[i].lockedUntil > nowMs()) {
+    return { error: "Сейчас идёт бой за твой слот", status: 409 };
+  }
+  list.splice(i, 1);
+  return { ok: true, map: publicWarMap(db, user) };
+}
+
+export function warAttack(db, user, nodeId, defenderId) {
+  const w = ensureWar(db);
+  maybeDailyPayout(db, w);
+  const meta = getWarNode(nodeId);
+  if (!meta) return { error: "Нет точки", status: 404 };
+  const faction = playerFaction(user);
+  if (!faction) return { error: "Сначала выбери школу", status: 400 };
+  if (!canAttackNode(w, nodeId, faction)) {
+    return { error: "Нет линии фронта", status: 403 };
+  }
+  const list = w.garrison[nodeId] || [];
+  clearExpiredLocks(list);
+  const defender = list.find((m) => m.userId === defenderId);
+  if (!defender) return { error: "Защитник не найден", status: 404 };
+  if (defender.userId === user.id) {
+    return { error: "Нельзя бить себя", status: 400 };
+  }
+  if (defender.lockedUntil && defender.lockedUntil > nowMs()) {
+    return { error: "Этот защитник уже в бою", status: 409 };
+  }
+  const actions = getActions(w, user.id);
+  if (actions.actions < 1) {
+    return { error: "Нет ходов атаки", status: 429 };
+  }
+  let snapshot;
+  if (defender.kind === "npc") {
+    snapshot = npcSnapshot(defender);
+  } else {
+    snapshot = w.snapshots[defender.userId] || null;
+    if (!snapshot || !Array.isArray(snapshot.deck) || snapshot.deck.length < 4) {
+      const defUser = db.users.find((u) => u.id === defender.userId);
+      if (defUser) snapshot = buildDefenseSnapshot(defUser);
+    }
+    if (!snapshot || !Array.isArray(snapshot.deck) || snapshot.deck.length < 4) {
+      return { error: "У защитника нет боевой колоды", status: 409 };
+    }
+  }
+
+  actions.actions -= 1;
+  actions.actionsUpdatedAt = nowMs();
+  w.actions[user.id] = actions;
+
+  const id = battleId();
+  const lockUntil = nowMs() + WAR_BATTLE_LOCK_MS;
+  defender.lockedUntil = lockUntil;
+  defender.lockedBattleId = id;
+  w.battles[id] = {
+    id,
+    nodeId,
+    attackerId: user.id,
+    defenderId: defender.userId,
+    defenderKind: defender.kind || "player",
+    createdAt: nowMs(),
+    expiresAt: lockUntil,
+    resolved: false,
+    winner: null,
+  };
+
+  return {
+    ok: true,
+    battleId: id,
+    nodeId,
+    defenderId: defender.userId,
+    defenderName: defender.displayName,
+    snapshot: {
+      heroId: snapshot.heroId,
+      deck: snapshot.deck,
+      level: snapshot.level,
+      oracleSkills: snapshot.oracleSkills || [],
+      cardUpgrades: snapshot.cardUpgrades || {},
+      npc: Boolean(snapshot.npc),
+    },
+    actions: actions.actions,
+    actionsUpdatedAt: actions.actionsUpdatedAt,
+  };
+}
+
+export function warBattleResult(db, user, battleId, winner) {
+  const w = ensureWar(db);
+  const b = w.battles[battleId];
+  if (!b) return { error: "Бой не найден", status: 404 };
+  if (b.attackerId !== user.id) return { error: "Не твой бой", status: 403 };
+  if (b.resolved) {
+    return { ok: true, already: true, map: publicWarMap(db, user) };
+  }
+  if (winner !== "attacker" && winner !== "defender") {
+    return { error: "Некорректный исход", status: 400 };
+  }
+
+  const list = w.garrison[b.nodeId] || [];
+  const di = list.findIndex((m) => m.userId === b.defenderId);
+  const defender = di >= 0 ? list[di] : null;
+  if (defender) {
+    defender.lockedUntil = null;
+    defender.lockedBattleId = null;
+  }
+
+  b.resolved = true;
+  b.winner = winner;
+  b.resolvedAt = nowMs();
+
+  if (winner === "attacker" && defender) {
+    const nodeMeta = getWarNode(b.nodeId);
+    const placeName = nodeMeta?.name || b.nodeId;
+    const isCitadel = nodeMeta?.kind === "citadel";
+    list.splice(di, 1);
+
+    if (defender.kind !== "npc") {
+      const defUser = db.users.find((u) => u.id === defender.userId);
+      if (defUser) {
+        pushMail(defUser, {
+          from: "Война фракций",
+          subject: isCitadel
+            ? "Вас выбили из цитадели"
+            : "Вас выбили с точки",
+          body: isCitadel
+            ? `Вас выбили из цитадели «${placeName}». Вернись на карту войны и встань на защиту снова.`
+            : `Вас выбили с точки «${placeName}».`,
+        });
+      }
+    }
+
+    if (list.length === 0) {
+      const atkFaction = playerFaction(user);
+      w.nodes[b.nodeId] = {
+        owner: atkFaction,
+        version: (w.nodes[b.nodeId]?.version || 1) + 1,
+      };
+      // Авто-вход атакующего на захваченную точку.
+      if (atkFaction) {
+        const prev = findMembership(w, user.id);
+        if (prev) w.garrison[prev.nodeId].splice(prev.index, 1);
+        const snap = buildDefenseSnapshot(user);
+        list.push({
+          userId: user.id,
+          displayName: String(user.displayName || user.login || "Оракул").slice(
+            0,
+            40,
+          ),
+          faction: atkFaction,
+          kind: "player",
+          power: snap.level,
+          joinedAt: new Date().toISOString(),
+          lockedUntil: null,
+          lockedBattleId: null,
+        });
+        if (snap.deck.length >= 4) w.snapshots[user.id] = snap;
+      }
+    }
+  }
+
+  // Чистим старые бои
+  const cutoff = nowMs() - 2 * WAR_BATTLE_LOCK_MS;
+  for (const [id, row] of Object.entries(w.battles)) {
+    if (row.resolved && (row.resolvedAt || 0) < cutoff) delete w.battles[id];
+    if (!row.resolved && row.expiresAt < nowMs() - WAR_BATTLE_LOCK_MS) {
+      delete w.battles[id];
+    }
+  }
+
+  return { ok: true, winner, map: publicWarMap(db, user) };
+}
+
+export function warBuyAction(db, user) {
+  const w = ensureWar(db);
+  const actions = getActions(w, user.id);
+  if (actions.actions >= WAR_ACTION_MAX) {
+    return { error: "Ходы уже полные", status: 400 };
+  }
+  const owned = user.owned && typeof user.owned === "object" ? user.owned : null;
+  if (!owned) return { error: "Нет профиля", status: 400 };
+  const cost = 5;
+  const dia = Math.max(0, Math.floor(Number(owned.diamonds) || 0));
+  if (dia < cost) return { error: `Нужно ${cost} алмазов`, status: 402 };
+  owned.diamonds = dia - cost;
+  actions.actions = Math.min(WAR_ACTION_MAX, actions.actions + 1);
+  actions.actionsUpdatedAt = nowMs();
+  w.actions[user.id] = actions;
+  return {
+    ok: true,
+    diamonds: owned.diamonds,
+    actions: actions.actions,
+    actionsUpdatedAt: actions.actionsUpdatedAt,
+    map: publicWarMap(db, user),
+  };
+}
+
+function factionOwnsFullSector(w, faction, sector) {
+  const ids = SECTOR_NODE_IDS[sector] || [];
+  if (!ids.length) return false;
+  return ids.every((id) => w.nodes[id]?.owner === faction);
+}
+
+function maybeDailyPayout(db, w) {
+  const now = nowMs();
+  if (now < (w.nextDailyAt || 0)) return;
+  // Выплата один раз за цикл.
+  w.nextDailyAt = now + WAR_DAILY_CYCLE_MS;
+
+  /** @type {Map<string, number>} */
+  const goldByUser = new Map();
+  /** @type {Map<string, number>} */
+  const factionNodeGold = new Map();
+
+  for (const [nodeId, st] of Object.entries(w.nodes)) {
+    const owner = st?.owner;
+    if (!owner) continue;
+    const meta = getWarNode(nodeId);
+    let add = WAR_DAILY_GOLD_PER_NODE;
+    if (meta?.kind === "center") add = WAR_DAILY_GOLD_CENTER_NODE;
+    factionNodeGold.set(owner, (factionNodeGold.get(owner) || 0) + add);
+  }
+
+  for (const faction of factionNodeGold.keys()) {
+    let bonus = 0;
+    for (const sector of ["north", "west", "east", "southwest", "southeast"]) {
+      if (factionOwnsFullSector(w, faction, sector)) {
+        bonus += WAR_DAILY_GOLD_FULL_SECTOR;
+      }
+    }
+    if (bonus) {
+      factionNodeGold.set(
+        faction,
+        (factionNodeGold.get(faction) || 0) + bonus,
+      );
+    }
+  }
+
+  // Личный бонус гарнизона.
+  for (const list of Object.values(w.garrison)) {
+    for (const m of list) {
+      if (m.kind === "npc") continue;
+      goldByUser.set(
+        m.userId,
+        (goldByUser.get(m.userId) || 0) + WAR_DAILY_GOLD_GARRISON_BONUS,
+      );
+    }
+  }
+
+  // Фракционное золото — поровну между игроками фракции в гарнизонах (или всем с homeFaction).
+  /** @type {Map<string, string[]>} */
+  const membersByFaction = new Map();
+  for (const u of db.users) {
+    const f = playerFaction(u);
+    if (!f) continue;
+    if (!membersByFaction.has(f)) membersByFaction.set(f, []);
+    membersByFaction.get(f).push(u.id);
+  }
+
+  for (const [faction, total] of factionNodeGold) {
+    const members = membersByFaction.get(faction) || [];
+    if (!members.length || total <= 0) continue;
+    const share = Math.floor(total / members.length);
+    const rem = total - share * members.length;
+    members.forEach((uid, i) => {
+      goldByUser.set(
+        uid,
+        (goldByUser.get(uid) || 0) + share + (i === 0 ? rem : 0),
+      );
+    });
+  }
+
+  for (const [uid, gold] of goldByUser) {
+    if (gold <= 0) continue;
+    const u = db.users.find((x) => x.id === uid);
+    if (!u) continue;
+    if (!u.owned || typeof u.owned !== "object") continue;
+    u.owned.gold = Math.min(
+      5_000_000,
+      Math.max(0, Math.floor(Number(u.owned.gold) || 0) + gold),
+    );
+    pushMail(u, {
+      from: "Война фракций",
+      subject: "Суточное золото за удержание",
+      body: `Твоя фракция и гарнизон принесли ${gold} золота за сутки удержания.`,
+      gold: 0, // уже начислено в owned
+    });
+  }
+}
+
+export function mountFactionWarRoutes(app, { withDb, persistLiveDb, auth, rateLimitMiddleware }) {
+  app.get("/api/war/map", auth, async (req, res) => {
+    try {
+      const payload = await withDb((db) => {
+        const u = db.users.find((x) => x.id === req.user.id);
+        if (!u) return null;
+        const map = publicWarMap(db, u);
+        persistLiveDb();
+        return map;
+      });
+      if (!payload) {
+        res.status(401).json({ error: "Нужен вход" });
+        return;
+      }
+      res.json(payload);
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ error: "Не удалось загрузить карту войны" });
+    }
+  });
+
+  app.post(
+    "/api/war/join",
+    auth,
+    rateLimitMiddleware({
+      name: "war-join",
+      maxN: 30,
+      windowMs: 60_000,
+      keyFn: (req) => `war-join:${req.user?.id}`,
+    }),
+    async (req, res) => {
+      try {
+        const nodeId = String(req.body?.nodeId || "").slice(0, 64);
+        const result = await withDb((db) => {
+          const u = db.users.find((x) => x.id === req.user.id);
+          if (!u) return { missing: true };
+          const out = warJoin(db, u, nodeId);
+          if (!out.error) persistLiveDb();
+          return out;
+        });
+        if (result.missing) {
+          res.status(401).json({ error: "Нужен вход" });
+          return;
+        }
+        if (result.error) {
+          res.status(result.status || 400).json({ error: result.error });
+          return;
+        }
+        res.json(result);
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ error: "Не удалось встать в гарнизон" });
+      }
+    },
+  );
+
+  app.post(
+    "/api/war/leave",
+    auth,
+    rateLimitMiddleware({
+      name: "war-leave",
+      maxN: 30,
+      windowMs: 60_000,
+      keyFn: (req) => `war-leave:${req.user?.id}`,
+    }),
+    async (req, res) => {
+      try {
+        const nodeId = String(req.body?.nodeId || "").slice(0, 64);
+        const result = await withDb((db) => {
+          const u = db.users.find((x) => x.id === req.user.id);
+          if (!u) return { missing: true };
+          const out = warLeave(db, u, nodeId);
+          if (!out.error) persistLiveDb();
+          return out;
+        });
+        if (result.missing) {
+          res.status(401).json({ error: "Нужен вход" });
+          return;
+        }
+        if (result.error) {
+          res.status(result.status || 400).json({ error: result.error });
+          return;
+        }
+        res.json(result);
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ error: "Не удалось покинуть гарнизон" });
+      }
+    },
+  );
+
+  app.post(
+    "/api/war/attack",
+    auth,
+    rateLimitMiddleware({
+      name: "war-attack",
+      maxN: 40,
+      windowMs: 60_000,
+      keyFn: (req) => `war-attack:${req.user?.id}`,
+    }),
+    async (req, res) => {
+      try {
+        const nodeId = String(req.body?.nodeId || "").slice(0, 64);
+        const defenderId = String(req.body?.defenderId || "").slice(0, 80);
+        const result = await withDb((db) => {
+          const u = db.users.find((x) => x.id === req.user.id);
+          if (!u) return { missing: true };
+          const out = warAttack(db, u, nodeId, defenderId);
+          if (!out.error) persistLiveDb();
+          return out;
+        });
+        if (result.missing) {
+          res.status(401).json({ error: "Нужен вход" });
+          return;
+        }
+        if (result.error) {
+          res.status(result.status || 400).json({ error: result.error });
+          return;
+        }
+        res.json(result);
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ error: "Не удалось начать атаку" });
+      }
+    },
+  );
+
+  app.post(
+    "/api/war/battle-result",
+    auth,
+    rateLimitMiddleware({
+      name: "war-result",
+      maxN: 60,
+      windowMs: 60_000,
+      keyFn: (req) => `war-result:${req.user?.id}`,
+    }),
+    async (req, res) => {
+      try {
+        const id = String(req.body?.battleId || "").slice(0, 80);
+        const winner = String(req.body?.winner || "");
+        const result = await withDb((db) => {
+          const u = db.users.find((x) => x.id === req.user.id);
+          if (!u) return { missing: true };
+          const out = warBattleResult(db, u, id, winner);
+          if (!out.error) persistLiveDb();
+          return out;
+        });
+        if (result.missing) {
+          res.status(401).json({ error: "Нужен вход" });
+          return;
+        }
+        if (result.error) {
+          res.status(result.status || 400).json({ error: result.error });
+          return;
+        }
+        res.json(result);
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ error: "Не удалось зафиксировать бой" });
+      }
+    },
+  );
+
+  app.post(
+    "/api/war/buy-action",
+    auth,
+    rateLimitMiddleware({
+      name: "war-buy",
+      maxN: 20,
+      windowMs: 60_000,
+      keyFn: (req) => `war-buy:${req.user?.id}`,
+    }),
+    async (req, res) => {
+      try {
+        const result = await withDb((db) => {
+          const u = db.users.find((x) => x.id === req.user.id);
+          if (!u) return { missing: true };
+          const out = warBuyAction(db, u);
+          if (!out.error) persistLiveDb();
+          return out;
+        });
+        if (result.missing) {
+          res.status(401).json({ error: "Нужен вход" });
+          return;
+        }
+        if (result.error) {
+          res.status(result.status || 400).json({ error: result.error });
+          return;
+        }
+        res.json(result);
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ error: "Не удалось купить ход" });
+      }
+    },
+  );
+}

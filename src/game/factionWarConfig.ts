@@ -15,8 +15,8 @@ export const WAR_ACTION_DIAMOND_COST = 5;
 /** Лимит игроков в гарнизоне обычной точки. */
 export const WAR_GARRISON_CAP = 12;
 
-/** Лимит на цитадели / центре. */
-export const WAR_GARRISON_CAP_CITADEL = 20;
+/** Цитадель / центр — без лимита (маркер для UI). */
+export const WAR_GARRISON_CAP_CITADEL = Number.POSITIVE_INFINITY;
 
 /** Суточное золото за удержанную точку (фракции). */
 export const WAR_DAILY_GOLD_PER_NODE = 8;
@@ -97,5 +97,5 @@ export const WAR_FACTION_COLOR: Record<Faction | "neutral", string> = {
 };
 
 export function warGarrisonCap(kind: "outpost" | "citadel" | "center"): number {
-  return kind === "outpost" ? WAR_GARRISON_CAP : WAR_GARRISON_CAP_CITADEL;
+  return kind === "outpost" ? WAR_GARRISON_CAP : Number.POSITIVE_INFINITY;
 }

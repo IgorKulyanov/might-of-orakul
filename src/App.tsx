@@ -24,15 +24,7 @@ import { SchoolTrailsScreen } from "./components/SchoolTrailsScreen";
 import { HubTutorial } from "./components/HubTutorial";
 import { FactionWarMap } from "./components/FactionWarMap";
 import { SplashMenu } from "./components/SplashMenu";
-import {
-  WAR_ACTION_DIAMOND_COST,
-  WAR_ACTION_MAX,
-} from "./game/factionWarConfig";
-import {
-  loadWarState,
-  saveWarState,
-  tickActions as tickWarActions,
-} from "./game/factionWarState";
+import { apiWarBattleResult, type WarAttackResponse } from "./game/warApi";
 import {
   clearPrologueSeen,
   hasSeenPrologue,
@@ -189,6 +181,7 @@ type Screen =
   | "faction_war"
   | "battle"
   | "battle_bot"
+  | "battle_war"
   | "battle_campaign"
   | "battle_arena"
   | "battle_school_trail"
@@ -891,6 +884,10 @@ export default function App() {
   const [devSetup, setDevSetup] = useState<DevBattleSetup | null>(null);
   /** Seed соперника: новый на вход в бой и на «Новая битва». */
   const [botSeed, setBotSeed] = useState(() => freshBotSeed());
+  /** Атака Войны фракций: снимок защитника с сервера. */
+  const [warBattle, setWarBattle] = useState<WarAttackResponse | null>(null);
+  const warBattleRef = useRef<WarAttackResponse | null>(null);
+  warBattleRef.current = warBattle;
   /** Текущий бой тропы вкуса (онбординг). id стабилен — иначе смена draft на победе ремаунтит Battle. */
   const [trailFight, setTrailFight] = useState<{
     faction: Faction;
@@ -1284,6 +1281,7 @@ export default function App() {
       if (
         s === "battle" ||
         s === "battle_bot" ||
+        s === "battle_war" ||
         s === "battle_campaign" ||
         s === "battle_arena" ||
         s === "battle_dev"
@@ -1350,6 +1348,7 @@ export default function App() {
     const inBattle =
       screen === "battle" ||
       screen === "battle_bot" ||
+      screen === "battle_war" ||
       screen === "battle_campaign" ||
       screen === "battle_arena" ||
       screen === "battle_school_trail" ||
@@ -1740,6 +1739,30 @@ export default function App() {
         goldReward: 0,
         diamondReward: 0,
         giftLine: "🧪 Тест — прогресс не изменён",
+      };
+    }
+    // Война фракций: исход на сервер; XP/лут боя не дублируем.
+    if (screenRef.current === "battle_war") {
+      const wb = warBattleRef.current;
+      const token = getToken();
+      if (wb && token) {
+        void apiWarBattleResult(
+          token,
+          wb.battleId,
+          won ? "attacker" : "defender",
+        ).catch((e) => {
+          console.warn("[war] battle-result", e);
+        });
+      }
+      return {
+        won,
+        xpGained: 0,
+        gainedLevels: 0,
+        goldReward: 0,
+        diamondReward: 0,
+        giftLine: won
+          ? "Точка войны: защитник выбит"
+          : "Точка удержана защитником",
       };
     }
     // Тропы вкуса: без XP/лута, только прогресс шага
@@ -2591,36 +2614,62 @@ export default function App() {
     );
   }
 
+  if (screen === "battle_war" && warBattle) {
+    const snap = warBattle.snapshot;
+    const yourHero = activeHeroId(owned);
+    const level = playerLevel(owned);
+    const npc = Boolean(snap.npc) || snap.deck.length < 4;
+    const bot = npc
+      ? rollBotOpponent(yourHero, snap.level || level, botSeed)
+      : null;
+    const enemyDeck = npc ? bot!.deck : snap.deck;
+    const enemyHeroId = npc ? bot!.heroId : snap.heroId;
+    const enemySkills = npc ? bot!.skills : snap.oracleSkills;
+    const enemyUpgrades = npc ? undefined : snap.cardUpgrades;
+    return (
+      <Battle
+        key={`war-${warBattle.battleId}`}
+        yourDeck={battleDeck(owned)}
+        enemyDeck={enemyDeck}
+        yourHeroId={yourHero}
+        enemyHeroId={enemyHeroId}
+        yourName={displayName}
+        yourLevel={level}
+        enemyLevel={snap.level || level}
+        cardUpgrades={owned.cardUpgrades}
+        oracleSkills={owned.oracleSkillLoadout}
+        enemyOracleSkills={enemySkills}
+        enemyCardUpgrades={enemyUpgrades}
+        aiPersona={bot?.persona ?? "midrange"}
+        aiSeed={bot?.seed ?? botSeed}
+        allowRematch={false}
+        exitPolicy="defeat"
+        resultExitLabel={() => "К карте войны"}
+        onExit={() => {
+          setWarBattle(null);
+          setScreen("faction_war");
+        }}
+        onBattleEnd={onBattleEnd}
+      />
+    );
+  }
+
   if (screen === "faction_war") {
     return (
       <FactionWarMap
         owned={owned}
         displayName={displayName}
+        authToken={token ?? getToken()}
         onBack={() => setScreen("menu")}
-        onBuyAction={() => {
-          const cost = WAR_ACTION_DIAMOND_COST;
-          const dia = owned.diamonds ?? 0;
-          if (dia < cost) {
-            window.alert(`Нужно ${cost} алмазов.`);
-            return;
-          }
-          let war = tickWarActions(loadWarState());
-          if (war.actions >= WAR_ACTION_MAX) {
-            window.alert("Ходы уже полные.");
-            return;
-          }
-          war = {
-            ...war,
-            actions: Math.min(WAR_ACTION_MAX, war.actions + 1),
-            actionsUpdatedAt: Date.now(),
-          };
-          saveWarState(war);
-          updateOwned({ ...owned, diamonds: dia - cost });
+        onBuyActionDiamonds={(diamonds) => {
+          updateOwned({ ...owned, diamonds });
         }}
-        onStartBattle={(nodeId, defenderId) => {
-          window.alert(
-            `Бой (заглушка): ${nodeId} vs ${defenderId}. Подключим движок следом.`,
-          );
+        onStartBattle={(payload) => {
+          setWarBattle(payload);
+          setBotSeed(freshBotSeed());
+          unlockSfx();
+          void startBattleMusic();
+          setScreen("battle_war");
         }}
       />
     );

@@ -1,21 +1,18 @@
 /**
- * Локальный снимок Войны фракций (MVP до сервера).
+ * Клиентское состояние Войны фракций — кэш серверного снимка + локальные debug-координаты.
  */
-import {
-  WAR_ACTION_MAX,
-  WAR_ACTION_REGEN_MS,
-  WAR_DAILY_CYCLE_MS,
-  warGarrisonCap,
-} from "./factionWarConfig";
+import { WAR_ACTION_MAX, WAR_ACTION_REGEN_MS } from "./factionWarConfig";
 import { MAP_NODES, type WarMapNode } from "./mapNodes";
 import type { Faction } from "./types";
+import type { WarMapResponse, WarNodePublic } from "./warApi";
 
 export type WarGarrisonMember = {
   id: string;
   name: string;
-  /** ИИ-страж или игрок. */
   kind: "ai" | "player";
   power: number;
+  locked?: boolean;
+  faction?: Faction | null;
 };
 
 export type WarNodeState = {
@@ -25,70 +22,82 @@ export type WarNodeState = {
 
 export type FactionWarState = {
   nodes: Record<string, WarNodeState>;
-  /** Заряды атаки игрока. */
   actions: number;
   actionsUpdatedAt: number;
-  /** Следующая суточная выплата. */
   nextDailyAt: number;
-  /** Debug: правки координат (поверх SEEDS). */
+  yourNodeId?: string | null;
+  /** Debug: правки координат (локально). */
   debugOverrides?: Record<string, { x: number; y: number }>;
 };
 
-/** v4: вшиты ручные координаты узлов. */
-const KEY = "orakul-faction-war-v4";
+const PLACE_KEY = "orakul-faction-war-places-v1";
 
-function aiGuards(faction: Faction | null, count: number): WarGarrisonMember[] {
-  const tag = faction ?? "neutral";
-  return Array.from({ length: count }, (_, i) => ({
-    id: `ai_${tag}_${i}`,
-    name: faction ? `Страж · ${faction}` : "Нейтральный страж",
-    kind: "ai" as const,
-    power: 8 + (i % 5) * 2,
-  }));
+export function loadPlaceOverrides(): Record<string, { x: number; y: number }> {
+  try {
+    const raw = localStorage.getItem(PLACE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, { x: number; y: number }>;
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
 }
 
-export function defaultWarState(): FactionWarState {
+export function savePlaceOverrides(
+  overrides: Record<string, { x: number; y: number }>,
+): void {
+  try {
+    localStorage.setItem(PLACE_KEY, JSON.stringify(overrides));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function emptyWarState(): FactionWarState {
   const nodes: Record<string, WarNodeState> = {};
   for (const n of MAP_NODES) {
-    const cap = warGarrisonCap(n.kind);
-    const seed = n.kind === "citadel" ? 4 : n.kind === "center" ? 3 : 2;
-    nodes[n.id] = {
-      owner: n.homeFaction,
-      garrison: aiGuards(n.homeFaction, Math.min(cap, seed)),
-    };
+    nodes[n.id] = { owner: n.homeFaction, garrison: [] };
   }
   const now = Date.now();
   return {
     nodes,
     actions: WAR_ACTION_MAX,
     actionsUpdatedAt: now,
-    nextDailyAt: now + WAR_DAILY_CYCLE_MS,
+    nextDailyAt: now,
+    yourNodeId: null,
+    debugOverrides: loadPlaceOverrides(),
   };
 }
 
-export function loadWarState(): FactionWarState {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return defaultWarState();
-    const parsed = JSON.parse(raw) as FactionWarState;
-    if (!parsed?.nodes) return defaultWarState();
-    return tickActions(parsed);
-  } catch {
-    return defaultWarState();
+export function warStateFromServer(map: WarMapResponse): FactionWarState {
+  const nodes: Record<string, WarNodeState> = {};
+  for (const n of MAP_NODES) {
+    const row: WarNodePublic | undefined = map.nodes[n.id];
+    nodes[n.id] = {
+      owner: (row?.owner ?? n.homeFaction) as Faction | null,
+      garrison: (row?.garrison ?? []).map((g) => ({
+        id: g.id,
+        name: g.name,
+        kind: g.kind,
+        power: g.power,
+        locked: g.locked,
+        faction: g.faction,
+      })),
+    };
   }
+  return {
+    nodes,
+    actions: map.actions,
+    actionsUpdatedAt: map.actionsUpdatedAt,
+    nextDailyAt: map.nextDailyAt,
+    yourNodeId: map.yourNodeId,
+    debugOverrides: loadPlaceOverrides(),
+  };
 }
 
-export function saveWarState(state: FactionWarState): void {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(state));
-  } catch {
-    /* ignore */
-  }
-}
-
+/** Локальный тик UI для таймера регена (сервер — источник истины при запросах). */
 export function tickActions(state: FactionWarState): FactionWarState {
   if (state.actions >= WAR_ACTION_MAX) {
-    // Тот же объект — иначе таймер каждую секунду гоняет React и сейв.
     return state.actions === WAR_ACTION_MAX
       ? state
       : { ...state, actions: WAR_ACTION_MAX };
@@ -125,7 +134,6 @@ export function ownedCount(
   return n;
 }
 
-/** Сосед с нашей землёй → можно атаковать. */
 export function canAttackNode(
   state: FactionWarState,
   nodeId: string,
@@ -148,6 +156,7 @@ export function frontNodeIds(
   );
 }
 
+/** @deprecated локальный spend больше не авторитетен */
 export function spendAction(state: FactionWarState): FactionWarState | null {
   const ticked = tickActions(state);
   if (ticked.actions < 1) return null;
@@ -156,4 +165,13 @@ export function spendAction(state: FactionWarState): FactionWarState | null {
     actions: ticked.actions - 1,
     actionsUpdatedAt: Date.now(),
   };
+}
+
+/** Совместимость со старыми импортами — no-op. */
+export function loadWarState(): FactionWarState {
+  return emptyWarState();
+}
+
+export function saveWarState(state: FactionWarState): void {
+  if (state.debugOverrides) savePlaceOverrides(state.debugOverrides);
 }
