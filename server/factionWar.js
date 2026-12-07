@@ -3,10 +3,12 @@
  */
 import crypto from "node:crypto";
 import { pushMail } from "./mailbox.js";
+import { isUserOnline } from "./presence.ts";
 import {
   WAR_ACTION_MAX,
   WAR_ACTION_REGEN_MS,
   WAR_BATTLE_LOCK_MS,
+  WAR_CHALLENGE_MS,
   WAR_DAILY_CYCLE_MS,
   WAR_DAILY_GOLD_CENTER_NODE,
   WAR_DAILY_GOLD_FULL_SECTOR,
@@ -17,6 +19,32 @@ import {
   SECTOR_NODE_IDS,
   warGarrisonCap,
 } from "./warMapData.js";
+
+function pvpCodeFromBattle(id) {
+  const tail = String(id || "")
+    .replace(/[^a-zA-Z0-9]/g, "")
+    .slice(-5)
+    .toUpperCase();
+  return `W${tail || "WAR01"}`;
+}
+
+function publicSnapshot(snapshot) {
+  return {
+    heroId: snapshot.heroId,
+    deck: snapshot.deck,
+    level: snapshot.level,
+    oracleSkills: snapshot.oracleSkills || [],
+    cardUpgrades: snapshot.cardUpgrades || {},
+    npc: Boolean(snapshot.npc),
+  };
+}
+
+function resolveChallengeExpiry(b) {
+  if (!b || b.challengeStatus !== "pending") return b;
+  if (nowMs() < (b.challengeExpiresAt || 0)) return b;
+  b.challengeStatus = "expired";
+  return b;
+}
 
 function nowMs() {
   return Date.now();
@@ -349,34 +377,150 @@ export function warAttack(db, user, nodeId, defenderId) {
   const lockUntil = nowMs() + WAR_BATTLE_LOCK_MS;
   defender.lockedUntil = lockUntil;
   defender.lockedBattleId = id;
+
+  const defenderOnline =
+    defender.kind !== "npc" && isUserOnline(defender.userId);
+  const challengeExpiresAt = nowMs() + WAR_CHALLENGE_MS;
+
   w.battles[id] = {
     id,
     nodeId,
     attackerId: user.id,
+    attackerName: String(user.displayName || user.login || "Атакующий").slice(
+      0,
+      40,
+    ),
     defenderId: defender.userId,
+    defenderName: defender.displayName,
     defenderKind: defender.kind || "player",
     createdAt: nowMs(),
     expiresAt: lockUntil,
     resolved: false,
     winner: null,
+    mode: defenderOnline ? "challenge" : "bot",
+    challengeStatus: defenderOnline ? "pending" : "skipped",
+    challengeExpiresAt: defenderOnline ? challengeExpiresAt : null,
+    pvpCode: null,
+    snapshot: publicSnapshot(snapshot),
   };
+
+  if (defenderOnline) {
+    const defUser = db.users.find((u) => u.id === defender.userId);
+    const place = meta.name || nodeId;
+    if (defUser) {
+      pushMail(defUser, {
+        from: "Война фракций",
+        subject: "Вас атакуют!",
+        body: `${w.battles[id].attackerName} атакует вас на «${place}». Зайди в Войну фракций: принять бой сам или отказать — тогда за тебя сыграет бот с твоей колодой (30 сек).`,
+      });
+    }
+  }
 
   return {
     ok: true,
+    mode: defenderOnline ? "challenge" : "bot",
     battleId: id,
     nodeId,
+    nodeName: meta.name,
     defenderId: defender.userId,
     defenderName: defender.displayName,
-    snapshot: {
-      heroId: snapshot.heroId,
-      deck: snapshot.deck,
-      level: snapshot.level,
-      oracleSkills: snapshot.oracleSkills || [],
-      cardUpgrades: snapshot.cardUpgrades || {},
-      npc: Boolean(snapshot.npc),
-    },
+    defenderOnline,
+    challengeExpiresAt: defenderOnline ? challengeExpiresAt : null,
+    snapshot: publicSnapshot(snapshot),
     actions: actions.actions,
     actionsUpdatedAt: actions.actionsUpdatedAt,
+  };
+}
+
+export function warChallengeStatus(db, user, battleId) {
+  const w = ensureWar(db);
+  const b = w.battles[battleId];
+  if (!b) return { error: "Бой не найден", status: 404 };
+  if (b.attackerId !== user.id && b.defenderId !== user.id) {
+    return { error: "Не твой бой", status: 403 };
+  }
+  resolveChallengeExpiry(b);
+  const role = b.attackerId === user.id ? "attacker" : "defender";
+  let status = b.challengeStatus || "skipped";
+  if (b.mode === "bot" || status === "skipped") status = "bot";
+  if (status === "expired" || status === "refused") status = "bot";
+  return {
+    ok: true,
+    battleId: b.id,
+    role,
+    mode: b.mode,
+    challengeStatus: b.challengeStatus,
+    status, // pending | accepted | bot
+    challengeExpiresAt: b.challengeExpiresAt,
+    pvpCode: b.pvpCode,
+    nodeId: b.nodeId,
+    nodeName: getWarNode(b.nodeId)?.name || b.nodeId,
+    attackerName: b.attackerName,
+    defenderName: b.defenderName,
+    snapshot: b.snapshot,
+    resolved: Boolean(b.resolved),
+  };
+}
+
+export function warListChallenges(db, user) {
+  const w = ensureWar(db);
+  const now = nowMs();
+  const out = [];
+  for (const b of Object.values(w.battles)) {
+    if (b.resolved) continue;
+    if (b.defenderId !== user.id) continue;
+    resolveChallengeExpiry(b);
+    if (b.challengeStatus !== "pending") continue;
+    if (now >= (b.challengeExpiresAt || 0)) continue;
+    out.push({
+      battleId: b.id,
+      nodeId: b.nodeId,
+      nodeName: getWarNode(b.nodeId)?.name || b.nodeId,
+      attackerName: b.attackerName,
+      challengeExpiresAt: b.challengeExpiresAt,
+    });
+  }
+  return { ok: true, challenges: out };
+}
+
+export function warRespondChallenge(db, user, battleId, accept) {
+  const w = ensureWar(db);
+  const b = w.battles[battleId];
+  if (!b) return { error: "Бой не найден", status: 404 };
+  if (b.defenderId !== user.id) return { error: "Отвечать может только защитник", status: 403 };
+  if (b.resolved) return { error: "Бой уже завершён", status: 409 };
+  resolveChallengeExpiry(b);
+  if (b.challengeStatus !== "pending") {
+    return {
+      ok: true,
+      challengeStatus: b.challengeStatus,
+      status: b.challengeStatus === "accepted" ? "accepted" : "bot",
+      pvpCode: b.pvpCode,
+      snapshot: b.snapshot,
+      battleId: b.id,
+    };
+  }
+  if (accept) {
+    b.challengeStatus = "accepted";
+    b.mode = "live";
+    b.pvpCode = pvpCodeFromBattle(b.id);
+    return {
+      ok: true,
+      challengeStatus: "accepted",
+      status: "accepted",
+      pvpCode: b.pvpCode,
+      battleId: b.id,
+      snapshot: b.snapshot,
+    };
+  }
+  b.challengeStatus = "refused";
+  b.mode = "bot";
+  return {
+    ok: true,
+    challengeStatus: "refused",
+    status: "bot",
+    battleId: b.id,
+    snapshot: b.snapshot,
   };
 }
 
@@ -384,7 +528,9 @@ export function warBattleResult(db, user, battleId, winner) {
   const w = ensureWar(db);
   const b = w.battles[battleId];
   if (!b) return { error: "Бой не найден", status: 404 };
-  if (b.attackerId !== user.id) return { error: "Не твой бой", status: 403 };
+  const isParty =
+    b.attackerId === user.id || b.defenderId === user.id;
+  if (!isParty) return { error: "Не твой бой", status: 403 };
   if (b.resolved) {
     return { ok: true, already: true, map: publicWarMap(db, user) };
   }
@@ -706,6 +852,85 @@ export function mountFactionWarRoutes(app, { withDb, persistLiveDb, auth, rateLi
       } catch (e) {
         console.error(e);
         res.status(500).json({ error: "Не удалось начать атаку" });
+      }
+    },
+  );
+
+  app.get("/api/war/challenge/:battleId", auth, async (req, res) => {
+    try {
+      const battleId = String(req.params.battleId || "").slice(0, 80);
+      const result = await withDb((db) => {
+        const u = db.users.find((x) => x.id === req.user.id);
+        if (!u) return { missing: true };
+        const out = warChallengeStatus(db, u, battleId);
+        if (!out.error) persistLiveDb();
+        return out;
+      });
+      if (result.missing) {
+        res.status(401).json({ error: "Нужен вход" });
+        return;
+      }
+      if (result.error) {
+        res.status(result.status || 400).json({ error: result.error });
+        return;
+      }
+      res.json(result);
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ error: "Не удалось проверить вызов" });
+    }
+  });
+
+  app.get("/api/war/challenges", auth, async (req, res) => {
+    try {
+      const result = await withDb((db) => {
+        const u = db.users.find((x) => x.id === req.user.id);
+        if (!u) return { missing: true };
+        return warListChallenges(db, u);
+      });
+      if (result.missing) {
+        res.status(401).json({ error: "Нужен вход" });
+        return;
+      }
+      res.json(result);
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ error: "Не удалось загрузить вызовы" });
+    }
+  });
+
+  app.post(
+    "/api/war/challenge/respond",
+    auth,
+    rateLimitMiddleware({
+      name: "war-challenge",
+      maxN: 40,
+      windowMs: 60_000,
+      keyFn: (req) => `war-chal:${req.user?.id}`,
+    }),
+    async (req, res) => {
+      try {
+        const battleId = String(req.body?.battleId || "").slice(0, 80);
+        const accept = Boolean(req.body?.accept);
+        const result = await withDb((db) => {
+          const u = db.users.find((x) => x.id === req.user.id);
+          if (!u) return { missing: true };
+          const out = warRespondChallenge(db, u, battleId, accept);
+          if (!out.error) persistLiveDb();
+          return out;
+        });
+        if (result.missing) {
+          res.status(401).json({ error: "Нужен вход" });
+          return;
+        }
+        if (result.error) {
+          res.status(result.status || 400).json({ error: result.error });
+          return;
+        }
+        res.json(result);
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ error: "Не удалось ответить на вызов" });
       }
     },
   );

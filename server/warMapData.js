@@ -134,6 +134,8 @@ export const WAR_DAILY_GOLD_FULL_SECTOR = 40;
 export const WAR_DAILY_GOLD_CENTER_NODE = 14;
 export const WAR_DAILY_GOLD_GARRISON_BONUS = 12;
 export const WAR_BATTLE_LOCK_MS = 20 * 60 * 1000;
+/** Сколько ждём ответа онлайн-защитника на вызов. */
+export const WAR_CHALLENGE_MS = 30 * 1000;
 
 export const SECTOR_NODE_IDS = {
   north: SEEDS.filter((s) => s.sector === "north").map((s) => s.id),

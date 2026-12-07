@@ -37,6 +37,8 @@ import {
 import {
   apiWarAttack,
   apiWarBuyAction,
+  apiWarChallengeRespond,
+  apiWarChallenges,
   apiWarJoin,
   apiWarLeave,
   apiWarMap,
@@ -54,6 +56,11 @@ type Props = {
   onBack: () => void;
   onBuyActionDiamonds?: (diamonds: number) => void;
   onStartBattle?: (payload: WarAttackResponse) => void;
+  /** Защитник принял живой бой — код комнаты PvP. */
+  onAcceptLive?: (payload: {
+    battleId: string;
+    pvpCode: string;
+  }) => void;
 };
 
 type Cam = { x: number; y: number; scale: number };
@@ -81,12 +88,22 @@ export function FactionWarMap({
   onBack,
   onBuyActionDiamonds,
   onStartBattle,
+  onAcceptLive,
 }: Props) {
   const faction = (owned.homeFaction ??
     getHero(activeHeroId(owned)).faction) as Faction;
   const [war, setWar] = useState<FactionWarState>(() => emptyWarState());
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState(false);
+  const [incoming, setIncoming] = useState<
+    Array<{
+      battleId: string;
+      nodeId: string;
+      nodeName: string;
+      attackerName: string;
+      challengeExpiresAt: number;
+    }>
+  >([]);
   /** LOD/React — только после жеста, не на каждом кадре pinch. */
   const [lodScale, setLodScale] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -115,6 +132,25 @@ export function FactionWarMap({
   useEffect(() => {
     void refreshMap();
   }, [refreshMap]);
+
+  useEffect(() => {
+    if (!authToken || placeMode) return;
+    let dead = false;
+    const pull = async () => {
+      try {
+        const res = await apiWarChallenges(authToken);
+        if (!dead) setIncoming(res.challenges || []);
+      } catch {
+        /* сеть */
+      }
+    };
+    void pull();
+    const id = window.setInterval(pull, 2500);
+    return () => {
+      dead = true;
+      window.clearInterval(id);
+    };
+  }, [authToken, placeMode]);
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
@@ -615,6 +651,22 @@ export function FactionWarMap({
     setWar((s) => ({ ...s, debugOverrides: {} }));
   };
 
+  const respondChallenge = async (battleId: string, accept: boolean) => {
+    if (!authToken || busyAction) return;
+    setBusyAction(true);
+    try {
+      const res = await apiWarChallengeRespond(authToken, battleId, accept);
+      setIncoming((list) => list.filter((c) => c.battleId !== battleId));
+      if (accept && res.pvpCode) {
+        onAcceptLive?.({ battleId, pvpCode: res.pvpCode });
+      }
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : "Не удалось ответить");
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
   const buyAction = async () => {
     if (!authToken || busyAction) return;
     setBusyAction(true);
@@ -833,6 +885,45 @@ export function FactionWarMap({
         <p className="faction-war-place-hint" style={{ bottom: "1rem" }}>
           Загрузка карты войны…
         </p>
+      ) : null}
+
+      {!placeMode && incoming.length > 0 ? (
+        <div className="faction-war-challenge-banner">
+          {incoming.map((c) => {
+            const left = Math.max(
+              0,
+              Math.ceil((c.challengeExpiresAt - now) / 1000),
+            );
+            return (
+              <div key={c.battleId} className="faction-war-challenge-row">
+                <div>
+                  <strong>Вас атакуют!</strong>
+                  <span>
+                    {c.attackerName} → «{c.nodeName}» · {left}с
+                  </span>
+                </div>
+                <div className="faction-war-challenge-actions">
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={busyAction || left <= 0}
+                    onClick={() => void respondChallenge(c.battleId, true)}
+                  >
+                    Принять сам
+                  </button>
+                  <button
+                    type="button"
+                    className="ghost"
+                    disabled={busyAction}
+                    onClick={() => void respondChallenge(c.battleId, false)}
+                  >
+                    Отказать (бот)
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       ) : null}
 
       {!placeMode && selected && selectedState ? (

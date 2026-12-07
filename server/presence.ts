@@ -76,6 +76,15 @@ export function getOnlinePresence(now = Date.now()): PresenceRow[] {
   return [...rows.values()].sort((a, b) => b.lastSeen - a.lastSeen);
 }
 
+/** Есть ли живой пульс у userId (для вызова в Войне фракций). */
+export function isUserOnline(userId: string, now = Date.now()): boolean {
+  prune(now);
+  const id = String(userId || "");
+  if (!id) return false;
+  const row = rows.get(id);
+  return Boolean(row && now - row.lastSeen <= ONLINE_TTL_MS);
+}
+
 export function getPresenceStats(now = Date.now()): {
   online: number;
   inMenu: number;

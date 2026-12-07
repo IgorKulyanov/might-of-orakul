@@ -45,13 +45,34 @@ export type WarMapResponse = {
 
 export type WarAttackResponse = {
   ok: true;
+  mode: "bot" | "challenge";
   battleId: string;
   nodeId: string;
+  nodeName?: string;
   defenderId: string;
   defenderName: string;
+  defenderOnline?: boolean;
+  challengeExpiresAt?: number | null;
   snapshot: WarDefenseSnapshot;
   actions: number;
   actionsUpdatedAt: number;
+};
+
+export type WarChallengeStatus = {
+  ok: true;
+  battleId: string;
+  role: "attacker" | "defender";
+  mode: string;
+  challengeStatus: string;
+  status: "pending" | "accepted" | "bot";
+  challengeExpiresAt?: number | null;
+  pvpCode?: string | null;
+  nodeId: string;
+  nodeName: string;
+  attackerName?: string;
+  defenderName?: string;
+  snapshot?: WarDefenseSnapshot;
+  resolved?: boolean;
 };
 
 async function warRequest<T>(
@@ -133,5 +154,44 @@ export function apiWarBuyAction(token: string) {
     token,
     method: "POST",
     body: "{}",
+  });
+}
+
+export function apiWarChallengeStatus(token: string, battleId: string) {
+  return warRequest<WarChallengeStatus>(
+    `/api/war/challenge/${encodeURIComponent(battleId)}`,
+    { token, method: "GET" },
+  );
+}
+
+export function apiWarChallenges(token: string) {
+  return warRequest<{
+    ok: true;
+    challenges: Array<{
+      battleId: string;
+      nodeId: string;
+      nodeName: string;
+      attackerName: string;
+      challengeExpiresAt: number;
+    }>;
+  }>("/api/war/challenges", { token, method: "GET" });
+}
+
+export function apiWarChallengeRespond(
+  token: string,
+  battleId: string,
+  accept: boolean,
+) {
+  return warRequest<{
+    ok: true;
+    status: "accepted" | "bot";
+    challengeStatus: string;
+    pvpCode?: string | null;
+    battleId: string;
+    snapshot?: WarDefenseSnapshot;
+  }>("/api/war/challenge/respond", {
+    token,
+    method: "POST",
+    body: JSON.stringify({ battleId, accept }),
   });
 }

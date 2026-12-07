@@ -24,7 +24,11 @@ import { SchoolTrailsScreen } from "./components/SchoolTrailsScreen";
 import { HubTutorial } from "./components/HubTutorial";
 import { FactionWarMap } from "./components/FactionWarMap";
 import { SplashMenu } from "./components/SplashMenu";
-import { apiWarBattleResult, type WarAttackResponse } from "./game/warApi";
+import {
+  apiWarBattleResult,
+  apiWarChallengeStatus,
+  type WarAttackResponse,
+} from "./game/warApi";
 import {
   clearPrologueSeen,
   hasSeenPrologue,
@@ -179,6 +183,7 @@ type Screen =
   | "campaign"
   | "arena"
   | "faction_war"
+  | "war_challenge"
   | "battle"
   | "battle_bot"
   | "battle_war"
@@ -870,6 +875,84 @@ function getHeroSafeFaction(heroId: string) {
   }
 }
 
+function WarChallengeWait({
+  battle,
+  authToken,
+  onBot,
+  onLive,
+  onCancel,
+}: {
+  battle: WarAttackResponse;
+  authToken: string | null;
+  onBot: (payload: WarAttackResponse) => void;
+  onLive: (battleId: string, pvpCode: string) => void;
+  onCancel: () => void;
+}) {
+  const [leftSec, setLeftSec] = useState(() => {
+    const exp = battle.challengeExpiresAt || Date.now() + 30_000;
+    return Math.max(0, Math.ceil((exp - Date.now()) / 1000));
+  });
+  const settled = useRef(false);
+  const onBotRef = useRef(onBot);
+  const onLiveRef = useRef(onLive);
+  onBotRef.current = onBot;
+  onLiveRef.current = onLive;
+
+  useEffect(() => {
+    const tick = window.setInterval(() => {
+      const exp = battle.challengeExpiresAt || 0;
+      setLeftSec(Math.max(0, Math.ceil((exp - Date.now()) / 1000)));
+    }, 250);
+    return () => window.clearInterval(tick);
+  }, [battle.challengeExpiresAt]);
+
+  useEffect(() => {
+    if (!authToken || settled.current) return;
+    let dead = false;
+    const pull = async () => {
+      try {
+        const st = await apiWarChallengeStatus(authToken, battle.battleId);
+        if (dead || settled.current) return;
+        if (st.status === "accepted" && st.pvpCode) {
+          settled.current = true;
+          onLiveRef.current(battle.battleId, st.pvpCode);
+          return;
+        }
+        if (st.status === "bot") {
+          settled.current = true;
+          onBotRef.current({
+            ...battle,
+            mode: "bot",
+            snapshot: st.snapshot || battle.snapshot,
+          });
+        }
+      } catch {
+        /* сеть */
+      }
+    };
+    void pull();
+    const id = window.setInterval(pull, 1500);
+    return () => {
+      dead = true;
+      window.clearInterval(id);
+    };
+  }, [authToken, battle]);
+
+  return (
+    <div className="auth-screen war-challenge-wait">
+      <h1>Ждём ответа</h1>
+      <p className="hint">
+        {battle.defenderName} онлайн. Может принять бой сам или отказать —
+        тогда сразишься с ботом его колоды.
+      </p>
+      <p className="war-challenge-timer">{leftSec}с</p>
+      <button type="button" className="ghost" onClick={onCancel}>
+        ← К карте (бой решится без тебя)
+      </button>
+    </div>
+  );
+}
+
 export default function App() {
   const [boot, setBoot] = useState(true);
   const [pvpInviteCode, setPvpInviteCode] = useState("");
@@ -888,6 +971,12 @@ export default function App() {
   const [warBattle, setWarBattle] = useState<WarAttackResponse | null>(null);
   const warBattleRef = useRef<WarAttackResponse | null>(null);
   warBattleRef.current = warBattle;
+  /** Живой PvP после принятия вызова войны. */
+  const warLiveRef = useRef<{
+    battleId: string;
+    role: "attacker" | "defender";
+  } | null>(null);
+  const warExitToMapRef = useRef(false);
   /** Текущий бой тропы вкуса (онбординг). id стабилен — иначе смена draft на победе ремаунтит Battle. */
   const [trailFight, setTrailFight] = useState<{
     faction: Faction;
@@ -1744,10 +1833,10 @@ export default function App() {
     // Война фракций: исход на сервер; XP/лут боя не дублируем.
     if (screenRef.current === "battle_war") {
       const wb = warBattleRef.current;
-      const token = getToken();
-      if (wb && token) {
+      const t = getToken();
+      if (wb && t) {
         void apiWarBattleResult(
-          token,
+          t,
           wb.battleId,
           won ? "attacker" : "defender",
         ).catch((e) => {
@@ -1842,6 +1931,26 @@ export default function App() {
 
     // Побег из PvP: ни XP, ни золота (анти-накрут вдвоём).
     if (fledPvp) {
+      const warLive = warLiveRef.current;
+      if (warLive) {
+        const t = getToken();
+        const winner =
+          warLive.role === "attacker" ? "defender" : "attacker";
+        if (t) {
+          void apiWarBattleResult(t, warLive.battleId, winner).catch((e) => {
+            console.warn("[war] live flee result", e);
+          });
+        }
+        warLiveRef.current = null;
+        return {
+          won: false,
+          xpGained: 0,
+          gainedLevels: 0,
+          goldReward: 0,
+          diamondReward: 0,
+          giftLine: "Побег с точки войны — без наград",
+        };
+      }
       return {
         won: false,
         xpGained: 0,
@@ -1937,6 +2046,31 @@ export default function App() {
     }
 
     if (isPvp) {
+      const warLive = warLiveRef.current;
+      if (warLive) {
+        const t = getToken();
+        const winner =
+          (won && warLive.role === "attacker") ||
+          (!won && warLive.role === "defender")
+            ? "attacker"
+            : "defender";
+        if (t) {
+          void apiWarBattleResult(t, warLive.battleId, winner).catch((e) => {
+            console.warn("[war] live battle-result", e);
+          });
+        }
+        warLiveRef.current = null;
+        return {
+          won,
+          xpGained: 0,
+          gainedLevels: 0,
+          goldReward: 0,
+          diamondReward: 0,
+          giftLine: won
+            ? "Живой бой войны: победа"
+            : "Живой бой войны: поражение",
+        };
+      }
       const bonus = giftLine ? ` · ${giftLine}` : "";
       giftLine = won
         ? `Сетевая дуэль: победа · награды выше бота${bonus}`
@@ -1958,6 +2092,30 @@ export default function App() {
       resultLead,
       celebration,
     };
+  };
+
+  const beginWarLivePvp = (
+    battleId: string,
+    pvpCode: string,
+    role: "attacker" | "defender",
+  ) => {
+    warLiveRef.current = { battleId, role };
+    warExitToMapRef.current = true;
+    setWarBattle(null);
+    setPvpInviteCode(pvpCode);
+    unlockSfx();
+    void startBattleMusic();
+    setScreen("multi");
+  };
+
+  const exitAfterPvp = () => {
+    if (warExitToMapRef.current) {
+      warExitToMapRef.current = false;
+      setPvpInviteCode("");
+      setScreen("faction_war");
+      return;
+    }
+    setScreen("multi");
   };
 
   const leavePvp = () => {
@@ -2042,7 +2200,7 @@ export default function App() {
       youRolled: false,
       foeRolled: false,
     });
-    setScreen("multi");
+    exitAfterPvp();
   };
 
   if (boot) {
@@ -2654,6 +2812,29 @@ export default function App() {
     );
   }
 
+  if (screen === "war_challenge" && warBattle) {
+    return (
+      <WarChallengeWait
+        battle={warBattle}
+        authToken={token ?? getToken()}
+        onBot={(payload) => {
+          setWarBattle(payload);
+          setBotSeed(freshBotSeed());
+          unlockSfx();
+          void startBattleMusic();
+          setScreen("battle_war");
+        }}
+        onLive={(battleId, pvpCode) => {
+          beginWarLivePvp(battleId, pvpCode, "attacker");
+        }}
+        onCancel={() => {
+          setWarBattle(null);
+          setScreen("faction_war");
+        }}
+      />
+    );
+  }
+
   if (screen === "faction_war") {
     return (
       <FactionWarMap
@@ -2666,10 +2847,17 @@ export default function App() {
         }}
         onStartBattle={(payload) => {
           setWarBattle(payload);
+          if (payload.mode === "challenge") {
+            setScreen("war_challenge");
+            return;
+          }
           setBotSeed(freshBotSeed());
           unlockSfx();
           void startBattleMusic();
           setScreen("battle_war");
+        }}
+        onAcceptLive={({ battleId, pvpCode }) => {
+          beginWarLivePvp(battleId, pvpCode, "defender");
         }}
       />
     );
@@ -2794,10 +2982,10 @@ export default function App() {
           onClick={() => {
             clearPvpRoom();
             pvpRoomCodeRef.current = null;
-            setScreen("multi");
+            exitAfterPvp();
           }}
         >
-          ← В мульти
+          ← Назад
         </button>
       </div>
     );
@@ -2887,6 +3075,12 @@ export default function App() {
         initialCode={pvpInviteCode}
         onBack={() => {
           setPvpInviteCode("");
+          if (warExitToMapRef.current) {
+            warExitToMapRef.current = false;
+            warLiveRef.current = null;
+            setScreen("faction_war");
+            return;
+          }
           setScreen("menu");
         }}
         onFightBot={() => {
