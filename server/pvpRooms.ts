@@ -61,6 +61,8 @@ type Room = {
   diceRolls: { host: number | null; guest: number | null };
   openingPhase: "wait" | "reveal" | "done";
   endedSent: boolean;
+  /** Когда впервые определён победитель — для быстрой уборки RAM. */
+  finishedAt: number | null;
   /** До этого момента ходы с кубика не принимаем. */
   openingLockedUntil: number | null;
   /** Повторная рассылка стола, пока крутится жеребьёвка (Telegram глотает пакеты). */
@@ -88,6 +90,8 @@ const KNOWN_CARDS = new Set(Object.keys(CARD_MAP));
 const MAX_ROOMS = 200;
 const MAX_MSG_BYTES = 120_000;
 const ROOM_TTL_MS = 2 * 60 * 60 * 1000;
+/** Завершённый бой: сколько держим снимок для экрана результата / late rejoin. */
+const FINISHED_ROOM_TTL_MS = 3 * 60 * 1000;
 /** Сколько держим место в лобби после обрыва (Telegram / сворачивание). */
 const LOBBY_RECONNECT_MS = 5 * 60 * 1000;
 /** В бою: звонок/сворачивание — не сдаём сразу, ждём возврата. */
@@ -223,6 +227,7 @@ function dissolveMatchRequeue(room: Room, reason: string) {
   room.endReason = null;
   room.openingPhase = "done";
   room.endedSent = false;
+  room.finishedAt = null;
   for (const p of [host, guest]) {
     if (!p) continue;
     bindSocketRoom(p.ws, null);
@@ -278,6 +283,8 @@ function pairIntoRoom(a: QueueEntry, b: QueueEntry): Room | null {
   room.battle = null;
   room.timeouts = { host: 0, guest: 0 };
   room.endReason = null;
+  room.endedSent = false;
+  room.finishedAt = null;
   return room;
 }
 
@@ -577,6 +584,8 @@ function broadcastBattle(room: Room) {
   if (!room.battle) return;
   room.battleSeq += 1;
   const win = winnerSeat(room.battle);
+  // Метка финала до рассылки — даже если оба сокета уже мертвы.
+  if (win) room.finishedAt ??= Date.now();
   const reason = room.endReason ?? "combat";
   const dead: PvpSeat[] = [];
   for (const seat of ["host", "guest"] as const) {
@@ -867,6 +876,7 @@ function tryStart(room: Room) {
     );
     room.openingPhase = "done";
     room.endedSent = false;
+    room.finishedAt = null;
     room.timeouts = { host: 0, guest: 0 };
     room.endReason = null;
     room.openingLockedUntil = null;
@@ -968,6 +978,7 @@ function getOrCreate(code: string): Room | null {
       diceRolls: { host: null, guest: null },
       openingPhase: "done",
       endedSent: false,
+      finishedAt: null,
       openingLockedUntil: null,
       openingPulse: null,
       openingOfflineStrikes: 0,
@@ -1081,6 +1092,22 @@ function gcRoom(code: string, room: Room) {
       resendBattle(room);
     }
     if (!rooms.has(code)) return;
+  } else if (room.battle && winnerSeat(room.battle)) {
+    // Завершённый бой: не ждём 2ч — через 3 мин после победителя убираем из RAM.
+    const finishedAt = room.finishedAt ?? room.createdAt;
+    if (now - finishedAt < FINISHED_ROOM_TTL_MS) return;
+    clearTurnTimer(room);
+    clearOpeningPulse(room);
+    for (const seat of ["host", "guest"] as const) {
+      const p = seat === "host" ? room.host : room.guest;
+      if (!p) continue;
+      if (socketRoom.get(p.ws) === code) bindSocketRoom(p.ws, null);
+    }
+    rooms.delete(code);
+    console.warn(
+      `[pvp:GC] reason=finished_ttl room=${code} ageMs=${now - finishedAt} roomsLeft=${rooms.size}`,
+    );
+    return;
   }
 
   const alive = seatOnline(room.host) || seatOnline(room.guest);
@@ -1571,6 +1598,7 @@ export function attachPvp(authLookup: AuthLookup): WebSocketServer {
           room.timeouts = { host: 0, guest: 0 };
           room.endReason = null;
           room.endedSent = false;
+          room.finishedAt = null;
           room.turnPausedForReconnect = false;
           room.pausedTurnLeftMs = null;
           room.pausedAt = null;
