@@ -83,13 +83,14 @@ function fmtMs(ms: number) {
 
 export function FactionWarMap({
   owned,
-  displayName = "Оракул",
+  displayName: _displayName = "Оракул",
   authToken,
   onBack,
   onBuyActionDiamonds,
   onStartBattle,
   onAcceptLive,
 }: Props) {
+  void _displayName;
   const faction = (owned.homeFaction ??
     getHero(activeHeroId(owned)).faction) as Faction;
   const [war, setWar] = useState<FactionWarState>(() => emptyWarState());
