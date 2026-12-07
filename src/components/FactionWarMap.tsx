@@ -130,6 +130,12 @@ export function FactionWarMap({
   }, [authToken]);
 
   useEffect(() => {
+    // Старый локальный сейв войны (до сервера) давал ложное «уже в гарнизоне».
+    try {
+      localStorage.removeItem("orakul-faction-war-v1");
+    } catch {
+      /* ignore */
+    }
     void refreshMap();
   }, [refreshMap]);
 
@@ -585,10 +591,12 @@ export function FactionWarMap({
   };
 
   const leaveGarrison = async () => {
-    if (!selected || !authToken || busyAction) return;
+    if (!authToken || busyAction) return;
+    const nodeId = selected?.id || war.yourNodeId;
+    if (!nodeId) return;
     setBusyAction(true);
     try {
-      const res = await apiWarLeave(authToken, selected.id);
+      const res = await apiWarLeave(authToken, nodeId);
       setWar((prev) => ({
         ...warStateFromServer(res.map),
         debugOverrides: prev.debugOverrides,

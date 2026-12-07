@@ -172,12 +172,35 @@ function playerFaction(user) {
   return null;
 }
 
+function sameUserId(a, b) {
+  return String(a ?? "") === String(b ?? "");
+}
+
 function findMembership(w, userId) {
+  const uid = String(userId ?? "");
   for (const [nodeId, list] of Object.entries(w.garrison)) {
-    const i = list.findIndex((m) => m.userId === userId && m.kind !== "npc");
+    const i = (list || []).findIndex(
+      (m) => sameUserId(m.userId, uid) && m.kind !== "npc",
+    );
     if (i >= 0) return { nodeId, index: i, member: list[i] };
   }
   return null;
+}
+
+/** Снять игрока со всех точек (защита от дублей после багов/переездов). */
+function removePlayerEverywhere(w, userId) {
+  const uid = String(userId ?? "");
+  let removed = 0;
+  for (const list of Object.values(w.garrison)) {
+    if (!Array.isArray(list)) continue;
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i].kind === "npc") continue;
+      if (!sameUserId(list[i].userId, uid)) continue;
+      list.splice(i, 1);
+      removed += 1;
+    }
+  }
+  return removed;
 }
 
 function clearExpiredLocks(list) {
@@ -281,8 +304,29 @@ export function warJoin(db, user, nodeId) {
   }
   const list = w.garrison[nodeId] || (w.garrison[nodeId] = []);
   clearExpiredLocks(list);
-  if (list.some((m) => m.userId === user.id)) {
-    syncDefenseSnapshot(db, user);
+  const uid = String(user.id);
+  const alreadyHere = list.some(
+    (m) => sameUserId(m.userId, uid) && m.kind !== "npc",
+  );
+  // Всегда чистим дубли на других точках, даже если «уже здесь».
+  removePlayerEverywhere(w, uid);
+  if (alreadyHere) {
+    // Вернули себя только на выбранную точку после полной зачистки.
+    const snapHere = buildDefenseSnapshot(user);
+    if (snapHere.deck.length >= 4) w.snapshots[uid] = snapHere;
+    list.push({
+      userId: uid,
+      displayName: String(user.displayName || user.login || "Оракул").slice(
+        0,
+        40,
+      ),
+      faction,
+      kind: "player",
+      power: snapHere.level,
+      joinedAt: new Date().toISOString(),
+      lockedUntil: null,
+      lockedBattleId: null,
+    });
     return { ok: true, map: publicWarMap(db, user) };
   }
   const cap = warGarrisonCap(meta.kind);
@@ -294,18 +338,12 @@ export function warJoin(db, user, nodeId) {
   if (snap.deck.length < 4) {
     return { error: "Собери колоду (минимум 4 карты)", status: 400 };
   }
-  // Один гарнизон на игрока.
-  const prev = findMembership(w, user.id);
-  if (prev) {
-    prev.member; // eslint
-    w.garrison[prev.nodeId].splice(prev.index, 1);
-  }
   // Игроки вытесняют NPC при входе на «живую» точку.
   for (let i = list.length - 1; i >= 0; i--) {
     if (list[i].kind === "npc") list.splice(i, 1);
   }
   list.push({
-    userId: user.id,
+    userId: uid,
     displayName: String(user.displayName || user.login || "Оракул").slice(0, 40),
     faction,
     kind: "player",
@@ -314,20 +352,30 @@ export function warJoin(db, user, nodeId) {
     lockedUntil: null,
     lockedBattleId: null,
   });
-  w.snapshots[user.id] = snap;
+  w.snapshots[uid] = snap;
   return { ok: true, map: publicWarMap(db, user) };
 }
 
 export function warLeave(db, user, nodeId) {
   const w = ensureWar(db);
-  const list = w.garrison[nodeId];
+  const uid = String(user.id);
+  const mem = findMembership(w, uid);
+  // nodeId может быть устаревшим на клиенте — уходим с фактической точки.
+  const targetId = mem?.nodeId || nodeId;
+  const list = w.garrison[targetId];
   if (!list) return { error: "Нет точки", status: 404 };
-  const i = list.findIndex((m) => m.userId === user.id);
-  if (i < 0) return { error: "Ты не в гарнизоне", status: 400 };
+  const i = list.findIndex(
+    (m) => sameUserId(m.userId, uid) && m.kind !== "npc",
+  );
+  if (i < 0) {
+    removePlayerEverywhere(w, uid);
+    return { ok: true, map: publicWarMap(db, user) };
+  }
   if (list[i].lockedUntil && list[i].lockedUntil > nowMs()) {
     return { error: "Сейчас идёт бой за твой слот", status: 409 };
   }
   list.splice(i, 1);
+  removePlayerEverywhere(w, uid);
   return { ok: true, map: publicWarMap(db, user) };
 }
 
@@ -579,11 +627,11 @@ export function warBattleResult(db, user, battleId, winner) {
       };
       // Авто-вход атакующего на захваченную точку.
       if (atkFaction) {
-        const prev = findMembership(w, user.id);
-        if (prev) w.garrison[prev.nodeId].splice(prev.index, 1);
+        const atkId = String(user.id);
+        removePlayerEverywhere(w, atkId);
         const snap = buildDefenseSnapshot(user);
         list.push({
-          userId: user.id,
+          userId: atkId,
           displayName: String(user.displayName || user.login || "Оракул").slice(
             0,
             40,
@@ -595,7 +643,7 @@ export function warBattleResult(db, user, battleId, winner) {
           lockedUntil: null,
           lockedBattleId: null,
         });
-        if (snap.deck.length >= 4) w.snapshots[user.id] = snap;
+        if (snap.deck.length >= 4) w.snapshots[atkId] = snap;
       }
     }
   }
