@@ -13015,8 +13015,16 @@ html.is-hand-dragging .oracle-folio {
 .faction-war-count,
 .faction-war-gold,
 .faction-war-daily,
+.faction-war-post,
 .faction-war-actions {
   white-space: nowrap;
+}
+
+.faction-war-post {
+  max-width: 9.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.9;
 }
 
 .faction-war-actions {

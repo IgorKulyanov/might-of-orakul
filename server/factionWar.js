@@ -222,6 +222,20 @@ function canAttackNode(w, nodeId, faction) {
   return meta.connections.some((c) => w.nodes[c]?.owner === faction);
 }
 
+/**
+ * Атака только со своей точки: стоишь на соседней своей → бьёшь эту.
+ * Один слот гарнизона = либо защита, либо удар с неё по соседу.
+ */
+function canPlayerAttackFromPost(w, userId, nodeId, faction) {
+  if (!canAttackNode(w, nodeId, faction)) return false;
+  const mem = findMembership(w, userId);
+  if (!mem) return false;
+  if (w.nodes[mem.nodeId]?.owner !== faction) return false;
+  const meta = getWarNode(nodeId);
+  if (!meta) return false;
+  return meta.connections.includes(mem.nodeId);
+}
+
 function npcSnapshot(member) {
   const level = Math.max(1, Math.floor(Number(member.power) || 8));
   return {
@@ -389,11 +403,18 @@ export function warAttack(db, user, nodeId, defenderId) {
   if (!canAttackNode(w, nodeId, faction)) {
     return { error: "Нет линии фронта", status: 403 };
   }
+  if (!canPlayerAttackFromPost(w, user.id, nodeId, faction)) {
+    return {
+      error:
+        "Атаковать можно только с соседней своей точки, где ты стоишь. Один слот: либо защита, либо удар оттуда.",
+      status: 403,
+    };
+  }
   const list = w.garrison[nodeId] || [];
   clearExpiredLocks(list);
-  const defender = list.find((m) => m.userId === defenderId);
+  const defender = list.find((m) => sameUserId(m.userId, defenderId));
   if (!defender) return { error: "Защитник не найден", status: 404 };
-  if (defender.userId === user.id) {
+  if (sameUserId(defender.userId, user.id)) {
     return { error: "Нельзя бить себя", status: 400 };
   }
   if (defender.lockedUntil && defender.lockedUntil > nowMs()) {

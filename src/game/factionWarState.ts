@@ -134,6 +134,7 @@ export function ownedCount(
   return n;
 }
 
+/** Фракционный фронт: враг рядом с любой своей точкой. */
 export function canAttackNode(
   state: FactionWarState,
   nodeId: string,
@@ -147,13 +148,31 @@ export function canAttackNode(
   return node.connections.some((c) => state.nodes[c]?.owner === faction);
 }
 
+/**
+ * Личный удар: ты стоишь ровно на соседней своей точке цели.
+ * Один слот — либо защита там, либо атака оттуда.
+ */
+export function canAttackFromYourPost(
+  state: FactionWarState,
+  nodeId: string,
+  faction: Faction,
+): boolean {
+  if (!canAttackNode(state, nodeId, faction)) return false;
+  const postId = state.yourNodeId;
+  if (!postId) return false;
+  if (state.nodes[postId]?.owner !== faction) return false;
+  const node = MAP_NODES.find((n) => n.id === nodeId);
+  if (!node) return false;
+  return node.connections.includes(postId);
+}
+
 export function frontNodeIds(
   state: FactionWarState,
   faction: Faction,
 ): string[] {
-  return MAP_NODES.filter((n) => canAttackNode(state, n.id, faction)).map(
-    (n) => n.id,
-  );
+  return MAP_NODES.filter((n) =>
+    canAttackFromYourPost(state, n.id, faction),
+  ).map((n) => n.id);
 }
 
 /** @deprecated локальный spend больше не авторитетен */

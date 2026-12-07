@@ -24,7 +24,7 @@ import {
 } from "../game/factionWarConfig";
 import { MAP_NODES, type WarMapNode } from "../game/mapNodes";
 import {
-  canAttackNode,
+  canAttackFromYourPost,
   emptyWarState,
   frontNodeIds,
   resolvedNode,
@@ -611,8 +611,16 @@ export function FactionWarMap({
 
   const fight = async (defender: WarGarrisonMember) => {
     if (!selected || !selectedState || !authToken || busyAction) return;
-    if (!canAttackNode(war, selected.id, faction)) {
-      window.alert("Нет линии фронта — нужна соседняя своя точка.");
+    if (!war.yourNodeId) {
+      window.alert(
+        "Сначала встань на свою точку рядом с целью. Один слот: либо защита, либо удар оттуда.",
+      );
+      return;
+    }
+    if (!canAttackFromYourPost(war, selected.id, faction)) {
+      window.alert(
+        "Бить можно только соседа своей точки, где ты стоишь. Перейди на соседнюю свою — потом атакуй.",
+      );
       return;
     }
     if (defender.locked) {
@@ -699,6 +707,11 @@ export function FactionWarMap({
   };
 
   const iAmHere = !!selected && war.yourNodeId === selected.id;
+  const myPostName = war.yourNodeId
+    ? nodeById.get(war.yourNodeId)?.name || war.yourNodeId
+    : null;
+  const canStrikeSelected =
+    !!selected && canAttackFromYourPost(war, selected.id, faction);
   return (
     <div
       className={`faction-war-screen${placeMode ? " is-placing" : ""}`}
@@ -710,6 +723,12 @@ export function FactionWarMap({
         <div className="faction-war-top-mid">
           <SchoolBadge school={faction} size={18} hideLabel />
           <span className="faction-war-count">{ownedN}/51</span>
+          <span
+            className="faction-war-post"
+            title="Один слот: стоишь здесь или бьёшь соседа отсюда"
+          >
+            {myPostName ? `Стою: ${myPostName}` : "Вне точки"}
+          </span>
           <span className="faction-war-gold">
             <GameIcon name="gold" size={14} /> {owned.gold ?? 0}
           </span>
@@ -759,7 +778,7 @@ export function FactionWarMap({
               const owner = st?.owner ?? n.homeFaction;
               const color = factionColor(owner);
               const isSel = selectedId === n.id;
-              const front = canAttackNode(war, n.id, faction);
+              const front = canAttackFromYourPost(war, n.id, faction);
               const gCount = st?.garrison?.length ?? 0;
               // Во время drag не даём React перебить left/top из state.
               const liveDrag = dragRef.current?.id === n.id;
@@ -975,16 +994,15 @@ export function FactionWarMap({
                 disabled={busyAction}
                 onClick={() => void joinGarrison()}
               >
-                Встать на защиту
+                {war.yourNodeId ? "Перейти сюда" : "Встать на защиту"}
               </button>
             )
-          ) : (
+          ) : canStrikeSelected ? (
             <button
               type="button"
               className="primary large faction-war-sheet-main"
               disabled={
                 busyAction ||
-                !canAttackNode(war, selected.id, faction) ||
                 selectedState.garrison.length === 0 ||
                 war.actions < 1
               }
@@ -998,8 +1016,14 @@ export function FactionWarMap({
                 void fight(pick);
               }}
             >
-              Быстрый бой
+              Атаковать отсюда
             </button>
+          ) : (
+            <p className="hint faction-war-sheet-main">
+              {war.yourNodeId
+                ? "Не сосед твоей точки. Перейди на свою рядом — потом бей."
+                : "Сначала встань на свою точку рядом с целью."}
+            </p>
           )}
 
           <div className="faction-war-sheet-list">
@@ -1015,16 +1039,11 @@ export function FactionWarMap({
                       {g.locked ? " · в бою" : ""}
                     </span>
                   </div>
-                  {selectedState.owner !== faction ? (
+                  {selectedState.owner !== faction && canStrikeSelected ? (
                     <button
                       type="button"
                       className="primary"
-                      disabled={
-                        busyAction ||
-                        g.locked ||
-                        !canAttackNode(war, selected.id, faction) ||
-                        war.actions < 1
-                      }
+                      disabled={busyAction || g.locked || war.actions < 1}
                       onClick={() => void fight(g)}
                     >
                       В бой
