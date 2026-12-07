@@ -45,6 +45,8 @@ type SeatPlayer = {
   /** false = сокет умер (свернул вкладку), место держим для reclaim. */
   online: boolean;
   disconnectedAt: number | null;
+  /** Сопернику уже сказали «без связи» — тогда и «вернулся» шлём. */
+  offlineNotified?: boolean;
 };
 
 type Room = {
@@ -101,6 +103,8 @@ const SEEN_ACTIONS_CAP = 32;
 /** После возврата минимум столько на ход, чтобы успеть сориентироваться. */
 const MIN_RESUME_TURN_MS = 10_000;
 const MAX_PAUSES_PER_TURN = 3;
+/** Мобильный flap (свёртка/смена сети) — reclaim за это время сопернику не показываем. */
+const SOFT_NOTIFY_GRACE_MS = 3_000;
 
 function makeSeat(
   partial: Omit<SeatPlayer, "online" | "disconnectedAt" | "ready"> & {
@@ -449,15 +453,23 @@ function softDisconnectSeat(room: Room, seat: PvpSeat, ws: WebSocket) {
   if (room.battle && !winnerSeat(room.battle)) {
     // Если ход ушедшего — не крутим таймер, пока не вернётся.
     if (isSeatTurn(room.battle, seat)) pauseTurnForReconnect(room);
-    const peer = seat === "host" ? room.guest : room.host;
-    if (peer && isWsOpen(peer.ws)) {
+    const code = room.code;
+    setTimeout(() => {
+      if (rooms.get(code) !== room || !room.battle) return;
+      if (winnerSeat(room.battle)) return;
+      const cur = seat === "host" ? room.host : room.guest;
+      // Уже вернулся (новый сокет) — сопернику ложный «офлайн» не шлём.
+      if (!cur || cur.online || cur.ws !== ws) return;
+      const peer = seat === "host" ? room.guest : room.host;
+      if (!peer || !isWsOpen(peer.ws)) return;
+      cur.offlineNotified = true;
       send(peer.ws, {
         type: "error",
         message: "Соперник без связи — ждём до ~1.5 мин (звонок/свёртка)",
       });
       const peerSeat: PvpSeat = seat === "host" ? "guest" : "host";
       send(peer.ws, battlePayload(room, peerSeat, { includeFx: false }));
-    }
+    }, SOFT_NOTIFY_GRACE_MS);
     return;
   }
   broadcastLobby(room);
@@ -1317,7 +1329,8 @@ export function attachPvp(authLookup: AuthLookup): WebSocketServer {
           });
           return;
         }
-        leaveCurrentRoom("leave");
+        // Повторный rejoin тем же сокетом в ту же комнату ≠ уход (иначе forfeit своего же боя).
+        if (socketRoom.get(ws) !== code) leaveCurrentRoom("leave");
         removeFromQueue(ws);
         const old = reclaimSeat === "host" ? room.host! : room.guest!;
         if (old.ws !== ws && isWsOpen(old.ws)) {
@@ -1338,6 +1351,8 @@ export function attachPvp(authLookup: AuthLookup): WebSocketServer {
         old.ws = ws;
         old.online = true;
         old.disconnectedAt = null;
+        const wasNotified = Boolean(old.offlineNotified);
+        old.offlineNotified = false;
         bindSocketRoom(ws, code);
         // Пауза — только за отсутствие активного; возврат пассивного её не снимает.
         if (isSeatTurn(room.battle, reclaimSeat)) resumePausedTurn(room);
@@ -1350,10 +1365,12 @@ export function attachPvp(authLookup: AuthLookup): WebSocketServer {
         }
         const peer = reclaimSeat === "host" ? room.guest : room.host;
         if (peer && isWsOpen(peer.ws)) {
-          send(peer.ws, {
-            type: "error",
-            message: "Соперник вернулся в бой",
-          });
+          if (wasNotified) {
+            send(peer.ws, {
+              type: "error",
+              message: "Соперник вернулся в бой",
+            });
+          }
           const peerSeat: PvpSeat =
             reclaimSeat === "host" ? "guest" : "host";
           send(peer.ws, battlePayload(room, peerSeat, { includeFx: false }));
@@ -1556,16 +1573,20 @@ export function attachPvp(authLookup: AuthLookup): WebSocketServer {
             return;
           }
           const old = reclaimSeat === "host" ? room.host! : room.guest!;
+          const wasNotified = Boolean(old.offlineNotified);
+          old.offlineNotified = false;
           takeSeatSocket(old);
           bindSocketRoom(ws, code);
           if (isSeatTurn(room.battle, reclaimSeat)) resumePausedTurn(room);
           send(ws, battlePayload(room, reclaimSeat, { includeFx: false }));
           const peer = reclaimSeat === "host" ? room.guest : room.host;
           if (peer && isWsOpen(peer.ws)) {
-            send(peer.ws, {
-              type: "error",
-              message: "Соперник вернулся в бой",
-            });
+            if (wasNotified) {
+              send(peer.ws, {
+                type: "error",
+                message: "Соперник вернулся в бой",
+              });
+            }
             const peerSeat: PvpSeat =
               reclaimSeat === "host" ? "guest" : "host";
             send(peer.ws, battlePayload(room, peerSeat, { includeFx: false }));

@@ -1065,6 +1065,12 @@ export default function App() {
   /** Код комнаты — для возврата в бой после звонка/свёртки. */
   const pvpRoomCodeRef = useRef<string | null>(null);
   const pvpReconnectingRef = useRef(false);
+  /** Анти-thrash: раньше этого момента новый сокет не открываем (backoff после неудач). */
+  const pvpReconnectNotBeforeRef = useRef(0);
+  const pvpReconnectFailsRef = useRef(0);
+  const pvpReconnectTimerRef = useRef<number | null>(null);
+  /** Возврат во вкладку: старый lastMsgAt не считаем «мёртвым» каналом сразу. */
+  const pvpResumeAtRef = useRef(0);
   /** Блокировка двойной отправки хода, пока сервер не подтвердил новый seq. */
   const pvpSendLockRef = useRef<{ seq: number; at: number } | null>(null);
   const pvpAutoRejoinTriedRef = useRef(false);
@@ -1227,7 +1233,7 @@ export default function App() {
   };
 
   /** После звонка/свёртки/F5: новый сокет + rejoin по коду комнаты. */
-  const reconnectPvpBattle = async () => {
+  const reconnectPvpBattle = async (opts?: { force?: boolean }) => {
     if (pvpReconnectingRef.current || pvpSettledRef.current) return;
     const code =
       pvpRoomCodeRef.current ||
@@ -1236,7 +1242,7 @@ export default function App() {
     const t = token ?? getToken();
     if (!code || !t) return;
     const live = pvpSocketRef.current;
-    if (live?.connected && screenRef.current === "battle_pvp") {
+    if (!opts?.force && live?.connected && screenRef.current === "battle_pvp") {
       try {
         live.ping();
         live.sync();
@@ -1247,7 +1253,20 @@ export default function App() {
       }
       if (live.connected) return;
     }
+    // focus+visibility+pageshow+тик+drop приходят пачкой — один новый сокет, не пять.
+    const wait = pvpReconnectNotBeforeRef.current - Date.now();
+    if (wait > 0) {
+      if (pvpReconnectTimerRef.current == null) {
+        pvpReconnectTimerRef.current = window.setTimeout(() => {
+          pvpReconnectTimerRef.current = null;
+          if (screenRef.current !== "battle_pvp") return;
+          void reconnectPvpBattle(opts);
+        }, wait);
+      }
+      return;
+    }
     pvpReconnectingRef.current = true;
+    pvpReconnectNotBeforeRef.current = Date.now() + 2_000;
     setPvpLink((l) => ({ ...l, selfOnline: false }));
     setPvpState((s) =>
       s
@@ -1259,7 +1278,8 @@ export default function App() {
     );
     try {
       try {
-        pvpSocketRef.current?.leave({ silent: true });
+        // Не leave: живой старый сокет закроет сервер после rejoin — без ложного «офлайн».
+        pvpSocketRef.current?.retire();
       } catch {
         /* ignore */
       }
@@ -1269,11 +1289,21 @@ export default function App() {
         void reconnectPvpBattle();
       });
       await next.connect(t, handlePvpServerMsg);
+      // Пока ждали connect — вышли из боя или начали новый.
+      if (pvpSocketRef.current !== next) {
+        next.leave({ silent: true });
+        return;
+      }
       pvpRoomCodeRef.current = code;
       next.rejoin(code, t);
+      pvpReconnectFailsRef.current = 0;
+      pvpReconnectNotBeforeRef.current = Date.now() + 2_000;
       setPvpLink((l) => ({ ...l, selfOnline: true }));
       unlockSfx();
     } catch {
+      pvpReconnectFailsRef.current += 1;
+      pvpReconnectNotBeforeRef.current =
+        Date.now() + Math.min(15_000, 1_000 * 2 ** pvpReconnectFailsRef.current);
       setPvpLink((l) => ({ ...l, selfOnline: false }));
       setPvpState((s) =>
         s
@@ -1294,7 +1324,13 @@ export default function App() {
   // Пока бой — тянем стол + пульс; при обрыве/возврате с звонка — reconnect.
   useEffect(() => {
     if (screen !== "battle_pvp") return;
+    let lastTickAt = Date.now();
+    let resumeTimer: number | null = null;
     const tick = () => {
+      const now = Date.now();
+      // Вкладка спала (таймеры заморожены) — сначала дать пингу ответить.
+      if (now - lastTickAt > 3_000) pvpResumeAtRef.current = now;
+      lastTickAt = now;
       if (pvpSettledRef.current) return;
       const sock = pvpSocketRef.current;
       if (!sock?.connected) {
@@ -1303,9 +1339,14 @@ export default function App() {
         return;
       }
       const age = sock.linkAgeMs();
-      if (age != null && age > 12_000) {
+      if (
+        age != null &&
+        age > 12_000 &&
+        now - pvpResumeAtRef.current > 5_000
+      ) {
+        // OPEN, но молчит (зомби после сна) — без force ветка ping/sync вернулась бы сразу.
         setPvpLink((l) => ({ ...l, selfOnline: false }));
-        void reconnectPvpBattle();
+        void reconnectPvpBattle({ force: true });
         return;
       }
       try {
@@ -1322,16 +1363,25 @@ export default function App() {
     tick();
     const id = window.setInterval(tick, 1000);
     const onResume = () => {
-      if (document.visibilityState === "visible") {
-        unlockSfx();
+      if (document.visibilityState !== "visible") return;
+      unlockSfx();
+      pvpResumeAtRef.current = Date.now();
+      if (resumeTimer != null) return;
+      resumeTimer = window.setTimeout(() => {
+        resumeTimer = null;
         void reconnectPvpBattle();
-      }
+      }, 300);
     };
     document.addEventListener("visibilitychange", onResume);
     window.addEventListener("pageshow", onResume);
     window.addEventListener("focus", onResume);
     return () => {
       window.clearInterval(id);
+      if (resumeTimer != null) window.clearTimeout(resumeTimer);
+      if (pvpReconnectTimerRef.current != null) {
+        window.clearTimeout(pvpReconnectTimerRef.current);
+        pvpReconnectTimerRef.current = null;
+      }
       document.removeEventListener("visibilitychange", onResume);
       window.removeEventListener("pageshow", onResume);
       window.removeEventListener("focus", onResume);
@@ -3127,6 +3177,8 @@ export default function App() {
           pvpSendLockRef.current = null;
           pvpRoomCodeRef.current = code;
           pvpReconnectingRef.current = false;
+          pvpReconnectFailsRef.current = 0;
+          pvpReconnectNotBeforeRef.current = 0;
           pvpAutoRejoinTriedRef.current = true;
           pvpSocketRef.current = socket;
           savePvpRoom(code, youAre, userRef.current?.login);

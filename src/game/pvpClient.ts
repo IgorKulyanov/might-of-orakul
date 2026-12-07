@@ -227,6 +227,34 @@ export class PvpSocket {
     this.ws = null;
   }
 
+  /**
+   * Reconnect: старый сокет глушим (без сообщений/drop), но живой не рвём сразу —
+   * сервер сам закроет его после rejoin нового, место не уходит в «офлайн».
+   */
+  retire(closeAfterMs = 5_000) {
+    this.closedByUser = true;
+    this.onDrop = null;
+    this.onMsg = null;
+    const ws = this.ws;
+    this.ws = null;
+    if (!ws) return;
+    if (ws.readyState !== WebSocket.OPEN) {
+      try {
+        ws.close();
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
+    window.setTimeout(() => {
+      try {
+        ws.close();
+      } catch {
+        /* ignore */
+      }
+    }, closeAfterMs);
+  }
+
   rollDice() {
     this.send({ type: "roll_dice" });
   }
