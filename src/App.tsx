@@ -1188,6 +1188,8 @@ export default function App() {
       });
     }
     if (msg.type === "peer_left" || msg.type === "error") {
+      // Отказ в ходе приходит без нового seq — иначе блок висит до 2.5с.
+      pvpSendLockRef.current = null;
       const deadRoom =
         /комната не найдена|бой уже закончился|не твой бой/i.test(
           msg.message || "",
@@ -3008,7 +3010,10 @@ export default function App() {
         network={{
           sendAction: (action) => {
             const lock = pvpSendLockRef.current;
-            if (lock && Date.now() - lock.at < 2500) return;
+            // Бросаем, а не молча выходим: Battle снимет своё «ждём сервер».
+            if (lock && Date.now() - lock.at < 2500) {
+              throw new Error("Прошлый ход ещё в пути");
+            }
             try {
               pvpSendLockRef.current = {
                 seq: pvpBattleSeqRef.current,
@@ -3023,8 +3028,10 @@ export default function App() {
                   /* ignore */
                 }
               }, 400);
-            } catch {
+            } catch (e) {
               pvpSendLockRef.current = null;
+              void reconnectPvpBattle();
+              throw e;
             }
           },
           turnEndsAt: pvpClock.turnEndsAt,

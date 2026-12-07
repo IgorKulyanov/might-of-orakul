@@ -73,6 +73,12 @@ type Room = {
   lastFx: { host: BattleFx | null; guest: BattleFx | null; seq: number } | null;
   /** Ход на паузе: игрок свернул игру (звонок) — ждём reconnect. */
   turnPausedForReconnect: boolean;
+  /** Сколько мс хода оставалось в момент паузы — после возврата не даём полный ход заново. */
+  pausedTurnLeftMs: number | null;
+  pausedAt: number | null;
+  /** Пауз и мс пауз за текущий ход: мигающая связь не тянет ход бесконечно. */
+  turnPauseCount: number;
+  turnPauseUsedMs: number;
   /** Недавние actionId по месту — отсекаем двойной клик. */
   seenActions: { host: string[]; guest: string[] };
 };
@@ -88,6 +94,9 @@ const LOBBY_RECONNECT_MS = 5 * 60 * 1000;
 const BATTLE_RECONNECT_MS = PVP_RECONNECT_MS;
 const TURN_MS = PVP_TURN_SEC * 1000;
 const SEEN_ACTIONS_CAP = 32;
+/** После возврата минимум столько на ход, чтобы успеть сориентироваться. */
+const MIN_RESUME_TURN_MS = 10_000;
+const MAX_PAUSES_PER_TURN = 3;
 
 function makeSeat(
   partial: Omit<SeatPlayer, "online" | "disconnectedAt" | "ready"> & {
@@ -352,6 +361,12 @@ function pvpFail(code: string, detail: Record<string, unknown>) {
   console.error(`[pvp:FAIL] code=${code} ${JSON.stringify(detail)}`);
 }
 
+/** Стол без лога/выделения: flipBattle у гостя всегда даёт новый объект и сбрасывает selected*. */
+function boardKey(s: BattleState): string {
+  const { log: _log, selectedHand: _h, selectedSlot: _s, ...rest } = s;
+  return JSON.stringify({ ...rest, winner: rest.winner ?? null });
+}
+
 function clearTurnTimer(room: Room) {
   if (room.turnTimer) {
     clearTimeout(room.turnTimer);
@@ -419,16 +434,14 @@ function seatOnline(p: SeatPlayer | null): boolean {
 function softDisconnectSeat(room: Room, seat: PvpSeat, ws: WebSocket) {
   const me = seat === "host" ? room.host : room.guest;
   if (!me || me.ws !== ws) return;
+  // broadcastBattle мог уже пометить офлайн — окно reconnect не продлеваем.
+  if (me.online || me.disconnectedAt == null) me.disconnectedAt = Date.now();
   me.online = false;
   me.ready = false;
-  me.disconnectedAt = Date.now();
   bindSocketRoom(ws, null);
   if (room.battle && !winnerSeat(room.battle)) {
     // Если ход ушедшего — не крутим таймер, пока не вернётся.
-    if (isSeatTurn(room.battle, seat)) {
-      clearTurnTimer(room);
-      room.turnPausedForReconnect = true;
-    }
+    if (isSeatTurn(room.battle, seat)) pauseTurnForReconnect(room);
     const peer = seat === "host" ? room.guest : room.host;
     if (peer && isWsOpen(peer.ws)) {
       send(peer.ws, {
@@ -587,8 +600,7 @@ function broadcastBattle(room: Room) {
       p.online = false;
       p.disconnectedAt = Date.now();
       if (room.battle && isSeatTurn(room.battle, gone)) {
-        clearTurnTimer(room);
-        room.turnPausedForReconnect = true;
+        pauseTurnForReconnect(room);
       }
       pvpFail("PEER_WS_SOFT", {
         room: room.code,
@@ -596,6 +608,16 @@ function broadcastBattle(room: Room) {
         seq: room.battleSeq,
       });
     }
+  }
+}
+
+/** Тот же снимок без seq++ и без fx — стол не менялся. */
+function resendBattle(room: Room) {
+  if (!room.battle) return;
+  for (const seat of ["host", "guest"] as const) {
+    const p = seat === "host" ? room.host : room.guest;
+    if (!p) continue;
+    send(p.ws, battlePayload(room, seat, { includeFx: false }));
   }
 }
 
@@ -607,28 +629,64 @@ function broadcastBattleSoon(room: Room, delayMs = 350) {
     const r = rooms.get(code);
     if (!r?.battle || r.battleSeq !== seq) return;
     if (winnerSeat(r.battle)) return;
-    // не бампим seq повторно — шлём тот же снимок, без fx:
     // повторный fxSeq на клиенте срывал выстрелы/магию.
-    const win = winnerSeat(r.battle);
-    for (const seat of ["host", "guest"] as const) {
-      const p = seat === "host" ? r.host : r.guest;
-      if (!p) continue;
-      if (win && !r.endedSent) send(p.ws, endMessage(seat, win, r.endReason ?? "combat"));
-      send(p.ws, battlePayload(r, seat, { includeFx: false }));
-    }
+    resendBattle(r);
   }, delayMs);
 }
 
+/** Новый ход: полный лимит, счётчики пауз с нуля. */
 function scheduleTurnTimer(room: Room) {
+  room.turnPausedForReconnect = false;
+  room.pausedTurnLeftMs = null;
+  room.pausedAt = null;
+  room.turnPauseCount = 0;
+  room.turnPauseUsedMs = 0;
+  startTurnClock(room, TURN_MS);
+}
+
+function startTurnClock(room: Room, ms: number) {
   clearTurnTimer(room);
   if (!room.battle || room.battle.winner) return;
   const seat = activeSeat(room.battle);
   if (!seat) return;
-  room.turnEndsAt = Date.now() + TURN_MS;
+  room.turnEndsAt = Date.now() + ms;
   room.turnTimer = setTimeout(() => {
     room.turnTimer = null;
     onTurnTimeout(room);
-  }, TURN_MS);
+  }, ms);
+}
+
+/** Активный пропал: замораживаем остаток хода, но не больше лимита пауз на ход. */
+function pauseTurnForReconnect(room: Room) {
+  if (room.turnPausedForReconnect) return;
+  if (
+    room.turnPauseCount >= MAX_PAUSES_PER_TURN ||
+    room.turnPauseUsedMs >= BATTLE_RECONNECT_MS
+  ) {
+    return;
+  }
+  const now = Date.now();
+  room.pausedTurnLeftMs =
+    room.turnEndsAt != null ? Math.max(0, room.turnEndsAt - now) : TURN_MS;
+  clearTurnTimer(room);
+  room.turnPausedForReconnect = true;
+  room.pausedAt = now;
+  room.turnPauseCount += 1;
+}
+
+/** Снять паузу: ход продолжается с остатком (не меньше MIN_RESUME_TURN_MS). */
+function resumePausedTurn(room: Room) {
+  if (!room.turnPausedForReconnect) return;
+  if (room.pausedAt != null) room.turnPauseUsedMs += Date.now() - room.pausedAt;
+  const left = room.pausedTurnLeftMs ?? TURN_MS;
+  room.turnPausedForReconnect = false;
+  room.pausedAt = null;
+  room.pausedTurnLeftMs = null;
+  if (!room.battle || winnerSeat(room.battle)) return;
+  startTurnClock(
+    room,
+    Math.min(TURN_MS, Math.max(MIN_RESUME_TURN_MS, left)),
+  );
 }
 
 function onTurnTimeout(room: Room) {
@@ -916,6 +974,10 @@ function getOrCreate(code: string): Room | null {
       battleSeq: 0,
       lastFx: null,
       turnPausedForReconnect: false,
+      pausedTurnLeftMs: null,
+      pausedAt: null,
+      turnPauseCount: 0,
+      turnPauseUsedMs: 0,
       seenActions: { host: [], guest: [] },
     };
     rooms.set(code, room);
@@ -957,63 +1019,83 @@ function sanitizeSkills(raw: unknown): (string | null)[] | undefined {
 }
 
 function gcRooms() {
-  const now = Date.now();
   for (const [code, room] of rooms) {
-    // Просроченный офлайн в лобби → окончательно освобождаем место
-    if (!room.battle) {
-      for (const seat of ["host", "guest"] as const) {
-        const p = seat === "host" ? room.host : room.guest;
-        if (
-          p &&
-          !p.online &&
-          p.disconnectedAt != null &&
-          now - p.disconnectedAt > LOBBY_RECONNECT_MS
-        ) {
-          detach(room, seat, "disconnect");
-        }
-      }
-      if (!rooms.has(code)) continue;
-    } else if (!winnerSeat(room.battle)) {
-      // Бой: слишком долго без связи → поражение тому, кто пропал раньше.
-      const timedOut: { seat: PvpSeat; at: number }[] = [];
-      for (const seat of ["host", "guest"] as const) {
-        const p = seat === "host" ? room.host : room.guest;
-        if (
-          p &&
-          !p.online &&
-          p.disconnectedAt != null &&
-          now - p.disconnectedAt > BATTLE_RECONNECT_MS
-        ) {
-          timedOut.push({ seat, at: p.disconnectedAt });
-        }
-      }
-      if (timedOut.length) {
-        timedOut.sort((a, b) => a.at - b.at);
-        const first = timedOut[0]!;
-        pvpFail("BATTLE_RECONNECT_TIMEOUT", {
-          room: code,
-          seat: first.seat,
-          ms: now - first.at,
-        });
-        finishForfeit(room, first.seat, "disconnect");
-      }
-      if (!rooms.has(code)) continue;
+    try {
+      gcRoom(code, room);
+    } catch (e) {
+      pvpFail("GC_ROOM", {
+        room: code,
+        err: e instanceof Error ? e.message : String(e),
+      });
     }
+  }
+}
 
-    const alive = seatOnline(room.host) || seatOnline(room.guest);
-    const waitingReconnect =
-      (room.host && !room.host.online) || (room.guest && !room.guest.online);
-    if (!alive && !waitingReconnect && now - room.createdAt > 60_000) {
-      clearTurnTimer(room);
-      clearOpeningPulse(room);
-      rooms.delete(code);
-      continue;
+function gcRoom(code: string, room: Room) {
+  const now = Date.now();
+  // Просроченный офлайн в лобби → окончательно освобождаем место
+  if (!room.battle) {
+    for (const seat of ["host", "guest"] as const) {
+      const p = seat === "host" ? room.host : room.guest;
+      if (
+        p &&
+        !p.online &&
+        p.disconnectedAt != null &&
+        now - p.disconnectedAt > LOBBY_RECONNECT_MS
+      ) {
+        detach(room, seat, "disconnect");
+      }
     }
-    if (now - room.createdAt > ROOM_TTL_MS) {
-      clearTurnTimer(room);
-      clearOpeningPulse(room);
-      rooms.delete(code);
+    if (!rooms.has(code)) return;
+  } else if (!winnerSeat(room.battle)) {
+    // Бой: слишком долго без связи → поражение тому, кто пропал раньше.
+    const timedOut: { seat: PvpSeat; at: number }[] = [];
+    for (const seat of ["host", "guest"] as const) {
+      const p = seat === "host" ? room.host : room.guest;
+      if (
+        p &&
+        !p.online &&
+        p.disconnectedAt != null &&
+        now - p.disconnectedAt > BATTLE_RECONNECT_MS
+      ) {
+        timedOut.push({ seat, at: p.disconnectedAt });
+      }
     }
+    if (timedOut.length) {
+      timedOut.sort((a, b) => a.at - b.at);
+      const first = timedOut[0]!;
+      pvpFail("BATTLE_RECONNECT_TIMEOUT", {
+        room: code,
+        seat: first.seat,
+        ms: now - first.at,
+      });
+      finishForfeit(room, first.seat, "disconnect");
+    } else if (
+      room.turnPausedForReconnect &&
+      room.pausedAt != null &&
+      room.turnPauseUsedMs + (now - room.pausedAt) >= BATTLE_RECONNECT_MS
+    ) {
+      // Лимит пауз на этот ход исчерпан — таймер идёт дальше, ход сгорит сам.
+      pvpFail("TURN_PAUSE_BUDGET", { room: code });
+      resumePausedTurn(room);
+      resendBattle(room);
+    }
+    if (!rooms.has(code)) return;
+  }
+
+  const alive = seatOnline(room.host) || seatOnline(room.guest);
+  const waitingReconnect =
+    (room.host && !room.host.online) || (room.guest && !room.guest.online);
+  if (!alive && !waitingReconnect && now - room.createdAt > 60_000) {
+    clearTurnTimer(room);
+    clearOpeningPulse(room);
+    rooms.delete(code);
+    return;
+  }
+  if (now - room.createdAt > ROOM_TTL_MS) {
+    clearTurnTimer(room);
+    clearOpeningPulse(room);
+    rooms.delete(code);
   }
 }
 
@@ -1127,7 +1209,7 @@ export function attachPvp(authLookup: AuthLookup): WebSocketServer {
       detach(room, seat, reason);
     };
 
-    ws.on("message", (raw) => {
+    const onMessage = (raw: unknown) => {
       if (typeof raw !== "string" && !Buffer.isBuffer(raw)) {
         send(ws, { type: "error", message: "Битый пакет" });
         return;
@@ -1142,6 +1224,10 @@ export function attachPvp(authLookup: AuthLookup): WebSocketServer {
       try {
         msg = JSON.parse(text) as PvpClientMsg;
       } catch {
+        send(ws, { type: "error", message: "Битый пакет" });
+        return;
+      }
+      if (!msg || typeof msg !== "object") {
         send(ws, { type: "error", message: "Битый пакет" });
         return;
       }
@@ -1226,11 +1312,10 @@ export function attachPvp(authLookup: AuthLookup): WebSocketServer {
         old.online = true;
         old.disconnectedAt = null;
         bindSocketRoom(ws, code);
-        if (room.turnPausedForReconnect && !winnerSeat(room.battle)) {
-          room.turnPausedForReconnect = false;
-          scheduleTurnTimer(room);
-        }
-        send(ws, battlePayload(room, reclaimSeat));
+        // Пауза — только за отсутствие активного; возврат пассивного её не снимает.
+        if (isSeatTurn(room.battle, reclaimSeat)) resumePausedTurn(room);
+        // Без fx: свежая вкладка иначе проиграет прошлый выстрел поверх уже применённого стола.
+        send(ws, battlePayload(room, reclaimSeat, { includeFx: false }));
         if (winnerSeat(room.battle) && !room.endedSent) {
           const win = winnerSeat(room.battle)!;
           send(ws, endMessage(reclaimSeat, win, room.endReason ?? "combat"));
@@ -1446,17 +1531,17 @@ export function attachPvp(authLookup: AuthLookup): WebSocketServer {
           const old = reclaimSeat === "host" ? room.host! : room.guest!;
           takeSeatSocket(old);
           bindSocketRoom(ws, code);
-          if (room.turnPausedForReconnect) {
-            room.turnPausedForReconnect = false;
-            if (!winnerSeat(room.battle)) scheduleTurnTimer(room);
-          }
-          send(ws, battlePayload(room, reclaimSeat));
+          if (isSeatTurn(room.battle, reclaimSeat)) resumePausedTurn(room);
+          send(ws, battlePayload(room, reclaimSeat, { includeFx: false }));
           const peer = reclaimSeat === "host" ? room.guest : room.host;
           if (peer && isWsOpen(peer.ws)) {
             send(peer.ws, {
               type: "error",
               message: "Соперник вернулся в бой",
             });
+            const peerSeat: PvpSeat =
+              reclaimSeat === "host" ? "guest" : "host";
+            send(peer.ws, battlePayload(room, peerSeat, { includeFx: false }));
           }
           return;
         }
@@ -1487,6 +1572,8 @@ export function attachPvp(authLookup: AuthLookup): WebSocketServer {
           room.endReason = null;
           room.endedSent = false;
           room.turnPausedForReconnect = false;
+          room.pausedTurnLeftMs = null;
+          room.pausedAt = null;
         }
 
         const player = makeSeat({
@@ -1580,9 +1667,14 @@ export function attachPvp(authLookup: AuthLookup): WebSocketServer {
           send(ws, { type: "error", message: "Бой ещё не начат" });
           return;
         }
+        // Отказ в ходе стол не меняет: правду шлём только автору, без seq++
+        // (лишний seq у соперника рвал fx и догон-пакеты broadcastBattleSoon).
+        const rejectToActor = (message: string) => {
+          send(ws, battlePayload(room, seat, { includeFx: false }));
+          send(ws, { type: "error", message });
+        };
         if (room.battle.winner) {
-          send(ws, { type: "error", message: "Бой уже окончен" });
-          broadcastBattle(room);
+          rejectToActor("Бой уже окончен");
           return;
         }
         unlockOpeningIfDue(room);
@@ -1603,8 +1695,7 @@ export function attachPvp(authLookup: AuthLookup): WebSocketServer {
           }
         }
         if (room.openingPhase !== "done") {
-          send(ws, { type: "error", message: "Сначала бросьте кубики" });
-          broadcastBattle(room);
+          rejectToActor("Сначала бросьте кубики");
           return;
         }
         if (!isSeatTurn(room.battle, seat)) {
@@ -1617,9 +1708,8 @@ export function attachPvp(authLookup: AuthLookup): WebSocketServer {
                 ? (action as { kind?: string }).kind
                 : "?",
           });
-          send(ws, { type: "error", message: "Сейчас ход соперника" });
           // Клиент мог успеть применить ход локально — вернём правду со стола.
-          broadcastBattle(room);
+          rejectToActor("Сейчас ход соперника");
           return;
         }
         try {
@@ -1637,7 +1727,21 @@ export function attachPvp(authLookup: AuthLookup): WebSocketServer {
           } catch {
             actorFx = null;
           }
-          room.battle = applySeatAction(room.battle, seat, action);
+          const after = applySeatAction(before, seat, action);
+          if (after === before || boardKey(after) === boardKey(before)) {
+            // Невалидный ход: движок вернул тот же стол (максимум строка в логе).
+            // Не бампим seq и не шлём сопернику fx несостоявшегося удара.
+            const hint =
+              after.log?.[0] && after.log[0] !== before.log?.[0]
+                ? after.log[0]
+                : "Ход не принят — стол обновлён";
+            console.warn(
+              `[pvp:OK] code=ACTION_NOOP room=${room.code} seat=${seat} kind=${kind}`,
+            );
+            rejectToActor(hint);
+            return;
+          }
+          room.battle = after;
           // seq ещё не ++ — broadcastBattle поднимет; пишем provisional seq+1
           const nextSeq = room.battleSeq + 1;
           room.lastFx = {
@@ -1678,11 +1782,28 @@ export function attachPvp(authLookup: AuthLookup): WebSocketServer {
           broadcastBattleSoon(room, 300);
           broadcastBattleSoon(room, 900);
         } catch (e) {
-          send(ws, {
-            type: "error",
-            message: e instanceof Error ? e.message : "Ход отклонён",
-          });
-          broadcastBattle(room);
+          rejectToActor(e instanceof Error ? e.message : "Ход отклонён");
+        }
+      }
+    };
+
+    ws.on("message", (raw) => {
+      try {
+        onMessage(raw);
+      } catch (e) {
+        pvpFail("WS_HANDLER", {
+          err: e instanceof Error ? e.message : String(e),
+        });
+        send(ws, { type: "error", message: "Ошибка сервера — стол обновлён" });
+        const code = socketRoom.get(ws);
+        const room = code ? rooms.get(code) : undefined;
+        const seat = room ? seatOf(room, ws) : null;
+        if (room?.battle && seat) {
+          try {
+            send(ws, battlePayload(room, seat, { includeFx: false }));
+          } catch {
+            /* ignore */
+          }
         }
       }
     });

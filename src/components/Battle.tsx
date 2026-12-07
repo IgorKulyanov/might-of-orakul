@@ -1343,6 +1343,20 @@ export function Battle({
   const boardRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [pvpAwaiting, setPvpAwaiting] = useState(false);
+  // Снимается только «сдвинувшимся» снимком; отклонённый/потерянный ход
+  // стол не двигает — без сторожа рука висела до конца таймера хода.
+  useEffect(() => {
+    if (!pvpAwaiting) return;
+    const id = window.setTimeout(() => {
+      setPvpAwaiting(false);
+      try {
+        networkRef.current?.sync?.();
+      } catch {
+        /* ignore */
+      }
+    }, 4000);
+    return () => window.clearTimeout(id);
+  }, [pvpAwaiting]);
   const [phase, setPhase] = useState<"you" | "enemy">(() =>
     externalState?.active === "enemy" ? "enemy" : "you",
   );
