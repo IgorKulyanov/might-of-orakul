@@ -619,7 +619,7 @@ export function applyPvpAction(
     case "commitState":
       throw new Error("Снимок стола не принимается — ходи действием");
     default:
-      return viewedAsYou;
+      throw new Error("Неизвестное действие — ход отклонён");
   }
 }
 
