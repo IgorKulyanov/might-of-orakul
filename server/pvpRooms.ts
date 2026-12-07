@@ -1769,6 +1769,18 @@ export function attachPvp(authLookup: AuthLookup): WebSocketServer {
             rejectToActor(hint);
             return;
           }
+          // endTurn обязан сменить активного. Иначе — откат, без seq++ сопернику.
+          if (kind === "endTurn" && after.active === beforeActive) {
+            pvpFail("ENDTURN_NOOP", {
+              room: room.code,
+              seat,
+              active: beforeActive,
+              turn: beforeTurn,
+              pvpFirst: after.pvpFirst,
+            });
+            rejectToActor("Ход не передался — попробуй ещё раз");
+            return;
+          }
           room.battle = after;
           // seq ещё не ++ — broadcastBattle поднимет; пишем provisional seq+1
           const nextSeq = room.battleSeq + 1;
@@ -1782,15 +1794,6 @@ export function attachPvp(authLookup: AuthLookup): WebSocketServer {
             room.battle.active !== beforeActive ||
             room.battle.turn !== beforeTurn ||
             room.battle !== before;
-          if (kind === "endTurn" && room.battle.active === beforeActive) {
-            pvpFail("ENDTURN_NOOP", {
-              room: room.code,
-              seat,
-              active: beforeActive,
-              turn: beforeTurn,
-              pvpFirst: room.battle.pvpFirst,
-            });
-          }
           console.warn(
             `[pvp:OK] code=ACTION room=${room.code} seat=${seat} kind=${kind} ${beforeActive}/${beforeTurn}->${room.battle.active}/${room.battle.turn} changed=${changed}`,
           );
