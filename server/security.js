@@ -121,11 +121,60 @@ export function sanitizeHeroId(raw) {
   return id;
 }
 
-/** Урезать owned: потолки валюты/уровня, колоды только строками-id. */
-export function sanitizeOwned(raw, prev) {
-  if (!raw || typeof raw !== "object") return prev ?? null;
-  const base = prev && typeof prev === "object" ? { ...prev } : {};
+function isPlainObj(v) {
+  return Boolean(v) && typeof v === "object" && !Array.isArray(v);
+}
+
+const OWNED_OBJ_KEYS = [
+  "collection",
+  "decks",
+  "cardUpgrades",
+  "cardShards",
+  "schoolTrailCleared",
+  "schoolTrailDrafts",
+];
+const OWNED_ARR_KEYS = [
+  "unlocked",
+  "purchased",
+  "unlockedHeroes",
+  "oracleSkillsOwned",
+];
+
+/** Ложная школа life на чистом ур.1 (баг старого merge) — её можно снять. */
+function accidentalHomeFaction(o) {
+  if (o.homeFaction !== "life") return false;
+  if ((o.heroId ?? "hero_life") !== "hero_life") return false;
+  if ((Number(o.level) || 1) > 1) return false;
+  if (Array.isArray(o.purchased) && o.purchased.length) return false;
+  if (
+    Array.isArray(o.unlockedHeroes) &&
+    o.unlockedHeroes.some((id) => /_epic$/i.test(String(id)))
+  ) {
+    return false;
+  }
+  const cleared = Math.floor(Number(o.schoolTrailCleared?.life) || 0);
+  const draft = o.schoolTrailDrafts?.life;
+  if (cleared >= 5 && Array.isArray(draft) && draft.length) return false;
+  return true;
+}
+
+/**
+ * Урезать owned: потолки валюты/уровня, колоды только строками-id.
+ * opts.allowDiamondDrop=false — клиент не видел текущих алмазов сервера
+ * (старая вкладка/кэш): списать алмазы ему нельзя.
+ */
+export function sanitizeOwned(raw, prev, opts = {}) {
+  if (!isPlainObj(raw)) return prev ?? null;
+  const allowDiamondDrop = opts.allowDiamondDrop !== false;
+  const base = isPlainObj(prev) ? { ...prev } : {};
   const next = { ...base, ...raw };
+  // Битый тип поля (строка/массив вместо карты) не должен обнулять прогресс.
+  for (const k of OWNED_OBJ_KEYS) {
+    if (k in raw && !isPlainObj(raw[k])) next[k] = base[k];
+  }
+  for (const k of OWNED_ARR_KEYS) {
+    if (k in raw && !Array.isArray(raw[k])) next[k] = base[k];
+  }
 
   next.gold = clampInt(next.gold, 0, MAX_GOLD, base.gold ?? 0);
   next.diamonds = clampInt(next.diamonds, 0, MAX_DIAMONDS, base.diamonds ?? 0);
@@ -151,6 +200,15 @@ export function sanitizeOwned(raw, prev) {
       next.gold,
     );
     next.gold = prevGold;
+  }
+  if (!allowDiamondDrop && next.diamonds < prevDia) {
+    console.warn(
+      "[orakul] blocked stale diamonds drop via PUT owned",
+      prevDia,
+      "→",
+      next.diamonds,
+    );
+    next.diamonds = prevDia;
   }
 
   if (typeof next.heroId === "string") {
@@ -320,11 +378,12 @@ export function sanitizeOwned(raw, prev) {
       ...Object.keys(nextDrafts),
     ]);
     const drafts = {};
+    const asList = (v) => (Array.isArray(v) ? v : []);
     for (const k of draftKeys) {
       const id = String(k).slice(0, 24);
       drafts[id] = [
         ...new Set(
-          [...(prevDrafts[k] || []), ...(nextDrafts[k] || [])]
+          [...asList(prevDrafts[k]), ...asList(nextDrafts[k])]
             .map((c) => String(c).slice(0, 64))
             .filter(Boolean),
         ),
@@ -358,12 +417,17 @@ export function sanitizeOwned(raw, prev) {
     (Number(next.level) || 1) <= 1 &&
     nextColN === 0 &&
     !(Array.isArray(next.purchased) && next.purchased.length);
+  // Старая вкладка «ещё на тропах» без школы — не снимать уже выбранную школу.
+  const lostHome = Boolean(prevHome) && !nextHome && !accidentalHomeFaction(base);
   if (
-    (prevHome || prevColN >= 4 || (Number(base.level) || 1) > 1 || prevTrailN > 0) &&
-    looksFresh
+    ((prevHome || prevColN >= 4 || (Number(base.level) || 1) > 1 || prevTrailN > 0) &&
+      looksFresh) ||
+    lostHome
   ) {
     console.warn(
-      "[orakul] blocked wipe of progressed owned via PUT /api/me",
+      lostHome
+        ? "[orakul] blocked homeFaction drop via PUT /api/me"
+        : "[orakul] blocked wipe of progressed owned via PUT /api/me",
     );
     next.homeFaction = base.homeFaction;
     next.heroId = base.heroId ?? next.heroId;
@@ -380,6 +444,61 @@ export function sanitizeOwned(raw, prev) {
     next.schoolTrailWins = base.schoolTrailWins;
     next.schoolTrailDrafts = base.schoolTrailDrafts;
     next.schoolTrailGrandRewardClaimed = base.schoolTrailGrandRewardClaimed;
+  }
+
+  // Монотонно: старая вкладка/кэш не откатывает уровень и купленное.
+  // Законный сброс (wipe / в тропы) делает только админка на сервере.
+  {
+    const prevLevel = clampInt(base.level, 1, MAX_LEVEL, 1);
+    const prevXp = clampInt(base.xp, 0, MAX_XP, 0);
+    if (next.level < prevLevel) {
+      console.warn(
+        "[orakul] blocked level drop via PUT owned",
+        prevLevel,
+        "→",
+        next.level,
+      );
+      next.level = prevLevel;
+      next.xp = prevXp;
+    } else if (next.level === prevLevel && next.xp < prevXp) {
+      next.xp = prevXp;
+    }
+
+    const prevPurchased = Array.isArray(base.purchased)
+      ? base.purchased.map((c) => String(c).slice(0, 64))
+      : [];
+    if (prevPurchased.length) {
+      next.purchased = [
+        ...new Set([
+          ...prevPurchased,
+          ...(Array.isArray(next.purchased) ? next.purchased : []),
+        ]),
+      ].slice(0, 500);
+      const prevCol = isPlainObj(base.collection) ? base.collection : {};
+      const col = isPlainObj(next.collection) ? { ...next.collection } : {};
+      for (const id of prevPurchased) {
+        const n = Math.min(20, Math.floor(Number(prevCol[id])) || 0);
+        if (n > (col[id] || 0)) col[id] = n;
+      }
+      next.collection = col;
+      if (Array.isArray(next.unlocked)) {
+        next.unlocked = [
+          ...new Set([
+            ...next.unlocked,
+            ...prevPurchased.filter((id) => (col[id] || 0) > 0),
+          ]),
+        ].slice(0, 500);
+      }
+    }
+
+    if (Array.isArray(base.unlockedHeroes) && base.unlockedHeroes.length) {
+      next.unlockedHeroes = [
+        ...new Set([
+          ...base.unlockedHeroes.map((c) => String(c).slice(0, 64)),
+          ...(Array.isArray(next.unlockedHeroes) ? next.unlockedHeroes : []),
+        ]),
+      ].slice(0, 50);
+    }
   }
 
   const clamped = clampOwnedShopGains(base, next);

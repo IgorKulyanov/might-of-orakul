@@ -1181,7 +1181,13 @@ app.put(
             if (wipeId > 0 && prevBlank && incLevel > 1 && !legitGraduate) {
               incoming = { ...incoming, level: 1, xp: 0 };
             }
-            user.owned = sanitizeOwned(incoming, user.owned);
+            // Тратить алмазы через сейв можно только от суммы, которую клиент
+            // видел с сервера. Иначе это старая вкладка/кэш — откат покупок/доната.
+            const baseDia = Math.floor(Number(body.ownedBase?.diamonds));
+            const prevDia = Math.max(0, Math.floor(Number(prev?.diamonds) || 0));
+            user.owned = sanitizeOwned(incoming, user.owned, {
+              allowDiamondDrop: Number.isFinite(baseDia) && baseDia === prevDia,
+            });
             if (user.owned?.heroId) {
               const h = sanitizeHeroId(user.owned.heroId);
               if (h) user.heroId = h;

@@ -114,6 +114,20 @@ function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+/**
+ * Алмазы из последнего ответа сервера в ЭТОЙ вкладке (не localStorage —
+ * он общий у вкладок). По ним сервер отличает старую вкладку от свежей.
+ */
+let lastServerDiamonds: number | null = null;
+
+function rememberServerOwned(path: string, data: unknown): void {
+  if (path.startsWith("/api/admin/")) return;
+  const user = (data as { user?: { owned?: { diamonds?: unknown } | null } })
+    ?.user;
+  if (!user || typeof user !== "object" || !("owned" in user)) return;
+  lastServerDiamonds = Math.max(0, Math.floor(Number(user.owned?.diamonds) || 0));
+}
+
 function isTransientNetworkError(e: unknown): boolean {
   if (e instanceof TypeError) return true;
   if (
@@ -194,6 +208,7 @@ async function request<T>(
         }
         throw err;
       }
+      rememberServerOwned(path, data);
       return data;
     } catch (e) {
       lastErr = e;
@@ -294,10 +309,14 @@ export function apiUpdateMe(
   },
   opts?: { timeoutMs?: number; retries?: number },
 ) {
+  const payload =
+    body.owned && lastServerDiamonds != null
+      ? { ...body, ownedBase: { diamonds: lastServerDiamonds } }
+      : body;
   return request<{ user: ApiUser }>("/api/me", {
     method: "PUT",
     token,
-    body: JSON.stringify(body),
+    body: JSON.stringify(payload),
     timeoutMs: opts?.timeoutMs ?? 5000,
     retries: opts?.retries ?? 2,
   });
