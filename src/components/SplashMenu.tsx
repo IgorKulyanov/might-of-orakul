@@ -295,6 +295,20 @@ export function SplashMenu({
                   }}
                 />
               </div>
+              {onOraclePath ? (
+                <button
+                  type="button"
+                  className="splash-audio-btn ghost"
+                  role="menuitem"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSettingsOpen(false);
+                    onOraclePath();
+                  }}
+                >
+                  Путь оракула
+                </button>
+              ) : null}
               {onRewatchPrologue ? (
                 <button
                   type="button"
@@ -359,9 +373,10 @@ export function SplashMenu({
               <button
                 type="button"
                 className={seeker ? "primary large" : "ghost large"}
+                data-tut="hub-dailies"
                 onClick={() => setPanel("solo")}
               >
-                Одиночная кампания
+                Ежедневные миссии
               </button>
               {onFactionWar ? (
                 <button
@@ -376,15 +391,6 @@ export function SplashMenu({
                   }}
                 >
                   Война фракций
-                </button>
-              ) : null}
-              {onOraclePath ? (
-                <button
-                  type="button"
-                  className="ghost large splash-oracle-path"
-                  onClick={onOraclePath}
-                >
-                  Путь оракула
                 </button>
               ) : null}
               <button
@@ -409,14 +415,6 @@ export function SplashMenu({
               >
                 Магазин / колода
               </button>
-              <button
-                type="button"
-                className="ghost large"
-                data-tut="hub-dailies"
-                onClick={onDailies}
-              >
-                Ежедневные задания
-              </button>
               {showDev && onDev ? (
                 <button type="button" className="ghost large" onClick={onDev}>
                   🧪 Тест оракулов
@@ -432,6 +430,9 @@ export function SplashMenu({
               >
                 ← Назад
               </button>
+              <button type="button" className="ghost large" onClick={onDailies}>
+                Ежедневные задания
+              </button>
               <button type="button" className="primary large" onClick={onSolo}>
                 Тропа испытаний
               </button>
@@ -439,7 +440,7 @@ export function SplashMenu({
                 Арена · 5 боёв дня
               </button>
               <p className="splash-subhint">
-                Тропа — длинная карта на день. Арена — короткие 5 боёв.
+                Задания дня, тропа на карте и арена из 5 боёв.
               </p>
             </>
           )}

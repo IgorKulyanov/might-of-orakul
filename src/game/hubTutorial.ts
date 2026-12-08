@@ -79,8 +79,8 @@ export const HUB_TUTORIAL_TIPS: HubTutorialTip[] = [
     id: "dailies-btn",
     screen: "menu",
     target: "hub-dailies",
-    title: "Задания дня и путь оракула",
-    body: "Каждый день — новые цели. За них дают золото, опыт и алмазы. Не забывай забирать награду.",
+    title: "Ежедневные миссии",
+    body: "В «Ежедневные миссии» — задания дня, тропа и арена. За цели дают золото, опыт и алмазы.",
   },
   {
     id: "dailies-panel",
