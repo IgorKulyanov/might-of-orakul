@@ -16,6 +16,7 @@ import {
   WAR_LOD_NEAR,
   WAR_MAP_ASPECT,
   WAR_MAP_BG,
+  WAR_NODE_ICON,
   WAR_SECTOR_LABEL,
   WAR_ZOOM_MAX,
   WAR_ZOOM_MIN,
@@ -817,7 +818,13 @@ export function FactionWarMap({
                   onPointerUp={placeMode ? onNodePointerUp : undefined}
                   onPointerCancel={placeMode ? onNodePointerUp : undefined}
                 >
-                  <span className="faction-war-node-dot" />
+                  <img
+                    className="faction-war-node-icon"
+                    src={WAR_NODE_ICON[n.kind] ?? WAR_NODE_ICON.outpost}
+                    alt=""
+                    draggable={false}
+                  />
+                  <span className="faction-war-node-ring" aria-hidden />
                   {!placeMode ? (
                     <span className="faction-war-node-badge">{gCount}</span>
                   ) : null}

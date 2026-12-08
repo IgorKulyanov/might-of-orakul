@@ -36,6 +36,13 @@ export const WAR_DAILY_CYCLE_MS = 24 * 60 * 60 * 1000;
 /** Фон карты. */
 export const WAR_MAP_BG = "/maps/map-bg.png";
 
+/** Иконки точек войны (PNG с прозрачностью). */
+export const WAR_NODE_ICON = {
+  citadel: "/maps/war/citadel.png",
+  outpost: "/maps/war/outpost.png",
+  center: "/maps/war/center.png",
+} as const;
+
 /** Пиксельный размер арта карты (для contain-плоскости). */
 export const WAR_MAP_W = 941;
 export const WAR_MAP_H = 1672;
