@@ -7,9 +7,15 @@ import { Cabinet } from "./components/Cabinet";
 import { CampaignMap } from "./components/CampaignMap";
 import { Collection } from "./components/Collection";
 import { DailyPanel } from "./components/DailyPanel";
+import { DailyMissionsHub } from "./components/DailyMissionsHub";
 import {
   trackCampaignClearedForDailies,
 } from "./game/dailies";
+import {
+  markDailyMissionArena,
+  markDailyMissionCampaign,
+  markDailyMissionQuests,
+} from "./game/dailyMissions";
 import {
   syncLifetimeFromOwned,
   trackLifetimeTrailCleared,
@@ -198,6 +204,7 @@ type Screen =
   | "cabinet"
   | "multi"
   | "dailies"
+  | "daily_missions"
   | "school_trails"
   | "school_pick"
   | "trail_intro"
@@ -805,7 +812,7 @@ async function applyServerAdminFlags(
     try {
       for (const k of Object.keys(localStorage)) {
         if (
-          /^(orakul-arena|orakul-dailies|orakul-campaign|orakul-trail-|orakul-prologue-seen:|orakul_battle_tutorial)/i.test(
+          /^(orakul-arena|orakul-dailies|orakul-daily-missions|orakul-campaign|orakul-trail-|orakul-prologue-seen:|orakul_battle_tutorial)/i.test(
             k,
           )
         ) {
@@ -827,7 +834,7 @@ async function applyServerAdminFlags(
     try {
       for (const k of Object.keys(localStorage)) {
         if (
-          /^(arcane-duel-|orakul-owned-backup:|orakul-arena|orakul-dailies|orakul-campaign|orakul_action)/i.test(
+          /^(arcane-duel-|orakul-owned-backup:|orakul-arena|orakul-dailies|orakul-daily-missions|orakul-campaign|orakul_action)/i.test(
             k,
           )
         ) {
@@ -2015,8 +2022,14 @@ export default function App() {
 
     // Выход из тропы/арены: поражение в прогрессе, без XP/лута за бой.
     if (runForfeit && (isCampaign || isArena)) {
-      if (isCampaign) setCampaign(applyCampaignLoss(campaignRef.current));
-      if (isArena) setArena(applyArenaLoss(arenaRef.current));
+      if (isCampaign) {
+        setCampaign(applyCampaignLoss(campaignRef.current));
+        markDailyMissionCampaign();
+      }
+      if (isArena) {
+        setArena(applyArenaLoss(arenaRef.current));
+        markDailyMissionArena();
+      }
       return {
         won: false,
         xpGained: 0,
@@ -2046,6 +2059,7 @@ export default function App() {
     let giftLine = res.giftLine;
 
     if (isCampaign) {
+      markDailyMissionCampaign();
       if (won) {
         const camp = applyCampaignWin(
           campaignRef.current,
@@ -2069,6 +2083,7 @@ export default function App() {
     let celebration = false;
 
     if (isArena) {
+      markDailyMissionArena();
       if (won) {
         const ar = applyArenaWin(
           arenaRef.current,
@@ -2788,7 +2803,7 @@ export default function App() {
       <CampaignMap
         owned={owned}
         campaign={campaign}
-        onBack={() => setScreen("menu")}
+        onBack={() => setScreen("daily_missions")}
         onOpen={() => setCampaign(refreshCampaignDay(campaignRef.current))}
         onAcceptFight={(node) => {
           setCampaignNode(node);
@@ -2806,7 +2821,7 @@ export default function App() {
       <ArenaHub
         owned={owned}
         arena={arena}
-        onBack={() => setScreen("menu")}
+        onBack={() => setScreen("daily_missions")}
         onOpen={() => setArena(refreshArenaDay(arenaRef.current))}
         onAcceptFight={(round) => {
           arenaRoundRef.current = round;
@@ -2981,6 +2996,46 @@ export default function App() {
     );
   }
 
+  if (screen === "daily_missions") {
+    return (
+      <>
+        <DailyMissionsHub
+          onBack={() => setScreen("menu")}
+          onQuests={() => setScreen("dailies")}
+          onCampaign={() => {
+            setCampaign(refreshCampaignDay(campaignRef.current));
+            setScreen("campaign");
+          }}
+          onArena={() => {
+            if (!owned.homeFaction) {
+              window.alert("Арена — после выбора школы.");
+              return;
+            }
+            setArena(refreshArenaDay(arenaRef.current));
+            setScreen("arena");
+          }}
+          onBonusGold={(gold) => {
+            const next = {
+              ...ownedRef.current,
+              gold: Math.min(
+                5_000_000,
+                Math.max(0, Math.floor(Number(ownedRef.current.gold) || 0) + gold),
+              ),
+            };
+            void persistOwned(next);
+          }}
+        />
+        {hubTutStep != null && (
+          <HubTutorial
+            step={hubTutStep}
+            onStep={setHubTutStep}
+            onNavigate={(s: HubTutorialScreen) => setScreen(s)}
+          />
+        )}
+      </>
+    );
+  }
+
   if (screen === "dailies") {
     return (
       <>
@@ -2989,9 +3044,9 @@ export default function App() {
             <button
               type="button"
               className="ghost"
-              onClick={() => setScreen("menu")}
+              onClick={() => setScreen("daily_missions")}
             >
-              ← Меню
+              ← Миссии
             </button>
             <h1>Задания</h1>
             <span />
@@ -3000,7 +3055,10 @@ export default function App() {
             owned={owned}
             onClaim={(id) => {
               const res = claimDailyQuest(ownedRef.current, id);
-              if (res.ok) void persistOwned(res.owned);
+              if (res.ok) {
+                markDailyMissionQuests();
+                void persistOwned(res.owned);
+              }
               return res;
             }}
             onClaimLifetime={(id) => {
@@ -3250,6 +3308,7 @@ export default function App() {
         onCabinet={() => setScreen("cabinet")}
         onCollection={() => setScreen("collection")}
         onDailies={() => setScreen("dailies")}
+        onDailyMissions={() => setScreen("daily_missions")}
         onOraclePath={() => setScreen("school_trails")}
         onRewatchPrologue={() => setScreen("prologue")}
         onDev={() => setScreen("dev")}
