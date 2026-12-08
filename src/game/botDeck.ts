@@ -47,6 +47,8 @@ export type BotMatch = {
   level: number;
   /** Умения оракула бота (до 4 слотов). */
   skills: (string | null)[];
+  /** Прокачка карт бота (L1/L2/L3) — иначе всегда L1. */
+  cardUpgrades: Record<string, number>;
 };
 
 /** Подбор умений бота по уровню — как у игрока, без покупки. */
@@ -179,12 +181,41 @@ function creatureValue(cardId: string, faction: Faction): number {
 }
 
 /** Карты, которыми бот не имеет права давить игрока. */
-function botForbiddenCard(id: string, level: number): boolean {
+function botForbiddenCard(
+  id: string,
+  level: number,
+  school?: School,
+): boolean {
   // Камни маны — всё ещё не с низких уровней
   if (id === "mana_stones") return level < 22;
   // «Доп. карта» — раньше, чтобы бот не задыхался без добора
   if (id === "extra_card") return level < 10;
+  // Некромант с «атакой нежити» убивает свою же армию — в колоду смерти не кладём.
+  if (id === "undead_strike" && school === "death") return true;
   return false;
+}
+
+/**
+ * Прокачка карт бота по уровню оракула.
+ * До ~8 всё L1; дальше часть колоды L2, на высоких — иногда L3.
+ */
+export function botCardUpgradesFor(
+  level: number,
+  deck: string[],
+  rng: () => number,
+): Record<string, number> {
+  const lv = Math.max(1, level);
+  const out: Record<string, number> = {};
+  const uniq = [...new Set(deck)];
+  for (const id of uniq) {
+    let up = 1;
+    if (lv >= 10 && rng() < Math.min(0.55, 0.18 + lv * 0.012)) up = 2;
+    if (lv >= 22 && up >= 2 && rng() < Math.min(0.35, 0.08 + (lv - 22) * 0.01)) {
+      up = 3;
+    }
+    if (up > 1) out[id] = up;
+  }
+  return out;
 }
 
 /**
@@ -214,7 +245,7 @@ export function botPoolForLevel(level: number, school: School): string[] {
   const allowOff = offFactionMixRatio(level) > 0;
   return CARDS.filter((c) => {
     if (c.kind !== "creature" && c.kind !== "spell") return false;
-    if (botForbiddenCard(c.id, level)) return false;
+    if (botForbiddenCard(c.id, level, school)) return false;
     const t = c.unitLevel ?? 1;
     if (t < 1 || t > maxTier) return false;
     if (isOwnOrNeutral(school, c.school)) return true;
@@ -251,7 +282,7 @@ function fillDeckEarlyVaried(
   const tierOk = (id: string) => {
     try {
       const t = getCard(id).unitLevel ?? 1;
-      return t >= 1 && t <= maxTier && !botForbiddenCard(id, level);
+      return t >= 1 && t <= maxTier && !botForbiddenCard(id, level, faction);
     } catch {
       return false;
     }
@@ -372,7 +403,7 @@ export function botDeckForLevel(
       (c) =>
         (c.unitLevel ?? 1) === 1 &&
         (c.school === faction || c.school === "neutral") &&
-        !botForbiddenCard(c.id, level),
+        !botForbiddenCard(c.id, level, faction),
     ).map((c) => c.id);
     return fillDeckAggressive(
       fallback.length ? fallback : ["hero_mana"],
@@ -523,7 +554,7 @@ function fillDeckAggressive(
     .filter((id) => {
       try {
         if (getCard(id).kind !== "spell") return false;
-        if (botForbiddenCard(id, level)) return false;
+        if (botForbiddenCard(id, level, faction)) return false;
         if (id === "hero_mana" || id === "extra_card" || id === "mana_stones") {
           return false;
         }
@@ -550,14 +581,16 @@ function fillDeckAggressive(
   let ramp = rampIdsForLevel(level, maxTier).filter((id) => {
     try {
       getCard(id);
-      if (botForbiddenCard(id, level)) return false;
+      if (botForbiddenCard(id, level, faction)) return false;
       return cardTier(id) <= maxTier;
     } catch {
       return false;
     }
   });
   if (persona === "ramp" && level >= 8) {
-    ramp = [...ramp, "hero_mana"].filter((id) => !botForbiddenCard(id, level));
+    ramp = [...ramp, "hero_mana"].filter(
+      (id) => !botForbiddenCard(id, level, faction),
+    );
   }
   if (persona === "aggro" || persona === "swarm") {
     ramp = ramp.slice(0, 1);
@@ -567,7 +600,7 @@ function fillDeckAggressive(
   const counts: Record<string, number> = {};
   const push = (id: string) => {
     if (out.length >= target) return false;
-    if (botForbiddenCard(id, level)) return false;
+    if (botForbiddenCard(id, level, faction)) return false;
     if (cardTier(id) > maxTier) return false;
     const max = maxCopiesForCard(id);
     if ((counts[id] ?? 0) >= max) return false;
@@ -732,5 +765,6 @@ export function rollBotOpponent(
   const school = getHero(heroId).faction;
   const deck = botDeckForLevel(botLevel, school, { seed, persona });
   const skills = botSkillsFor(school, botLevel, rng);
-  return { seed, persona, heroId, deck, level: botLevel, skills };
+  const cardUpgrades = botCardUpgradesFor(botLevel, deck, rng);
+  return { seed, persona, heroId, deck, level: botLevel, skills, cardUpgrades };
 }

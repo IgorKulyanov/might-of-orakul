@@ -1095,6 +1095,13 @@ export function createBattle(
     enemyCards: enemyDeck.length,
   });
   applyOracleSkillBattleStart(battle);
+  // Ход 1 у первого: стартовая мана уже = «прирост хода 1», добор не нужен.
+  // Ставим ownTurnIndex=1 и тикаем только пассивы (прилив/хил считают СВОИ ходы).
+  const first = battle[firstActive];
+  const second = firstActive === "you" ? battle.enemy : battle.you;
+  first.ownTurnIndex = 1;
+  second.ownTurnIndex = 0;
+  tickOracleSkillPassivesStart(first, second, 1, battle.log);
   return battle;
 }
 
@@ -5524,10 +5531,18 @@ function tickBerserk(
 
 function beginTurn(
   p: PlayerState,
-  turn: number,
+  _roundTurn: number,
   log: string[],
-  opts?: { skipPoison?: boolean; calm?: boolean; state?: BattleState },
+  opts?: {
+    skipPoison?: boolean;
+    calm?: boolean;
+    state?: BattleState;
+    skipDraw?: boolean;
+  },
 ): void {
+  // Счётчик именно ходов ЭТОГО оракула (не «ты/я/ты» полуходы).
+  p.ownTurnIndex = (p.ownTurnIndex ?? 0) + 1;
+  const ownTurn = p.ownTurnIndex;
   // «Увидеть руку N ходов»: тик в начале СВОЕГО следующего хода,
   // чтобы N=1 хватало досмотреть ход врага (не гасло при конце хода каста).
   if (p.revealEnemyHandTurns > 0) {
@@ -5564,8 +5579,10 @@ function beginTurn(
   if (p.skipManaGrowth) {
     p.skipManaGrowth = false;
     log.unshift(`${p.name}: затишье — без прироста маны`);
+  } else if ((p.oracleSkillsMutedTurns ?? 0) > 0) {
+    log.unshift(`${p.name}: адские наручники — без прироста маны`);
   } else {
-    growMana(p, turn);
+    growMana(p, ownTurn);
   }
   tickLeprechaun(p, log);
   tickVelesAura(p, log);
@@ -5582,9 +5599,9 @@ function beginTurn(
   tickSchoolManaAura(p, log);
   if (opts?.state) {
     const foe = p.id === "you" ? opts.state.enemy : opts.state.you;
-    tickOracleSkillPassivesStart(p, foe, turn, log);
+    tickOracleSkillPassivesStart(p, foe, ownTurn, log);
   }
-  draw(p, 1, opts?.state);
+  if (!opts?.skipDraw) draw(p, 1, opts?.state);
   if (p.bonusDrawTurns > 0) {
     draw(p, 1, opts?.state);
     p.bonusDrawTurns -= 1;
@@ -6002,14 +6019,30 @@ function aiScoreSpell(
         break;
       }
       case "damage_undead": {
-        let n = 0;
-        for (const side of [me, foe]) {
-          for (const s of side.slots) {
-            if (s && getCard(s.cardId).school === "death") n += 1;
-          }
+        // Бьёт ВСЮ нежить на поле — своих тоже. Некроманту почти всегда вред.
+        let foeHit = 0;
+        let foeKill = 0;
+        let myHit = 0;
+        let myKill = 0;
+        let myValue = 0;
+        for (const s of foe.slots) {
+          if (!s || getCard(s.cardId).school !== "death") continue;
+          foeHit += 1;
+          const dealt = Math.min(s.health, eff.amount);
+          if (s.health <= eff.amount) foeKill += 1;
+          void dealt;
         }
-        if (n === 0) score -= 40;
-        else score += n * 6 + eff.amount;
+        for (const s of me.slots) {
+          if (!s || getCard(s.cardId).school !== "death") continue;
+          myHit += 1;
+          myValue += s.attack * 3 + s.health * 2;
+          if (s.health <= eff.amount) myKill += 1;
+        }
+        if (foeHit === 0 && myHit === 0) score -= 40;
+        else {
+          score += foeHit * 6 + foeKill * 14 + eff.amount;
+          score -= myHit * 18 + myKill * 40 + Math.min(50, myValue);
+        }
         break;
       }
       case "draw":

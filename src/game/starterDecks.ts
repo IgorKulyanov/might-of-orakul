@@ -99,7 +99,6 @@ export function allStarterCardIds(): string[] {
     "motardo",
     "extra_card",
     "break_spell",
-    "undead_strike",
     "antidote",
     "clear_sky",
     "hell_cuffs",

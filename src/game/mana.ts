@@ -59,8 +59,11 @@ export function startingManaPool(
  * — equalManaGrowth (искатель на тропах): все школы только через ход, без «своей».
  */
 export function growMana(p: PlayerState, turn: number, cap = 10): void {
+  const muted = (p.oracleSkillsMutedTurns ?? 0) > 0;
   const foreignTick = turn > 0 && turn % 2 === 0;
   if (p.equalManaGrowth) {
+    // Наручники глушат и этот «равный» прирост — умения оракула молчат.
+    if (muted) return;
     if (!foreignTick) return;
     for (const f of FACTIONS) {
       const cur = Number(p.mana[f]) || 0;
@@ -70,13 +73,16 @@ export function growMana(p: PlayerState, turn: number, cap = 10): void {
   }
   const load = p.oracleSkillLoadout ?? [];
   const hasSchoolMana =
-    load.length === 0 ||
-    load.includes(`${p.faction}_school_mana`) ||
-    load.includes("school_mana");
+    !muted &&
+    (load.length === 0 ||
+      load.includes(`${p.faction}_school_mana`) ||
+      load.includes("school_mana"));
   for (const f of FACTIONS) {
     if (f === p.faction) {
+      // Пассив «мана школы» — тоже умение; под наручниками не растёт.
       if (!hasSchoolMana) continue;
-    } else if (!foreignTick) {
+    } else if (!foreignTick || muted) {
+      // Под наручниками чужие школы тоже не качаем — полный сайленс.
       continue;
     }
     const cur = Number(p.mana[f]) || 0;

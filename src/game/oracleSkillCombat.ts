@@ -251,6 +251,10 @@ function clearPoisonBurn(u: { statuses: { type: string }[] }): void {
   u.statuses = u.statuses.filter((s) => s.type !== "poison" && s.type !== "burn");
 }
 
+function skillsLive(p: PlayerState): boolean {
+  return (p.oracleSkillsMutedTurns ?? 0) <= 0;
+}
+
 /** Урон оракулу: мокрая броня / жёсткость / второй шанс / последний вздох. */
 export function hurtOracle(p: PlayerState, raw: number, log: string[]): number {
   let dmg = Math.max(0, Math.floor(raw));
@@ -273,14 +277,14 @@ export function hurtOracle(p: PlayerState, raw: number, log: string[]): number {
     }
   }
 
-  if (hasEquippedSkill(p, "wet_armor") && !p.oracleWetArmorUsed) {
+  if (skillsLive(p) && hasEquippedSkill(p, "wet_armor") && !p.oracleWetArmorUsed) {
     p.oracleWetArmorUsed = true;
     const next = Math.floor(dmg / 2);
     if (next < dmg) log.unshift(`${p.name}: мокрая броня — урон −50%`);
     dmg = next;
   }
 
-  if (hasEquippedSkill(p, "tough") && !p.oracleToughUsed) {
+  if (skillsLive(p) && hasEquippedSkill(p, "tough") && !p.oracleToughUsed) {
     p.oracleToughUsed = true;
     const next = Math.max(0, dmg - 1);
     if (next < dmg) log.unshift(`${p.name}: жёсткость — удар −1`);
@@ -289,7 +293,7 @@ export function hurtOracle(p: PlayerState, raw: number, log: string[]): number {
 
   if (dmg <= 0) return 0;
 
-  if (p.hp - dmg <= 0 && !p.oracleSecondChanceUsed) {
+  if (skillsLive(p) && p.hp - dmg <= 0 && !p.oracleSecondChanceUsed) {
     const second = hasEquippedSkill(p, "second_chance");
     const lastBreath =
       hasEquippedSkill(p, "last_breath") && (p.graveyard?.length ?? 0) > 0;
@@ -612,12 +616,13 @@ export function onUnitKilled(
   const foe = state.enemy;
   // Жатва: любой труп → +1 HP владельцу жатвы (оба могут иметь)
   for (const p of [you, foe]) {
+    if (!skillsLive(p)) continue;
     if (hasEquippedSkill(p, "harvest")) {
       p.hp = Math.min(p.maxHp, p.hp + 1);
       state.log = [`${p.name}: жатва +1 HP`, ...state.log].slice(0, 14);
     }
   }
-  if (deadSide === "you") {
+  if (deadSide === "you" && skillsLive(you)) {
     if (hasEquippedSkill(you, "death_mana")) {
       you.mana.death = (you.mana.death ?? 0) + 1;
       state.log = [`${you.name}: смерть → +1 мана смерти`, ...state.log].slice(
@@ -626,7 +631,7 @@ export function onUnitKilled(
       );
     }
   }
-  if (deadSide === "enemy") {
+  if (deadSide === "enemy" && skillsLive(you)) {
     if (hasEquippedSkill(you, "scythe") || hasEquippedSkill(you, "kill_spark")) {
       foe.hp -= 1;
       state.log = [
@@ -646,14 +651,15 @@ export function tickOracleSkillPassivesStart(
   turn: number,
   log: string[],
 ): void {
-  // Тихий хил / корни: каждый 2-й ход
+  if (!skillsLive(p)) return;
+  // Тихий хил / корни: каждый 2-й СВОЙ ход хозяина
   if (turn > 0 && turn % 2 === 0) {
     if (hasEquippedSkill(p, "quiet_heal") || hasEquippedSkill(p, "roots")) {
       p.hp = Math.min(p.maxHp, p.hp + 1);
       log.unshift(`${p.name}: тихий хил/корни +1 HP`);
     }
   }
-  // Запас маны / прилив / тление: каждый 3-й ход
+  // Запас маны / прилив / тление: каждый 3-й СВОЙ ход хозяина
   if (turn > 0 && turn % 3 === 0) {
     if (hasEquippedSkill(p, "mana_drip") || hasEquippedSkill(p, "tide")) {
       p.mana[p.faction] = (p.mana[p.faction] ?? 0) + 1;
@@ -672,6 +678,10 @@ export function tickOracleSkillPassivesEnd(
   p: PlayerState,
   log: string[],
 ): void {
+  if (!skillsLive(p)) {
+    p.oracleActiveUsedThisTurn = false;
+    return;
+  }
   const allies = p.slots.filter(Boolean).length;
   if (hasEquippedSkill(p, "aura_heal") && allies >= 2) {
     p.hp = Math.min(p.maxHp, p.hp + 1);

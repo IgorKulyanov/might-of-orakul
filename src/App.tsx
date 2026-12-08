@@ -2713,6 +2713,7 @@ export default function App() {
         yourLevel={level}
         enemyLevel={foeLv}
         cardUpgrades={owned.cardUpgrades}
+        enemyCardUpgrades={bot.cardUpgrades}
         oracleSkills={owned.oracleSkillLoadout}
         enemyOracleSkills={bot.skills}
         aiPersona={bot.persona}
@@ -2835,7 +2836,7 @@ export default function App() {
     const enemyDeck = npc ? bot!.deck : snap.deck;
     const enemyHeroId = npc ? bot!.heroId : snap.heroId;
     const enemySkills = npc ? bot!.skills : snap.oracleSkills;
-    const enemyUpgrades = npc ? undefined : snap.cardUpgrades;
+    const enemyUpgrades = npc ? bot!.cardUpgrades : snap.cardUpgrades;
     return (
       <Battle
         key={`war-${warBattle.battleId}`}

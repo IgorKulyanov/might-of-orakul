@@ -424,6 +424,11 @@ export interface PlayerState {
   muteRangedTurns: number;
   /** Адские наручники / затишье: умения оракула молчат столько своих ходов. */
   oracleSkillsMutedTurns?: number;
+  /**
+   * Счётчик СВОИХ ходов (1 на первый beginTurn владельца).
+   * Пассивы «каждый N-й ход» считают только его, не чужие полуходы.
+   */
+  ownTurnIndex?: number;
   /** Затишье ур.2+: этот игрок не получает прирост маны на следующий beginTurn. */
   skipManaGrowth?: boolean;
   /**
