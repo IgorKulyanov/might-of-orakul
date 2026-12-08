@@ -9,14 +9,10 @@ import {
   WAR_ACTION_REGEN_MS,
   WAR_BATTLE_LOCK_MS,
   WAR_CHALLENGE_MS,
-  WAR_DAILY_CYCLE_MS,
   WAR_DAILY_GOLD_CENTER_NODE,
-  WAR_DAILY_GOLD_FULL_SECTOR,
-  WAR_DAILY_GOLD_GARRISON_BONUS,
   WAR_DAILY_GOLD_PER_NODE,
   WAR_NODES,
   getWarNode,
-  SECTOR_NODE_IDS,
   warGarrisonCap,
 } from "./warMapData.js";
 
@@ -102,7 +98,7 @@ function ensureWar(db) {
       snapshots: {},
       actions: {},
       battles: {},
-      nextDailyAt: nowMs() + WAR_DAILY_CYCLE_MS,
+      nextDailyAt: nextMidnightMoscowMs(),
     };
   }
   const w = db.factionWar;
@@ -111,7 +107,7 @@ function ensureWar(db) {
   if (!w.snapshots) w.snapshots = {};
   if (!w.actions) w.actions = {};
   if (!w.battles) w.battles = {};
-  if (!w.nextDailyAt) w.nextDailyAt = nowMs() + WAR_DAILY_CYCLE_MS;
+  if (!w.nextDailyAt) w.nextDailyAt = nextMidnightMoscowMs();
 
   for (const [id, meta] of WAR_NODES) {
     if (!w.nodes[id]) {
@@ -705,95 +701,102 @@ export function warBuyAction(db, user) {
   };
 }
 
-function factionOwnsFullSector(w, faction, sector) {
-  const ids = SECTOR_NODE_IDS[sector] || [];
-  if (!ids.length) return false;
-  return ids.every((id) => w.nodes[id]?.owner === faction);
+/** Следующая 00:00 по Москве (Europe/Moscow). */
+function nextMidnightMoscowMs(from = nowMs()) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Europe/Moscow",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    })
+      .formatToParts(new Date(from))
+      .filter((p) => p.type !== "literal")
+      .map((p) => [p.type, p.value]),
+  );
+  let y = Number(parts.year);
+  let mo = Number(parts.month);
+  let da = Number(parts.day) + 1;
+  // Нормализуем через Date.UTC + фиксированный offset Москвы (+03, без DST).
+  const next = Date.parse(
+    `${y}-${String(mo).padStart(2, "0")}-${String(da).padStart(2, "0")}T00:00:00+03:00`,
+  );
+  if (!Number.isFinite(next) || next <= from) {
+    return from + 24 * 60 * 60 * 1000;
+  }
+  return next;
 }
 
+/**
+ * Казна 00:00: за каждую точку фракции 50 (центр 100) —
+ * каждому игроку, который СЕЙЧАС стоит хоть на одной точке.
+ * Выбитый и нигде не стоящий — 0.
+ */
 function maybeDailyPayout(db, w) {
   const now = nowMs();
-  if (now < (w.nextDailyAt || 0)) return;
-  // Выплата один раз за цикл.
-  w.nextDailyAt = now + WAR_DAILY_CYCLE_MS;
+  if (!w.nextDailyAt) w.nextDailyAt = nextMidnightMoscowMs(now);
+  if (now < w.nextDailyAt) return;
+  w.nextDailyAt = nextMidnightMoscowMs(now);
 
-  /** @type {Map<string, number>} */
-  const goldByUser = new Map();
-  /** @type {Map<string, number>} */
-  const factionNodeGold = new Map();
+  /** @type {Map<string, number>} faction -> gold from nodes */
+  const factionGold = new Map();
+  /** @type {Map<string, {nodes: number, centers: number}>} */
+  const factionStats = new Map();
 
   for (const [nodeId, st] of Object.entries(w.nodes)) {
     const owner = st?.owner;
     if (!owner) continue;
     const meta = getWarNode(nodeId);
-    let add = WAR_DAILY_GOLD_PER_NODE;
-    if (meta?.kind === "center") add = WAR_DAILY_GOLD_CENTER_NODE;
-    factionNodeGold.set(owner, (factionNodeGold.get(owner) || 0) + add);
+    const isCenter = meta?.kind === "center";
+    const add = isCenter ? WAR_DAILY_GOLD_CENTER_NODE : WAR_DAILY_GOLD_PER_NODE;
+    factionGold.set(owner, (factionGold.get(owner) || 0) + add);
+    const stRow = factionStats.get(owner) || { nodes: 0, centers: 0 };
+    if (isCenter) stRow.centers += 1;
+    else stRow.nodes += 1;
+    factionStats.set(owner, stRow);
   }
 
-  for (const faction of factionNodeGold.keys()) {
-    let bonus = 0;
-    for (const sector of ["north", "west", "east", "southwest", "southeast"]) {
-      if (factionOwnsFullSector(w, faction, sector)) {
-        bonus += WAR_DAILY_GOLD_FULL_SECTOR;
-      }
-    }
-    if (bonus) {
-      factionNodeGold.set(
-        faction,
-        (factionNodeGold.get(faction) || 0) + bonus,
-      );
-    }
-  }
-
-  // Личный бонус гарнизона.
+  /** Кто реально стоит на карте (не NPC). */
+  /** @type {Set<string>} */
+  const stationed = new Set();
   for (const list of Object.values(w.garrison)) {
-    for (const m of list) {
-      if (m.kind === "npc") continue;
-      goldByUser.set(
-        m.userId,
-        (goldByUser.get(m.userId) || 0) + WAR_DAILY_GOLD_GARRISON_BONUS,
-      );
+    for (const m of list || []) {
+      if (!m || m.kind === "npc") continue;
+      const uid = String(m.userId || "");
+      if (uid) stationed.add(uid);
     }
   }
 
-  // Фракционное золото — поровну между игроками фракции в гарнизонах (или всем с homeFaction).
-  /** @type {Map<string, string[]>} */
-  const membersByFaction = new Map();
   for (const u of db.users) {
+    const uid = String(u.id || "");
+    if (!uid || !stationed.has(uid)) continue;
     const f = playerFaction(u);
     if (!f) continue;
-    if (!membersByFaction.has(f)) membersByFaction.set(f, []);
-    membersByFaction.get(f).push(u.id);
-  }
-
-  for (const [faction, total] of factionNodeGold) {
-    const members = membersByFaction.get(faction) || [];
-    if (!members.length || total <= 0) continue;
-    const share = Math.floor(total / members.length);
-    const rem = total - share * members.length;
-    members.forEach((uid, i) => {
-      goldByUser.set(
-        uid,
-        (goldByUser.get(uid) || 0) + share + (i === 0 ? rem : 0),
-      );
-    });
-  }
-
-  for (const [uid, gold] of goldByUser) {
+    const gold = factionGold.get(f) || 0;
     if (gold <= 0) continue;
-    const u = db.users.find((x) => x.id === uid);
-    if (!u) continue;
     if (!u.owned || typeof u.owned !== "object") continue;
     u.owned.gold = Math.min(
       5_000_000,
       Math.max(0, Math.floor(Number(u.owned.gold) || 0) + gold),
     );
+    const stats = factionStats.get(f) || { nodes: 0, centers: 0 };
+    const bits = [];
+    if (stats.nodes) bits.push(`${stats.nodes}×${WAR_DAILY_GOLD_PER_NODE}`);
+    if (stats.centers) {
+      bits.push(`${stats.centers}×${WAR_DAILY_GOLD_CENTER_NODE} (центр)`);
+    }
     pushMail(u, {
       from: "Война фракций",
       subject: "Суточное золото за удержание",
-      body: `Твоя фракция и гарнизон принесли ${gold} золота за сутки удержания.`,
-      gold: 0, // уже начислено в owned
+      body:
+        `Фракция держит: ${bits.join(" + ") || "0"}. ` +
+        `Тебе +${gold} золота (ты стоишь на карте). ` +
+        `Кто выбит и нигде не стоит — без выплаты.`,
+      gold: 0,
     });
   }
 }

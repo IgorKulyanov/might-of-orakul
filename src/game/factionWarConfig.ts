@@ -18,19 +18,13 @@ export const WAR_GARRISON_CAP = 12;
 /** Цитадель / центр — без лимита (маркер для UI). */
 export const WAR_GARRISON_CAP_CITADEL = Number.POSITIVE_INFINITY;
 
-/** Суточное золото за удержанную точку (фракции). */
-export const WAR_DAILY_GOLD_PER_NODE = 8;
+/** Суточное золото за обычную точку фракции (каждому, кто стоит на карте). */
+export const WAR_DAILY_GOLD_PER_NODE = 50;
 
-/** Бонус фракции за полный сектор (все 9 точек). */
-export const WAR_DAILY_GOLD_FULL_SECTOR = 40;
+/** Суточное золото за центральную точку. */
+export const WAR_DAILY_GOLD_CENTER_NODE = 100;
 
-/** Бонус за удержанную точку центра. */
-export const WAR_DAILY_GOLD_CENTER_NODE = 14;
-
-/** Личная надбавка, если стоишь в гарнизоне в момент тика. */
-export const WAR_DAILY_GOLD_GARRISON_BONUS = 12;
-
-/** Интервал суточной выплаты, мс. */
+/** Интервал суточной выплаты, мс (якорь — 00:00 Москва). */
 export const WAR_DAILY_CYCLE_MS = 24 * 60 * 60 * 1000;
 
 /** Фон карты. */

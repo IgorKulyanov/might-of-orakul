@@ -129,10 +129,10 @@ export function warGarrisonCap(kind) {
 export const WAR_ACTION_MAX = 3;
 export const WAR_ACTION_REGEN_MS = 25 * 60 * 1000;
 export const WAR_DAILY_CYCLE_MS = 24 * 60 * 60 * 1000;
-export const WAR_DAILY_GOLD_PER_NODE = 8;
-export const WAR_DAILY_GOLD_FULL_SECTOR = 40;
-export const WAR_DAILY_GOLD_CENTER_NODE = 14;
-export const WAR_DAILY_GOLD_GARRISON_BONUS = 12;
+/** Обычная точка / цитадель / аванпост — каждому стоящему в гарнизоне. */
+export const WAR_DAILY_GOLD_PER_NODE = 50;
+/** Центральная точка. */
+export const WAR_DAILY_GOLD_CENTER_NODE = 100;
 export const WAR_BATTLE_LOCK_MS = 20 * 60 * 1000;
 /** Сколько ждём ответа онлайн-защитника на вызов. */
 export const WAR_CHALLENGE_MS = 30 * 1000;
