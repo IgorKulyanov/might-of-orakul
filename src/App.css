@@ -13121,30 +13121,34 @@ html.is-hand-dragging .oracle-folio {
   height: 100%;
   object-fit: contain;
   pointer-events: none;
-  /* Лёгкая тень + мягкий оттенок владельца — без ядовитых колец. */
-  filter:
-    drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7))
-    drop-shadow(0 0 1.5px color-mix(in srgb, var(--node, #8d99ae) 45%, transparent));
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.65));
 }
 
-.faction-war-node.is-front .faction-war-node-icon {
-  filter:
-    drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7))
-    drop-shadow(0 0 2px rgba(212, 163, 115, 0.55));
+/* Тонкое кольцо владельца: цвет фракции, слегка прозрачное. */
+.faction-war-node-ring {
+  position: absolute;
+  inset: -1px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--node, #8d99ae) 55%, transparent);
+  box-shadow: none;
+  pointer-events: none;
+  opacity: 0.85;
 }
 
-.faction-war-node.is-selected .faction-war-node-icon {
-  filter:
-    drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75))
-    drop-shadow(0 0 3px rgba(255, 255, 255, 0.65));
-  transform: scale(1.06);
+.faction-war-node.is-front .faction-war-node-ring {
+  border-color: color-mix(in srgb, #c4a574 50%, transparent);
+  opacity: 0.9;
 }
 
-.faction-war-node.is-place-pick .faction-war-node-icon,
-.faction-war-node.is-debug-pick .faction-war-node-icon {
-  filter:
-    drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75))
-    drop-shadow(0 0 3px rgba(255, 0, 110, 0.55));
+.faction-war-node.is-selected .faction-war-node-ring {
+  border-width: 2px;
+  border-color: color-mix(in srgb, #fff 70%, var(--node, #8d99ae));
+  opacity: 1;
+}
+
+.faction-war-node.is-place-pick .faction-war-node-ring,
+.faction-war-node.is-debug-pick .faction-war-node-ring {
+  border-color: color-mix(in srgb, #ff006e 55%, transparent);
 }
 
 .faction-war-node.is-placing {
@@ -13212,6 +13216,11 @@ html.is-hand-dragging .oracle-folio {
 .faction-war-node.is-far.is-center {
   width: 1.85rem;
   height: 1.85rem;
+}
+
+.faction-war-node.is-far .faction-war-node-ring {
+  inset: 0;
+  border-width: 1px;
 }
 
 .faction-war-node.is-far .faction-war-node-badge {

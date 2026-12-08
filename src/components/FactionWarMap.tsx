@@ -824,6 +824,7 @@ export function FactionWarMap({
                     alt=""
                     draggable={false}
                   />
+                  <span className="faction-war-node-ring" aria-hidden />
                   {!placeMode ? (
                     <span className="faction-war-node-badge">{gCount}</span>
                   ) : null}
