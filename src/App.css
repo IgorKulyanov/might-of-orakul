@@ -13121,38 +13121,30 @@ html.is-hand-dragging .oracle-folio {
   height: 100%;
   object-fit: contain;
   pointer-events: none;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75));
+  /* Лёгкая тень + мягкий оттенок владельца — без ядовитых колец. */
+  filter:
+    drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7))
+    drop-shadow(0 0 1.5px color-mix(in srgb, var(--node, #8d99ae) 45%, transparent));
 }
 
-.faction-war-node-ring {
-  position: absolute;
-  inset: -2px;
-  border-radius: 50%;
-  border: 2px solid color-mix(in srgb, var(--node, #8d99ae) 85%, #fff);
-  box-shadow:
-    0 0 0 1px rgba(0, 0, 0, 0.45),
-    0 0 10px color-mix(in srgb, var(--node, #8d99ae) 55%, transparent);
-  pointer-events: none;
+.faction-war-node.is-front .faction-war-node-icon {
+  filter:
+    drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7))
+    drop-shadow(0 0 2px rgba(212, 163, 115, 0.55));
 }
 
-.faction-war-node.is-front .faction-war-node-ring {
-  border-color: #f4a261;
-  box-shadow:
-    0 0 0 2px #f4a261,
-    0 0 14px rgba(244, 162, 97, 0.75);
+.faction-war-node.is-selected .faction-war-node-icon {
+  filter:
+    drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75))
+    drop-shadow(0 0 3px rgba(255, 255, 255, 0.65));
+  transform: scale(1.06);
 }
 
-.faction-war-node.is-selected .faction-war-node-ring {
-  border-color: #fff;
-  box-shadow:
-    0 0 0 3px #fff,
-    0 0 16px var(--node, #8d99ae);
-}
-
-.faction-war-node.is-place-pick .faction-war-node-ring,
-.faction-war-node.is-debug-pick .faction-war-node-ring {
-  border-color: #ff006e;
-  box-shadow: 0 0 0 3px #ff006e, 0 0 18px #ff006e;
+.faction-war-node.is-place-pick .faction-war-node-icon,
+.faction-war-node.is-debug-pick .faction-war-node-icon {
+  filter:
+    drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75))
+    drop-shadow(0 0 3px rgba(255, 0, 110, 0.55));
 }
 
 .faction-war-node.is-placing {
@@ -13220,11 +13212,6 @@ html.is-hand-dragging .oracle-folio {
 .faction-war-node.is-far.is-center {
   width: 1.85rem;
   height: 1.85rem;
-}
-
-.faction-war-node.is-far .faction-war-node-ring {
-  inset: -1px;
-  border-width: 1.5px;
 }
 
 .faction-war-node.is-far .faction-war-node-badge {
