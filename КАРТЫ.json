@@ -1335,14 +1335,14 @@
       "manaCost": {
         "water": 2
       },
-      "text": "10 урона одному вражескому существу.",
+      "text": "7 урона одному вражескому существу (Ур.1). Ур.2 — 10, Ур.3 — 14.",
       "rarity": "common",
       "premium": false,
       "art": "заклинания/ледяная ловушка.jpg",
       "spellEffects": [
         {
           "type": "damage_unit",
-          "amount": 10
+          "amount": 7
         }
       ],
       "priceGold": 43,

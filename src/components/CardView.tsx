@@ -528,37 +528,45 @@ export function CardView({
                       </>
                     )}
                   </p>
-                  {c.text ? <p className="card-desc-text">{c.text}</p> : null}
-                  {!hideUpgradePlan
-                    ? (() => {
-                        const plan = upgradePlanFor(c.id);
-                        const cur =
-                          upgradeLevel != null && upgradeLevel >= 1
-                            ? upgradeLevel
-                            : 1;
-                        const tone =
-                          cur >= 3
-                            ? "is-lv-3"
-                            : cur === 2
-                              ? "is-lv-2"
-                              : "is-lv-1";
-                        if (!plan) return null;
-                        const face = creatureFaceStats(c.id, cur);
-                        const skill = syncPlanStatNumbers(
-                          upgradePlanBody(c.id, cur),
-                          face.atk,
-                          face.hp,
-                        );
-                        if (!skill) return null;
-                        return (
-                          <p className={`card-desc-level ${tone}`}>
-                            <span className="card-desc-level-line">
-                              Ур.{cur} — {skill}
-                            </span>
-                          </p>
-                        );
-                      })()
-                    : null}
+                  {(() => {
+                    // В бою hideUpgradePlan прятал план — оставался старый JSON-текст
+                    // (у ловушки «10», это L2), а била цифра уровня. Всегда показываем
+                    // факт текущего Ур.N; сырой c.text — только если плана нет.
+                    const plan = upgradePlanFor(c.id);
+                    const cur =
+                      upgradeLevel != null && upgradeLevel >= 1
+                        ? upgradeLevel
+                        : 1;
+                    if (!plan) {
+                      return c.text ? (
+                        <p className="card-desc-text">{c.text}</p>
+                      ) : null;
+                    }
+                    const tone =
+                      cur >= 3
+                        ? "is-lv-3"
+                        : cur === 2
+                          ? "is-lv-2"
+                          : "is-lv-1";
+                    const face = creatureFaceStats(c.id, cur);
+                    const skill = syncPlanStatNumbers(
+                      upgradePlanBody(c.id, cur),
+                      face.atk,
+                      face.hp,
+                    );
+                    if (!skill) {
+                      return c.text ? (
+                        <p className="card-desc-text">{c.text}</p>
+                      ) : null;
+                    }
+                    return (
+                      <p className={`card-desc-level ${tone}`}>
+                        <span className="card-desc-level-line">
+                          Сейчас Ур.{cur} — {skill}
+                        </span>
+                      </p>
+                    );
+                  })()}
                   {!hideUpgradePlan
                     ? (() => {
                         const plan = upgradePlanFor(c.id);
