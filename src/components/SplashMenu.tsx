@@ -36,8 +36,6 @@ const SPLASH_SLIDES = [
 
 const SLIDE_MS = 7000;
 
-type Panel = "root";
-
 type Props = {
   onSolo: () => void;
   onArena: () => void;
