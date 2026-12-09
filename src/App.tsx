@@ -11,6 +11,11 @@ import {
   trackCampaignClearedForDailies,
 } from "./game/dailies";
 import {
+  clearOpenDailyFight,
+  markOpenDailyFight,
+  resolveAbandonedDailyFight,
+} from "./game/dailyFightGuard";
+import {
   syncLifetimeFromOwned,
   trackLifetimeTrailCleared,
 } from "./game/lifetimeQuests";
@@ -960,7 +965,11 @@ export default function App() {
   const [user, setUser] = useState<ApiUser | null>(() => getCachedUser());
   const [screen, setScreen] = useState<Screen>("menu");
   const [owned, setOwned] = useState<OwnedState>(() => loadOwned());
-  const [campaign, setCampaign] = useState<CampaignState>(() => loadCampaign());
+  const [campaign, setCampaign] = useState<CampaignState>(() => {
+    // Брошенный бой тропы/арены (закрыл вкладку) = поражение на сегодня.
+    resolveAbandonedDailyFight();
+    return loadCampaign();
+  });
   const [campaignNode, setCampaignNode] = useState(1);
   const [arena, setArena] = useState<ArenaState>(() => loadArena());
   const [arenaRound, setArenaRound] = useState(1);
@@ -1976,6 +1985,7 @@ export default function App() {
     const isCampaign = screenRef.current === "battle_campaign";
     const isArena = screenRef.current === "battle_arena";
     const isPvp = screenRef.current === "battle_pvp";
+    if (isCampaign || isArena) clearOpenDailyFight();
     const fledPvp = isPvp && pvpFledRef.current;
     if (fledPvp) pvpFledRef.current = false;
     const runForfeit = runForfeitRef.current;
@@ -2795,6 +2805,7 @@ export default function App() {
           setBotSeed(freshBotSeed());
           unlockSfx();
           void startBattleMusic();
+          markOpenDailyFight("campaign");
           setScreen("battle_campaign");
         }}
       />
@@ -2814,6 +2825,7 @@ export default function App() {
           setBotSeed(freshBotSeed());
           unlockSfx();
           void startBattleMusic();
+          markOpenDailyFight("arena");
           setScreen("battle_arena");
         }}
         onResetRun={
