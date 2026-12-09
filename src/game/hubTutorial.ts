@@ -4,8 +4,7 @@ export type HubTutorialScreen =
   | "menu"
   | "collection"
   | "cabinet"
-  | "dailies"
-  | "daily_missions";
+  | "dailies";
 
 export type HubTutorialTip = {
   id: string;
@@ -81,14 +80,14 @@ export const HUB_TUTORIAL_TIPS: HubTutorialTip[] = [
     screen: "menu",
     target: "hub-dailies",
     title: "Ежедневные миссии",
-    body: "Короткий круг дня: задания, тропа и арена. Закрой 3/3 — день выполнен.",
+    body: "Здесь задания дня, тропа испытаний и арена. За цели дают золото, опыт и алмазы.",
   },
   {
     id: "dailies-panel",
-    screen: "daily_missions",
+    screen: "dailies",
     target: "hub-dailies-panel",
-    title: "Круг дня",
-    body: "Три шага и печать дня. Тропа и арена платят сами — тут ритуал «сегодня закрыто».",
+    title: "Откуда алмазы",
+    body: "Алмазы: ежедневки, вехи тропы (10/15), арена и донат-пакеты в магазине. Золото: магазин карт, обмен алмазов, награды боёв.",
   },
 ];
 
