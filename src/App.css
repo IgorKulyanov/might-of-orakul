@@ -5175,41 +5175,14 @@ html.is-hand-dragging .oracle-folio {
   height: 100%;
   overflow: hidden;
   display: grid;
-  grid-template-rows: auto var(--hand-card-h);
+  grid-template-rows: var(--hand-card-h);
   gap: 0.15rem;
   align-content: end;
   justify-items: center;
 }
 
-.hand-label-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.35rem;
-  width: 100%;
-  min-height: 0.95em;
-}
-
-.hand-scroll-btns {
-  display: none;
-  align-items: center;
-  gap: 0.2rem;
-}
-
 .hand-scroll-rail {
   display: none;
-}
-
-.hand-scroll-btn {
-  min-width: 2.1rem;
-  min-height: 1.85rem;
-  padding: 0.15rem 0.45rem;
-  font-size: 1.25rem;
-  line-height: 1;
-  border-radius: 8px;
-  background: rgba(18, 14, 10, 0.88);
-  border: 1px solid rgba(232, 196, 120, 0.45);
-  color: #ffe7b0;
 }
 
 .hand,
@@ -5630,7 +5603,6 @@ html.is-hand-dragging .oracle-folio {
   }
 
   .row-label,
-  .hand-label,
   .grave-label {
     font-size: 0.58rem;
   }
@@ -5653,7 +5625,7 @@ html.is-hand-dragging .oracle-folio {
     overflow-x: auto;
     overflow-y: hidden;
     justify-items: stretch;
-    grid-template-rows: auto var(--hand-card-h) 1.45rem;
+    grid-template-rows: var(--hand-card-h) 1.45rem;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior-x: contain;
     padding-bottom: 0.1rem;
@@ -5661,7 +5633,7 @@ html.is-hand-dragging .oracle-folio {
 
   .hand-scroll-rail {
     display: block;
-    grid-row: 3;
+    grid-row: 2;
     height: 1.35rem;
     margin: 0 0.15rem;
     border-radius: 8px;
@@ -5683,23 +5655,6 @@ html.is-hand-dragging .oracle-folio {
       rgba(232, 196, 120, 0.16),
       rgba(232, 196, 120, 0.4),
       rgba(232, 196, 120, 0.16)
-    );
-  }
-
-  .hand-scroll-btns {
-    display: inline-flex;
-  }
-
-  .hand-label-row {
-    position: sticky;
-    left: 0;
-    z-index: 2;
-    padding: 0 0.1rem;
-    background: linear-gradient(
-      90deg,
-      rgba(12, 8, 5, 0.92),
-      rgba(12, 8, 5, 0.75) 70%,
-      transparent
     );
   }
 

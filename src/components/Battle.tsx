@@ -4942,37 +4942,6 @@ export function Battle({
           </div>
         </div>
         <div className="hand-zone" data-tut="hand" ref={handZoneRef}>
-          <div className="hand-label-row">
-            <div className="hand-label">Рука</div>
-            <div className="hand-scroll-btns" aria-label="Листать руку">
-              <button
-                type="button"
-                className="ghost hand-scroll-btn"
-                aria-label="Влево"
-                onClick={() => {
-                  handZoneRef.current?.scrollBy({
-                    left: -Math.max(120, (handZoneRef.current.clientWidth || 200) * 0.7),
-                    behavior: "smooth",
-                  });
-                }}
-              >
-                ‹
-              </button>
-              <button
-                type="button"
-                className="ghost hand-scroll-btn"
-                aria-label="Вправо"
-                onClick={() => {
-                  handZoneRef.current?.scrollBy({
-                    left: Math.max(120, (handZoneRef.current.clientWidth || 200) * 0.7),
-                    behavior: "smooth",
-                  });
-                }}
-              >
-                ›
-              </button>
-            </div>
-          </div>
           <div className={`hand ${actionBlocked ? "hand-locked" : ""}`}>
             {Array.from({ length: 7 }, (_, i) => {
               const id = state.you.hand[i];
