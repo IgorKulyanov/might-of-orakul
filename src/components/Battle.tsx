@@ -4060,7 +4060,13 @@ export function Battle({
                     : `Сработало в этом ходу: ${card.name}`
                 }
               >
-                <CardView cardId={sp.cardId} compact flippable />
+                <CardView
+                  cardId={sp.cardId}
+                  compact
+                  flippable
+                  upgradeLevel={upgradeLvFor(state, caster, sp.cardId)}
+                  hideUpgradePlan
+                />
                 {active ? (
                   <span className="linger-turns">
                     {sp.turnsLeft == null ? "∞" : `${sp.turnsLeft}х`}

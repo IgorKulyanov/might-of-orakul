@@ -724,7 +724,8 @@ function spellsAll(fails: QaFail[], ok: string[]): void {
           if (s.you.hp < 5) bad = `хил не прошёл, hp=${s.you.hp}`;
           break;
         case "ice_trap":
-          if ((s.enemy.slots[0]?.health ?? 0) !== enHp0 - 10) {
+          // L1 = 7 (spellNums), не устаревшие 10 из JSON≈L2
+          if ((s.enemy.slots[0]?.health ?? 0) !== enHp0 - 7) {
             bad = `урон по юниту ${enHp0}→${s.enemy.slots[0]?.health}`;
           }
           break;

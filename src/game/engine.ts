@@ -7700,6 +7700,7 @@ export function takeAiStep(
       ? occupiedSlots(foe)
       : undefined;
     const ownBefore = me.mana[me.faction] ?? 0;
+    const spellLv = battleUpgradeLevel(next, "enemy", id);
     applySpellEffects(
       next,
       me,
@@ -7709,6 +7710,18 @@ export function takeAiStep(
       next.log,
       linger ? { cardId: id } : undefined,
     );
+    {
+      const dmg = effects.find((e) => e.type === "damage_unit");
+      if (dmg && "amount" in dmg) {
+        next.log.unshift(
+          `Соперник: ${card.name} Ур.${spellLv} → ${dmg.amount} урона`,
+        );
+      } else {
+        next.log.unshift(
+          `Соперник: ${card.name}${spellLv > 1 ? ` (Ур.${spellLv})` : ""}`,
+        );
+      }
+    }
     if (id === "hero_mana" && (me.mana[me.faction] ?? 0) <= ownBefore) {
       addMana(me.mana, manaSchoolOf(me), 1);
       next.log.unshift(
@@ -7717,7 +7730,6 @@ export function takeAiStep(
     }
     noteResourceSpellPlay(next, me, id);
     if (!linger) addSpellEcho(next, me, foe, id, effects);
-    next.log.unshift(`Соперник: ${card.name}`);
     next.log = next.log.slice(0, 10);
     checkWinner(next);
     return {
