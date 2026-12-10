@@ -76,7 +76,7 @@ export function manaCostTotal(cost: ManaCost): number {
 }
 
 /** Сброс кэша браузера/CDN после замены JPG (бампай при новых артах). */
-const CARD_ART_VER = "20261210n2";
+const CARD_ART_VER = "20261210n3";
 
 export function cardArtUrl(card: CardDef): string {
   const art = card.art ?? `${card.id}.png`;
@@ -106,16 +106,6 @@ export function cardArtStyle(card: CardDef): {
     poison: {
       backgroundPosition: "center center",
       backgroundSize: "contain",
-    },
-    // Полный рост: дефолт center 38% режет голову.
-    courier: {
-      backgroundPosition: "center top",
-      backgroundSize: "auto 100%",
-    },
-    // Полный рост: 38% режет ноги и низ знамени.
-    banner_bearer: {
-      backgroundPosition: "center bottom",
-      backgroundSize: "auto 100%",
     },
   };
   if (forced[card.id]) return forced[card.id];

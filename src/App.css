@@ -1177,20 +1177,13 @@ button {
 
 /* Высокие портреты: cover срезал головы — вписываем по высоте */
 .card[data-card="banshee"] .card-art,
-.card[data-card="basilisk"] .card-art,
-.card[data-card="courier"] .card-art {
+.card[data-card="basilisk"] .card-art {
   background-size: auto 100% !important;
   background-position: center top !important;
 }
 
 .card[data-card="basilisk"] .card-art {
   background-position: 68% top !important;
-}
-
-/* Знаменосец: полный рост — низ (ноги/знамя) не срезать */
-.card[data-card="banner_bearer"] .card-art {
-  background-size: auto 100% !important;
-  background-position: center bottom !important;
 }
 
 .effect-marks {
