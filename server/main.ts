@@ -7,7 +7,9 @@ import {
   getLiveDb,
   hydrateUsersFromRemote,
   markDormantUsers,
+  persistLiveDb,
   pruneEmptyShellAccounts,
+  tickFactionWarDaily,
 } from "./index.js";
 import { attachLobbyChat, pruneChatLog } from "./lobbyChat.ts";
 import { startPvpCanaryWatchdog } from "./pvpCanary.ts";
@@ -127,6 +129,16 @@ setInterval(() => {
     getLiveDb();
   } catch (e) {
     console.error("[orakul] db pulse fail:", e);
+  }
+}, 60_000).unref?.();
+
+/** Суточное золото войны — без открытия карты игроком. */
+setInterval(() => {
+  try {
+    const db = getLiveDb();
+    if (tickFactionWarDaily(db)) persistLiveDb();
+  } catch (e) {
+    console.error("[orakul] war daily tick fail:", e);
   }
 }, 60_000).unref?.();
 

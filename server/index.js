@@ -47,6 +47,7 @@ import { maybeAutoSnapshot } from "./ownedSnapshots.js";
 import {
   mountFactionWarRoutes,
   syncDefenseSnapshot,
+  tickFactionWarDaily,
 } from "./factionWar.js";
 
 const VERIFY_TTL_MS = 15 * 60 * 1000;
@@ -1470,4 +1471,12 @@ app.use((err, _req, res, _next) => {
   }
 });
 
-export { app, PORT, findByToken, getLiveDb, hydrateUsersFromRemote };
+export {
+  app,
+  PORT,
+  findByToken,
+  getLiveDb,
+  hydrateUsersFromRemote,
+  persistLiveDb,
+  tickFactionWarDaily,
+};

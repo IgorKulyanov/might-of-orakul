@@ -165,7 +165,9 @@ function getActions(w, userId) {
 function playerFaction(user) {
   const f = user?.owned?.homeFaction;
   if (typeof f === "string" && f) return f;
-  return null;
+  const hero = String(user?.owned?.heroId || user?.heroId || "");
+  const m = /^hero_(life|water|hell|death|nature)$/.exec(hero);
+  return m ? m[1] : null;
 }
 
 function sameUserId(a, b) {
@@ -701,7 +703,7 @@ export function warBuyAction(db, user) {
   };
 }
 
-/** Следующая 00:00 по Москве (Europe/Moscow). */
+/** Следующая 00:00 по Москве (Europe/Moscow). Без «now+24ч» — иначе таймер уезжает. */
 function nextMidnightMoscowMs(from = nowMs()) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", {
@@ -709,37 +711,50 @@ function nextMidnightMoscowMs(from = nowMs()) {
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: false,
     })
       .formatToParts(new Date(from))
       .filter((p) => p.type !== "literal")
       .map((p) => [p.type, p.value]),
   );
-  let y = Number(parts.year);
-  let mo = Number(parts.month);
-  let da = Number(parts.day) + 1;
-  // Нормализуем через Date.UTC + фиксированный offset Москвы (+03, без DST).
-  const next = Date.parse(
-    `${y}-${String(mo).padStart(2, "0")}-${String(da).padStart(2, "0")}T00:00:00+03:00`,
+  const y = Number(parts.year);
+  const mo = Number(parts.month);
+  const da = Number(parts.day);
+  // Полдень Москвы сегодня → +12ч = следующая полночь (корректно через конец месяца).
+  const noonToday = Date.parse(
+    `${y}-${String(mo).padStart(2, "0")}-${String(da).padStart(2, "0")}T12:00:00+03:00`,
   );
-  if (!Number.isFinite(next) || next <= from) {
-    return from + 24 * 60 * 60 * 1000;
+  if (Number.isFinite(noonToday)) {
+    const next = noonToday + 12 * 60 * 60 * 1000;
+    if (next > from) return next;
+    return next + 24 * 60 * 60 * 1000;
   }
-  return next;
+  // Запасной путь: выровнять к шагу 24ч от якоря 00:00 MSK эпохи.
+  const MSK = 3 * 60 * 60 * 1000;
+  const day = Math.floor((from + MSK) / (24 * 60 * 60 * 1000));
+  return day * 24 * 60 * 60 * 1000 - MSK + 24 * 60 * 60 * 1000;
 }
 
 /**
- * Казна 00:00: за каждую точку фракции 50 (центр 100) —
- * каждому игроку, который СЕЙЧАС стоит хоть на одной точке.
- * Выбитый и нигде не стоящий — 0.
+ * Казна 00:00 Москва: за каждую точку фракции 50 (центр 100) —
+ * каждому игроку, который СЕЙЧАС стоит хоть на одной точке своей фракции.
+ * Выбитый / вне карты — 0. Золото в письме (забрать из почты).
  */
 function maybeDailyPayout(db, w) {
   const now = nowMs();
-  if (!w.nextDailyAt) w.nextDailyAt = nextMidnightMoscowMs(now);
-  if (now < w.nextDailyAt) return;
+  if (!w.nextDailyAt || !Number.isFinite(Number(w.nextDailyAt))) {
+    w.nextDailyAt = nextMidnightMoscowMs(now);
+  }
+  // Сломанный якорь (не около полуночи) — выровнять, не теряя просрочку.
+  const anchored = Number(w.nextDailyAt);
+  const MSK = 3 * 60 * 60 * 1000;
+  const minOfDay = Math.floor(((anchored + MSK) % (24 * 60 * 60 * 1000)) / 60000);
+  if (minOfDay > 2) {
+    // Было «сейчас+24ч» — ближайшая полночь; если уже просрочено, платим сразу.
+    w.nextDailyAt = Math.min(anchored, nextMidnightMoscowMs(now - 1000));
+  }
+  if (now < w.nextDailyAt) return false;
+
+  // Одна выплата за просрочку; якорь — следующая полночь от now.
   w.nextDailyAt = nextMidnightMoscowMs(now);
 
   /** @type {Map<string, number>} faction -> gold from nodes */
@@ -771,6 +786,7 @@ function maybeDailyPayout(db, w) {
     }
   }
 
+  let paid = 0;
   for (const u of db.users) {
     const uid = String(u.id || "");
     if (!uid || !stationed.has(uid)) continue;
@@ -779,10 +795,6 @@ function maybeDailyPayout(db, w) {
     const gold = factionGold.get(f) || 0;
     if (gold <= 0) continue;
     if (!u.owned || typeof u.owned !== "object") continue;
-    u.owned.gold = Math.min(
-      5_000_000,
-      Math.max(0, Math.floor(Number(u.owned.gold) || 0) + gold),
-    );
     const stats = factionStats.get(f) || { nodes: 0, centers: 0 };
     const bits = [];
     if (stats.nodes) bits.push(`${stats.nodes}×${WAR_DAILY_GOLD_PER_NODE}`);
@@ -794,11 +806,24 @@ function maybeDailyPayout(db, w) {
       subject: "Суточное золото за удержание",
       body:
         `Фракция держит: ${bits.join(" + ") || "0"}. ` +
-        `Тебе +${gold} золота (ты стоишь на карте). ` +
+        `Тебе +${gold} золота — забери из письма. ` +
         `Кто выбит и нигде не стоит — без выплаты.`,
-      gold: 0,
+      gold,
     });
+    paid += 1;
   }
+  if (paid > 0) {
+    console.info(
+      `[war] daily payout: ${paid} players, next=${new Date(w.nextDailyAt).toISOString()}`,
+    );
+  }
+  return true;
+}
+
+/** Тик без открытия карты: иначе просрочка висит сутками. */
+export function tickFactionWarDaily(db) {
+  const w = ensureWar(db);
+  return maybeDailyPayout(db, w);
 }
 
 export function mountFactionWarRoutes(app, { withDb, persistLiveDb, auth, rateLimitMiddleware }) {
