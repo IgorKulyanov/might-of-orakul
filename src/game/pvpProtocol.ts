@@ -280,7 +280,13 @@ export type PvpServerMsg =
 
 export type PvpAction =
   | { kind: "endTurn" }
-  | { kind: "playCard"; handIndex: number; slotIndex: number | null }
+  | {
+      kind: "playCard";
+      handIndex: number;
+      slotIndex: number | null;
+      /** Гонец ур.2+: слот союзника для приказа. */
+      orderTarget?: number | null;
+    }
   | { kind: "attack"; fromSlot: number; target: AttackTarget }
   | { kind: "healAngel"; fromSlot: number; toSlot: number }
   | { kind: "buffMage"; fromSlot: number; toSlot: number | "hero" }
@@ -536,7 +542,12 @@ export function applyPvpAction(
         healAll: action.healAll,
       });
     case "playCard":
-      return playCard(viewedAsYou, action.handIndex, action.slotIndex);
+      return playCard(
+        viewedAsYou,
+        action.handIndex,
+        action.slotIndex,
+        action.orderTarget,
+      );
     case "attack":
       return attackWith(viewedAsYou, action.fromSlot, action.target);
     case "healAngel":

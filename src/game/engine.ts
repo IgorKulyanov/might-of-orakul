@@ -92,6 +92,10 @@ import {
   trollRegen,
   unicornKeepAttackAfterBreak,
   unicornManaOnPlay,
+  courierOrderOnPlay,
+  courierDrawOnPlay,
+  bannerArmyAttack,
+  bannerEndHeal,
   vampireCanOverheal,
   vampireGainsAtkOnBite,
   vampireHealAmount,
@@ -273,7 +277,8 @@ function effectiveBase(c: CreatureInstance): { atk: number; hp: number } {
       c.baseAttack +
       c.permAttack +
       (c.packBonus ?? 0) +
-      (c.swarmBonus ?? 0),
+      (c.swarmBonus ?? 0) +
+      (c.bannerBonus ?? 0),
     hp:
       c.baseHealth +
       c.permHealth +
@@ -409,11 +414,34 @@ function syncAquiliteAura(p: PlayerState, log: string[]): void {
   if (changed && want > 0) log.unshift(`Тритон: акулиты +${want}/+${want}`);
 }
 
+/** Знаменосец: суммарный +ATK всей своей армии. */
+function syncBannerAura(p: PlayerState, log: string[]): void {
+  let want = 0;
+  for (const s of p.slots) {
+    if (!s || s.health <= 0 || !hasAbility(s.cardId, "banner_aura", s)) continue;
+    want += bannerArmyAttack(hostUpgradeLevel(s, s.cardId));
+  }
+  let changed = false;
+  for (const s of p.slots) {
+    if (!s) continue;
+    const prev = s.bannerBonus ?? 0;
+    if (prev === want) continue;
+    s.bannerBonus = want;
+    s.attack += want - prev;
+    if (s.attack < 0) s.attack = 0;
+    changed = true;
+  }
+  if (changed && want > 0) {
+    log.unshift(`Знамя: армия +${want} атаки`);
+  }
+}
+
 function syncBoardAuras(p: PlayerState, log: string[]): void {
   syncSkeletonPack(p, log);
   syncHornetPack(p, log);
   syncWaterTide(p, log);
   syncAquiliteAura(p, log);
+  syncBannerAura(p, log);
   syncEntRoots(p.slots, log);
 }
 
@@ -1883,6 +1911,24 @@ function tickEndTurnHeals(p: PlayerState, log: string[]): void {
       log.unshift(
         `${getCard(h.cardId).name}: прилив +${h.health - before} HP (водных: ${waters})`,
       );
+    }
+  }
+  let bannerHeal = 0;
+  for (const s of p.slots) {
+    if (!s || s.health <= 0 || !hasAbility(s.cardId, "banner_aura", s)) continue;
+    bannerHeal += bannerEndHeal(hostUpgradeLevel(s, s.cardId));
+  }
+  if (bannerHeal > 0) {
+    let n = 0;
+    for (const u of p.slots) {
+      if (!u || u.health <= 0) continue;
+      const cap = effectiveBase(u).hp;
+      if (u.health >= cap) continue;
+      u.health = Math.min(cap, u.health + bannerHeal);
+      n += 1;
+    }
+    if (n > 0) {
+      log.unshift(`Знамя: союзники +${bannerHeal} HP (${n})`);
     }
   }
 }
@@ -3697,6 +3743,7 @@ export function playCard(
   state: BattleState,
   handIndex: number,
   slotIndex: number | null,
+  orderTarget?: number | null,
 ): BattleState {
   if (state.winner || state.active !== "you") return state;
   const next = structuredClone(state) as BattleState;
@@ -3760,6 +3807,9 @@ export function playCard(
         `${card.name}: призыв — лёгкий щит себе на 2 хода`,
         ...next.log,
       ].slice(0, 10);
+    }
+    if (cardId === "courier") {
+      applyCourierEnter(me, slotIndex, up, next.log, next, orderTarget);
     }
     if (cardId === "colossus" && colossusManaOnPlay(up)) {
       addMana(me.mana, "life", 1);
@@ -4576,6 +4626,7 @@ function smashToOneOne(c: CreatureInstance): void {
   c.permHealth = 0;
   c.packBonus = 0;
   c.swarmBonus = 0;
+  c.bannerBonus = 0;
   c.auraHp = 0;
   c.attack = 1;
   c.health = 1;
@@ -5428,6 +5479,100 @@ function grantReadyAttack(u: CreatureInstance): boolean {
   }
   u.canAttack = true;
   return true;
+}
+
+/** Союзник может принять приказ гонца (уже бил / спит, не бункер). */
+function courierOrderCandidate(u: CreatureInstance | null | undefined): boolean {
+  if (!u || u.health <= 0) return false;
+  if (u.statuses.some((st) => st.type === "traitor" || st.type === "bunker")) {
+    return false;
+  }
+  if (u.statuses.some((st) => st.type === "sleep")) return true;
+  return !u.canAttack;
+}
+
+/** Лучший слот для приказа: сильнее по ATK среди уставших (не сам гонец). */
+function pickCourierOrderSlot(
+  owner: PlayerState,
+  selfSlot: number,
+  prefer?: number | null,
+): number | null {
+  if (
+    prefer != null &&
+    prefer !== selfSlot &&
+    courierOrderCandidate(owner.slots[prefer])
+  ) {
+    return prefer;
+  }
+  let best: number | null = null;
+  let bestAtk = -1;
+  for (let i = 0; i < owner.slots.length; i++) {
+    if (i === selfSlot) continue;
+    const u = owner.slots[i];
+    if (!courierOrderCandidate(u)) continue;
+    const atk = u!.attack;
+    if (atk > bestAtk) {
+      bestAtk = atk;
+      best = i;
+    }
+  }
+  return best;
+}
+
+function applyCourierEnter(
+  owner: PlayerState,
+  selfSlot: number,
+  up: CardUpgradeLevel,
+  log: string[],
+  state: BattleState,
+  orderTarget?: number | null,
+): void {
+  if (courierDrawOnPlay(up)) {
+    draw(owner, 1, state);
+    log.unshift(`${getCard("courier").name}: доставка — +1 карта`);
+  }
+  if (!courierOrderOnPlay(up)) return;
+  const target = pickCourierOrderSlot(owner, selfSlot, orderTarget);
+  if (target == null) {
+    log.unshift(`${getCard("courier").name}: приказ — некому отдавать`);
+    return;
+  }
+  const u = owner.slots[target]!;
+  const woke = grantReadyAttack(u);
+  log.unshift(
+    woke
+      ? `${getCard("courier").name}: приказ — ${getCard(u.cardId).name} снова готов`
+      : `${getCard("courier").name}: приказ — ${getCard(u.cardId).name} не может действовать`,
+  );
+}
+
+/** Можно ли целиться приказом гонца в этого союзника (для UI). */
+export function courierOrderTargetOk(
+  state: BattleState,
+  selfSlot: number,
+  targetSlot: number,
+): boolean {
+  if (selfSlot === targetSlot) return false;
+  return courierOrderCandidate(state.you.slots[targetSlot]);
+}
+
+/** Есть ли кому отдать приказ после призыва гонца L2+. */
+export function courierNeedsOrderTarget(
+  state: BattleState,
+  upgradeLevel: CardUpgradeLevel,
+): boolean {
+  if (!courierOrderOnPlay(upgradeLevel)) return false;
+  return state.you.slots.some((u) => courierOrderCandidate(u));
+}
+
+/** Перед призывом гонца: нужен клик по союзнику для приказа. */
+export function courierPlayNeedsOrder(
+  state: BattleState,
+  cardId: string,
+): boolean {
+  if (cardId !== "courier") return false;
+  const up = battleUpgradeLevel(state, state.active, cardId);
+  return courierNeedsOrderTarget(state, up);
 }
 
 function tickLeprechaun(p: PlayerState, log: string[]): void {
@@ -7633,6 +7778,9 @@ export function takeAiStep(
     if (id === "tank" && tankSelfShieldOnPlay(up)) {
       spawned.statuses = spawned.statuses.filter((st) => st.type !== "shield");
       spawned.statuses.push({ type: "shield", amount: 2 });
+    }
+    if (id === "courier") {
+      applyCourierEnter(me, best.slot, up, next.log, next, null);
     }
     if (id === "colossus" && colossusManaOnPlay(up)) {
       addMana(me.mana, "life", 1);

@@ -99,6 +99,8 @@ const KNOWN_ABILITIES = new Set<CreatureAbility>([
   "hippo_burn",
   "hippo_heal",
   "leviathan_flood",
+  "courier_order",
+  "banner_aura",
 ]);
 
 const KNOWN_EFFECTS = new Set<SpellEffect["type"]>([

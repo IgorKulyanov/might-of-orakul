@@ -198,6 +198,48 @@
       "priceDiamonds": 14
     },
     {
+      "id": "courier",
+      "name": "Гонец",
+      "school": "life",
+      "kind": "creature",
+      "manaCost": {
+        "life": 2
+      },
+      "attack": 4,
+      "health": 12,
+      "attackPattern": "melee",
+      "abilities": ["rush", "courier_order"],
+      "text": "Ур.1 — rush: бьёт в ход появления; атака 4, жизни 12.\\nУр.2 — как 1; при призыве отдай приказ одному союзнику без удара — он снова может атаковать.\\nУр.3 — как 2 + добор 1 карты.",
+      "rarity": "rare",
+      "premium": false,
+      "art": "жизнь/гонец.png",
+      "priceGold": 160,
+      "gender": "male",
+      "unitLevel": 2,
+      "priceDiamonds": 6
+    },
+    {
+      "id": "banner_bearer",
+      "name": "Знаменосец",
+      "school": "life",
+      "kind": "creature",
+      "manaCost": {
+        "life": 3
+      },
+      "attack": 2,
+      "health": 20,
+      "attackPattern": "melee",
+      "ability": "banner_aura",
+      "text": "Ур.1 — пока жив: все свои существа +1 атаки; атака 2, жизни 20.\\nУр.2 — как 1; в конце своего хода союзники +1 HP (не выше макс).\\nУр.3 — армия +2 атаки; лечение 1 как на 2.",
+      "rarity": "rare",
+      "premium": false,
+      "art": "жизнь/знаменосец.png",
+      "priceGold": 160,
+      "gender": "male",
+      "unitLevel": 2,
+      "priceDiamonds": 6
+    },
+    {
       "id": "colossus",
       "name": "Колосс",
       "school": "life",

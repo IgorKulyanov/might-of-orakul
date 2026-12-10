@@ -53,6 +53,8 @@ import {
   moveUnitToEmptySlot,
   paladinFlexReady,
   playCard,
+  courierPlayNeedsOrder,
+  courierOrderTargetOk,
   playGuardianBond,
   playMarionette,
   marionetteIsRanged,
@@ -1377,6 +1379,11 @@ export function Battle({
    * Режим «умение» — оглушить/усыпить/обмен и по клетке напротив.
    */
   const [flexIntent, setFlexIntent] = useState<"strike" | "skill">("strike");
+  /** Гонец L2+: слот призыва выбран — ждём клик по союзнику для приказа. */
+  const [courierPend, setCourierPend] = useState<{
+    hand: number;
+    slot: number;
+  } | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
 
@@ -2233,6 +2240,7 @@ export function Battle({
     setGuardianTankSlot(null);
     setMarionettePuppet(null);
     setBalthSwapFrom(null);
+    setCourierPend(null);
     const card = getCard(state.you.hand[i]);
     if (!assertHandMana(i)) return;
     if (card.kind === "spell") {
@@ -2472,9 +2480,15 @@ export function Battle({
       if (card.kind === "creature") {
         const hand = state.selectedHand;
         if (!assertHandMana(hand)) return;
+        const cardId = state.you.hand[hand]!;
+        if (courierPlayNeedsOrder(state, cardId)) {
+          setCourierPend({ hand, slot: i });
+          pushHint("Гонец: кликни союзника без удара — отдать приказ");
+          return;
+        }
         void runLocked(async () => {
           await playFx(
-            { side: "you", kind: "play", toSlot: i, cardId: state.you.hand[hand] },
+            { side: "you", kind: "play", toSlot: i, cardId },
             (s) => playCard(s, hand, i),
             850,
             { kind: "playCard", handIndex: hand, slotIndex: i },
@@ -2482,6 +2496,35 @@ export function Battle({
         });
         return;
       }
+    }
+
+    // Гонец: приказ союзнику после выбора слота призыва
+    if (courierPend && creature) {
+      const { hand, slot } = courierPend;
+      if (!courierOrderTargetOk(state, slot, i)) {
+        pushHint("Приказ: нужен союзник, который уже бил или спит");
+        return;
+      }
+      setCourierPend(null);
+      void runLocked(async () => {
+        await playFx(
+          {
+            side: "you",
+            kind: "play",
+            toSlot: slot,
+            cardId: state.you.hand[hand],
+          },
+          (s) => playCard(s, hand, slot, i),
+          850,
+          {
+            kind: "playCard",
+            handIndex: hand,
+            slotIndex: slot,
+            orderTarget: i,
+          },
+        );
+      });
+      return;
     }
 
     // Хилл ангела по союзнику
@@ -3861,6 +3904,8 @@ export function Battle({
         : "Ход соперника…";
     }
     if (busy) return youActionLabel ? youActionLabel : "…";
+    if (courierPend)
+      return "Гонец: кликни союзника без удара (уже бил / спит) — отдать приказ";
     if (state.selectedHand != null && spellMode === "ally_pair")
       return guardianTankSlot != null
         ? "Взять урон: кликни подопечного (кого защищаем)"
@@ -4711,6 +4756,12 @@ export function Battle({
                                   kind: "ally_unit",
                                   slot: i,
                                 })) ||
+                              (!!courierPend &&
+                                courierOrderTargetOk(
+                                  state,
+                                  courierPend.slot,
+                                  i,
+                                )) ||
                               angelHealing ||
                               mageReady ||
                               paladinReady)

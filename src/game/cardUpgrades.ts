@@ -107,6 +107,8 @@ export const LIFE_UPGRADE_IDS = [
   "valkyrie",
   "angel",
   "paladin",
+  "courier",
+  "banner_bearer",
   "colossus",
   "mech_guardian",
   "flamethrower",
@@ -411,6 +413,18 @@ export const CARD_UPGRADE_DEFS: Record<string, CardUpgradeDef> = {
     bonusAtk: [0, 0, 0],
     bonusHp: [0, 0, 0],
     abilityFrom: { paladin_flex: 2 },
+    defaultLevel: 1,
+  },
+  courier: {
+    bonusAtk: [0, 0, 0],
+    bonusHp: [0, 0, 0],
+    abilityFrom: { rush: 1, courier_order: 2 },
+    defaultLevel: 1,
+  },
+  banner_bearer: {
+    bonusAtk: [0, 0, 0],
+    bonusHp: [0, 0, 0],
+    abilityFrom: { banner_aura: 1 },
     defaultLevel: 1,
   },
   colossus: {
@@ -1170,6 +1184,26 @@ export function tankSelfShieldOnPlay(level: CardUpgradeLevel): boolean {
 }
 
 /** Колосс: +мана жизни / щит армии. */
+/** Гонец ур.2+: призыв даёт приказ одному союзнику. */
+export function courierOrderOnPlay(level: CardUpgradeLevel): boolean {
+  return level >= 2;
+}
+
+/** Гонец ур.3: +1 карта при призыве. */
+export function courierDrawOnPlay(level: CardUpgradeLevel): boolean {
+  return level >= 3;
+}
+
+/** Знаменосец: +ATK всей армии. */
+export function bannerArmyAttack(level: CardUpgradeLevel): number {
+  return level >= 3 ? 2 : 1;
+}
+
+/** Знаменосец ур.2+: хил армии в конце своего хода. */
+export function bannerEndHeal(level: CardUpgradeLevel): number {
+  return level >= 2 ? 1 : 0;
+}
+
 export function colossusManaOnPlay(level: CardUpgradeLevel): boolean {
   return level >= 2;
 }
