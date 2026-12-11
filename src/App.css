@@ -1614,6 +1614,13 @@ button {
   display: block;
 }
 
+.card-desc-blurb {
+  margin: 0.35rem 0 0.55rem;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  color: #efe6d8;
+}
+
 .card-desc-upgrade-list {
   list-style: none;
   margin: 0.2rem 0 0.5rem;
@@ -1623,6 +1630,42 @@ button {
   border: 1px solid rgba(242, 233, 220, 0.14);
   display: grid;
   gap: 0.45rem;
+}
+
+.card.facedown {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(120, 180, 220, 0.45);
+  background: #0c1a28;
+}
+
+.card-facedown-art {
+  position: absolute;
+  inset: 0;
+  opacity: 0.55;
+  filter: saturate(0.7) brightness(0.7);
+}
+
+.card-facedown-label {
+  position: relative;
+  z-index: 1;
+  font-family: var(--display);
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: #d7ecff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+}
+
+.hand-blind-banner {
+  margin: 0 0 0.35rem;
+  padding: 0.25rem 0.55rem;
+  border-radius: 999px;
+  width: fit-content;
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
+  color: #d7ecff;
+  background: rgba(20, 60, 90, 0.75);
+  border: 1px solid rgba(120, 180, 220, 0.35);
 }
 
 .card-desc-upgrade-item {
@@ -8101,6 +8144,28 @@ html.is-hand-dragging .oracle-folio {
     rgba(6, 8, 14, 0.82);
   cursor: pointer;
   animation: shop-unlock-fade 0.35s ease-out both;
+}
+
+.shop-unlock-reveal.is-upgrade {
+  background:
+    radial-gradient(ellipse at 50% 35%, rgba(110, 180, 255, 0.32), transparent 55%),
+    radial-gradient(ellipse at 50% 70%, rgba(232, 180, 60, 0.18), transparent 50%),
+    rgba(6, 8, 14, 0.84);
+}
+
+.shop-unlock-reveal.is-upgrade .shop-unlock-reveal-eyebrow {
+  color: #9fd0ff;
+}
+
+.shop-unlock-reveal.is-max {
+  background:
+    radial-gradient(ellipse at 50% 30%, rgba(255, 210, 90, 0.38), transparent 52%),
+    radial-gradient(ellipse at 50% 75%, rgba(180, 90, 255, 0.16), transparent 48%),
+    rgba(6, 8, 14, 0.86);
+}
+
+.shop-unlock-reveal.is-max .shop-unlock-reveal-eyebrow {
+  color: #ffd56a;
 }
 
 .shop-unlock-reveal-card {

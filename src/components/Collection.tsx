@@ -107,6 +107,7 @@ export function Collection({
   const [unlockReveal, setUnlockReveal] = useState<{
     id: string;
     name: string;
+    level: 1 | 2 | 3;
   } | null>(null);
   const unlockTimer = useRef<number | null>(null);
 
@@ -170,16 +171,18 @@ export function Collection({
     window.setTimeout(() => setFlash(null), 2200);
   };
 
-  const showUnlockReveal = (id: string, name: string) => {
+  const showUnlockReveal = (id: string, name: string, level: 1 | 2 | 3 = 1) => {
     if (unlockTimer.current != null) {
       window.clearTimeout(unlockTimer.current);
     }
     sfxCardUnlock();
-    setUnlockReveal({ id, name });
+    setUnlockReveal({ id, name, level });
+    // Прокачка дольше копилась — чуть дольше держим праздник.
+    const holdMs = level >= 2 ? 4200 : 3200;
     unlockTimer.current = window.setTimeout(() => {
       setUnlockReveal(null);
       unlockTimer.current = null;
-    }, 3200);
+    }, holdMs);
   };
 
   const unlockBusy = useRef(false);
@@ -286,7 +289,14 @@ export function Collection({
       return;
     }
     onChange(res.owned);
-    say(`«${CARDS.find((c) => c.id === id)?.name ?? id}» → ур.${getCardUpgradeLevel(res.owned, id)}`);
+    const cardName = CARDS.find((c) => c.id === id)?.name ?? id;
+    const lv = getCardUpgradeLevel(res.owned, id);
+    showUnlockReveal(id, cardName, lv <= 1 ? 2 : lv);
+    say(
+      lv >= 3
+        ? `«${cardName}» — максимум, ур.3!`
+        : `«${cardName}» прокачана до ур.${lv}`,
+    );
   };
 
   const shopBusy = useRef(false);
@@ -494,7 +504,7 @@ export function Collection({
       {unlockReveal ? (
         <button
           type="button"
-          className="shop-unlock-reveal"
+          className={`shop-unlock-reveal${unlockReveal.level >= 2 ? " is-upgrade" : ""}${unlockReveal.level >= 3 ? " is-max" : ""}`}
           onClick={() => {
             if (unlockTimer.current != null) {
               window.clearTimeout(unlockTimer.current);
@@ -502,19 +512,41 @@ export function Collection({
             }
             setUnlockReveal(null);
           }}
-          aria-label={`Карта «${unlockReveal.name}» открыта`}
+          aria-label={
+            unlockReveal.level >= 2
+              ? `«${unlockReveal.name}» прокачана до уровня ${unlockReveal.level}`
+              : `Карта «${unlockReveal.name}» открыта`
+          }
         >
           <div className="shop-unlock-reveal-card">
             {(() => {
               const card = CARDS.find((c) => c.id === unlockReveal.id);
               if (!card) return null;
-              return <CardView card={card} upgradeLevel={1} flippable={false} />;
+              return (
+                <CardView
+                  card={card}
+                  upgradeLevel={unlockReveal.level}
+                  flippable={false}
+                />
+              );
             })()}
           </div>
           <div className="shop-unlock-reveal-text">
-            <span className="shop-unlock-reveal-eyebrow">В оракуле</span>
+            <span className="shop-unlock-reveal-eyebrow">
+              {unlockReveal.level >= 3
+                ? "Вершина"
+                : unlockReveal.level >= 2
+                  ? "Прокачка"
+                  : "В оракуле"}
+            </span>
             <strong>{unlockReveal.name}</strong>
-            <span>Уровень 1 открыт</span>
+            <span>
+              {unlockReveal.level >= 3
+                ? "Уровень 3 — максимум!"
+                : unlockReveal.level >= 2
+                  ? `Уровень ${unlockReveal.level} открыт!`
+                  : "Уровень 1 открыт"}
+            </span>
           </div>
         </button>
       ) : null}
