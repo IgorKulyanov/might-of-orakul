@@ -4229,7 +4229,9 @@ export function Battle({
             </div>
           ) : null}
           <div className={`turn-pill ${phase === "enemy" ? "enemy-phase" : ""}`}>
-            {phase === "enemy" ? "Ход врага" : `Ход ${state.turn}`}
+            {phase === "enemy"
+              ? `Ход врага ${state.enemy.ownTurnIndex ?? 1}`
+              : `Твой ход ${state.you.ownTurnIndex ?? state.turn}`}
           </div>
           {state.bloodFrenzy > 0 ? (
             <div
@@ -4993,15 +4995,22 @@ export function Battle({
           </div>
         </div>
         <div className="hand-zone" data-tut="hand" ref={handZoneRef}>
+          {(state.you.handBlindTurns ?? 0) > 0 ? (
+            <div className="hand-blind-banner" aria-live="polite">
+              Рука закрыта · ещё {state.you.handBlindTurns} ход
+              {state.you.handBlindTurns === 1 ? "" : "а"} · играешь наугад
+            </div>
+          ) : null}
           <div className={`hand ${actionBlocked ? "hand-locked" : ""}`}>
             {Array.from({ length: 7 }, (_, i) => {
               const id = state.you.hand[i];
+              const handBlind = (state.you.handBlindTurns ?? 0) > 0;
               if (!id) {
                 return <div key={`empty-hand-${i}`} className="hand-slot-empty" />;
               }
               return (
                 <div
-                  key={`hand-${i}-${id}`}
+                  key={`hand-${i}-${handBlind ? "x" : id}`}
                   data-tut={i === 0 ? "hand-card" : undefined}
                   className={`hand-card-anchor ${handDrag?.index === i ? "is-dragging" : ""}`}
                   onPointerDown={(e) => {
@@ -5186,10 +5195,19 @@ export function Battle({
                     cardId={id}
                     compact
                     selected={!busy && state.selectedHand === i}
-                    manaCostOverride={battleManaCost(state, id)}
-                    upgradeLevel={upgradeLvFor(state, "you", id)}
+                    manaCostOverride={
+                      handBlind ? undefined : battleManaCost(state, id)
+                    }
+                    upgradeLevel={
+                      handBlind ? null : upgradeLvFor(state, "you", id)
+                    }
                     hideUpgradePlan
-                    tutFlip={i === 0 ? "card-flip" : undefined}
+                    facedown={handBlind}
+                    facedownArtCardId="reveal_hand"
+                    flippable={!handBlind}
+                    tutFlip={
+                      handBlind ? undefined : i === 0 ? "card-flip" : undefined
+                    }
                   />
                 </div>
               );

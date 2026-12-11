@@ -266,7 +266,7 @@ export const CARD_UPGRADE_DEFS: Record<string, CardUpgradeDef> = {
   },
   banshee: {
     bonusAtk: [0, 0, 0],
-    bonusHp: [0, 0, 0],
+    bonusHp: [0, 1, 1],
     abilityFrom: { banshee_flex: 2 },
     defaultLevel: 1,
   },
@@ -474,7 +474,7 @@ export const CARD_UPGRADE_DEFS: Record<string, CardUpgradeDef> = {
     defaultLevel: 1,
   },
   cerberus: {
-    bonusAtk: [-1, 0, 0],
+    bonusAtk: [-1, 0, 1],
     bonusHp: [-6, 0, 0],
     defaultLevel: 1,
   },
@@ -492,7 +492,7 @@ export const CARD_UPGRADE_DEFS: Record<string, CardUpgradeDef> = {
   },
   motardo: {
     bonusAtk: [0, 0, 0],
-    bonusHp: [0, 0, 0],
+    bonusHp: [0, 2, 4],
     abilityFrom: { rush: 2 },
     defaultLevel: 1,
   },
@@ -505,7 +505,6 @@ export const CARD_UPGRADE_DEFS: Record<string, CardUpgradeDef> = {
   balthazar: {
     bonusAtk: [0, 0, 0],
     bonusHp: [0, 0, 0],
-    abilityFrom: { balthazar_flex: 2 },
     defaultLevel: 1,
   },
   ifrit: {
@@ -527,7 +526,7 @@ export const CARD_UPGRADE_DEFS: Record<string, CardUpgradeDef> = {
   },
   spider: {
     bonusAtk: [0, 0, 0],
-    bonusHp: [0, 0, 0],
+    bonusHp: [0, 2, 5],
     abilityFrom: { spider_poison: 2 },
     defaultLevel: 1,
   },
@@ -544,8 +543,8 @@ export const CARD_UPGRADE_DEFS: Record<string, CardUpgradeDef> = {
     defaultLevel: 1,
   },
   ent: {
-    // JSON = L1 (2/10); L2/L3 лицо 4/10, HP пересчитывается формулой призываве
-    bonusAtk: [0, 2, 2],
+    // JSON = L1 (2/10); L2=4/10, L3=5/10; HP = 10 + природа на столе
+    bonusAtk: [0, 2, 3],
     bonusHp: [0, 0, 0],
     defaultLevel: 1,
   },
@@ -573,7 +572,7 @@ export const CARD_UPGRADE_DEFS: Record<string, CardUpgradeDef> = {
   },
   leshy: {
     bonusAtk: [0, 0, 0],
-    bonusHp: [0, 0, 0],
+    bonusHp: [-6, -1, 4],
     abilityFrom: { leshy_flex: 2 },
     defaultLevel: 1,
   },
@@ -634,13 +633,13 @@ export const CARD_UPGRADE_DEFS: Record<string, CardUpgradeDef> = {
   },
   wanderer: {
     bonusAtk: [-2, 0, 0],
-    bonusHp: [-2, 0, 0],
+    bonusHp: [-2, 0, 4],
     abilityFrom: { aquilite_swap: 2 },
     defaultLevel: 1,
   },
   rogue: {
-    bonusAtk: [0, 0, 0],
-    bonusHp: [0, 0, 0],
+    bonusAtk: [0, 0, 1],
+    bonusHp: [0, 3, 6],
     abilityFrom: { mana_steal: 2 },
     defaultLevel: 1,
   },
@@ -651,9 +650,9 @@ export const CARD_UPGRADE_DEFS: Record<string, CardUpgradeDef> = {
     defaultLevel: 1,
   },
   archer: {
-    // JSON = L2/L3 (4/10)
-    bonusAtk: [-1, 0, 0],
-    bonusHp: [-2, 0, 0],
+    // JSON = L2 (4/10); L1 3/8, L3 5/15
+    bonusAtk: [-1, 0, 1],
+    bonusHp: [-2, 0, 5],
     abilityFrom: { riposte: 3 },
     defaultLevel: 1,
   },
@@ -792,7 +791,6 @@ export const CARD_UPGRADE_DEFS: Record<string, CardUpgradeDef> = {
   },
   betrayer: {
     ...SPELL_STAT_ZERO,
-    spellExtraFrom: { 3: [{ type: "draw", amount: 1 }] },
   },
   last_stand: {
     ...SPELL_STAT_ZERO,
@@ -948,7 +946,7 @@ function spellEffectsForLevel(
     case "clear_sky":
       return [{ type: "mute_ranged", turns: lv }];
     case "reveal_hand":
-      return [{ type: "reveal_enemy_hand", turns: lv }];
+      return [{ type: "blind_enemy_hand", turns: lv }];
     default:
       return null;
   }
@@ -1128,14 +1126,14 @@ export function upgradeAttackPattern(
   return CARD_UPGRADE_DEFS[cardId]?.patternByLevel?.[level] ?? fallback;
 }
 
-/** Копейщик ур.3: игнорирует щит на 50% (половина снижения щита не работает). */
+/** Копейщик ур.3: удар проходит сквозь щит целиком. */
 export function spearmanIgnoresShield(level: CardUpgradeLevel): boolean {
   return level >= 3;
 }
 
-/** Доля прокола щита (0…1). Копейщик L3 = 0.5. */
+/** Доля прокола щита (0…1). Копейщик L3 = 1. */
 export function spearmanShieldPierce(level: CardUpgradeLevel): number {
-  return spearmanIgnoresShield(level) ? 0.5 : 0;
+  return spearmanIgnoresShield(level) ? 1 : 0;
 }
 
 /** Берсерк: урон тика самоурона. */
@@ -1154,19 +1152,17 @@ export function berserkRageBonus(
   return health * 2 <= maxHp ? 3 : 0;
 }
 
-/** Маг: сила лечения по уровню. */
+/** Маг: сила лечения по уровню (на всех уровнях лечения — 5). */
 export function mageHealAmount(level: CardUpgradeLevel): number {
-  if (level >= 3) return 7;
-  return 5;
+  return level >= 2 ? 5 : 0;
 }
 
-/** Ангел: сила бафа. */
+/** Ангел: сила бафа (+1/+1 с ур.2). */
 export function angelBuffAmount(level: CardUpgradeLevel): {
   atk: number;
   hp: number;
 } {
-  if (level >= 3) return { atk: 3, hp: 3 };
-  return { atk: 2, hp: 2 };
+  return level >= 2 ? { atk: 1, hp: 1 } : { atk: 0, hp: 0 };
 }
 
 /** Паладин: длительность щита одному / армии. */
@@ -1343,11 +1339,10 @@ export function mermaidSleepTurns(level: CardUpgradeLevel): number {
   return level >= 3 ? 2 : 1;
 }
 
-/** Мант: доля урона, которую гасит соседям слева/справа (0.25 / 0.5 / 0.3). */
+/** Мант: доля урона, которую гасит соседям слева/справа (0.25 / 0.5 / 0.5). */
 export function mantaCoverReduction(level: CardUpgradeLevel): number {
   if (level <= 1) return 0.25;
-  if (level === 2) return 0.5;
-  return 0.3;
+  return 0.5;
 }
 
 /** Мант ур.3: лечит соседей в конце своего хода. */
@@ -1419,9 +1414,19 @@ export function succubusSleepTurns(level: CardUpgradeLevel): number {
   return level >= 3 ? 2 : 1;
 }
 
-/** Бальтазар ур.3: −атака после свапа. */
-export function balthazarSwapAtkLoss(level: CardUpgradeLevel): number {
-  return level >= 3 ? 2 : 0;
+/** Бальтазар ур.2: при выходе −N всем вражеским существам. */
+export function balthazarEnterBurn(level: CardUpgradeLevel): number {
+  return level === 2 ? 2 : 0;
+}
+
+/** Бальтазар ур.3: при смерти −N всем врагам и оракулу. */
+export function balthazarDeathBurn(level: CardUpgradeLevel): number {
+  return level >= 3 ? 3 : 0;
+}
+
+/** @deprecated свап убран из плана. */
+export function balthazarSwapAtkLoss(_level: CardUpgradeLevel): number {
+  return 0;
 }
 
 /** Ифрит ур.3: ответный огонь рукопашному. */
@@ -1446,8 +1451,8 @@ export function spiderPoisonAmount(level: CardUpgradeLevel): number {
   return level >= 3 ? 2 : 1;
 }
 
-export function spiderShieldOnPlay(level: CardUpgradeLevel): boolean {
-  return level >= 3;
+export function spiderShieldOnPlay(_level: CardUpgradeLevel): boolean {
+  return false;
 }
 
 /** Шершень-воин ур.3: лёгкий яд на 2 хода. */
@@ -1473,21 +1478,39 @@ export function resourceSpellMaxUses(
   if (cardId === "hero_mana" || cardId === "extra_card") {
     return level;
   }
+  // Раз за бой: нагадить, изгнание, сброс руки, камни маны, предатель.
+  if (
+    cardId === "reveal_hand" ||
+    cardId === "banish" ||
+    cardId === "discard_hand" ||
+    cardId === "mana_stones" ||
+    cardId === "betrayer"
+  ) {
+    return 1;
+  }
   return null;
 }
 
 export function isResourceLimitedSpell(cardId: string): boolean {
-  return cardId === "hero_mana" || cardId === "extra_card";
+  return (
+    cardId === "hero_mana" ||
+    cardId === "extra_card" ||
+    cardId === "reveal_hand" ||
+    cardId === "banish" ||
+    cardId === "discard_hand" ||
+    cardId === "mana_stones" ||
+    cardId === "betrayer"
+  );
 }
 
-/** Энт ур.3: HP от всех бойцов на поле. */
-export function entUsesBoardHp(level: CardUpgradeLevel): boolean {
-  return level >= 3;
+/** Энт: больше не суммирует всех / только природу без базы. */
+export function entUsesBoardHp(_level: CardUpgradeLevel): boolean {
+  return false;
 }
 
-/** Энт ур.2: HP = сумма текущих жизней природы на поле (без себя). */
-export function entUsesNatureBoardHp(level: CardUpgradeLevel): boolean {
-  return level === 2;
+/** Энт: на всех уровнях HP = 10 + природа (ветка own+sum). */
+export function entUsesNatureBoardHp(_level: CardUpgradeLevel): boolean {
+  return false;
 }
 
 /** Василиск: длительность окаменения. */

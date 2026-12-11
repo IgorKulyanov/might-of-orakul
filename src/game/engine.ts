@@ -56,6 +56,8 @@ import {
   arbiterSelfBuff,
   arbiterSparesAllyLegend,
   archerHalfRiposte,
+  balthazarDeathBurn,
+  balthazarEnterBurn,
   balthazarSwapAtkLoss,
   basiliskGazeTurns,
   blackDragonLineBurn,
@@ -705,6 +707,7 @@ function makePlayer(
     activeSpells: [],
     bonusDrawTurns: 0,
     revealEnemyHandTurns: 0,
+    handBlindTurns: 0,
     weakenDamageTurns: 0,
     muteRangedTurns: 0,
     attackBanSchool: null,
@@ -1023,6 +1026,16 @@ function tickEndOwnerEffects(p: PlayerState, log: string[]): void {
     p.oracleSkillsMutedTurns = (p.oracleSkillsMutedTurns ?? 0) - 1;
     if ((p.oracleSkillsMutedTurns ?? 0) <= 0) {
       log.unshift(`${p.name}: адские наручники спали — умения снова доступны`);
+    }
+  }
+  if ((p.handBlindTurns ?? 0) > 0) {
+    p.handBlindTurns = (p.handBlindTurns ?? 0) - 1;
+    if ((p.handBlindTurns ?? 0) <= 0) {
+      log.unshift(`${p.name}: рука снова видна`);
+    } else {
+      log.unshift(
+        `${p.name}: рука ещё закрыта (${p.handBlindTurns} ход(а))`,
+      );
     }
   }
 }
@@ -1572,9 +1585,9 @@ function removeIfDead(
   ) {
     const killer = opts?.killer;
     if (killer && killer.health > 0) {
-      applyPoisonStatus(killer, 1, { steady: true });
+      applyPoisonStatus(killer, 3, { steady: true });
       log.unshift(
-        `${getCard(deadCardId).name}: предсмертный яд на ${getCard(killer.cardId).name}`,
+        `${getCard(deadCardId).name}: предсмертный яд (−3/ход) на ${getCard(killer.cardId).name}`,
       );
     } else {
       s.health = 1;
@@ -1610,6 +1623,13 @@ function removeIfDead(
     log.unshift(
       `${getCard(deadCardId).name}: мана возвращена (${formatManaCost(paid)})`,
     );
+  }
+  if (deadCardId === "balthazar" && state) {
+    const burn = balthazarDeathBurn(lv);
+    if (burn > 0) {
+      const foe = owner.id === "you" ? state.enemy : state.you;
+      applyBalthazarBurn(foe, burn, true, log, state, deadCardId);
+    }
   }
   syncBoardAuras(owner, log);
   if (state) {
@@ -1772,7 +1792,7 @@ function meleeStrike(
   tryKillRefresh(atk, victimDead, log);
   tryWaterOnHit(atk, attackerOwner, defenderOwner, toSlot, aDmg, log, state);
   tryHellOnHit(atk, defenderOwner, toSlot, log, state);
-  tryIfritRetaliate(def, atk, log);
+  tryIfritRetaliate(def, atk, attackerOwner, fromSlot, log, state);
   if (victim && victim.health > 0) {
     tryRiposte(defenderOwner, attackerOwner, fromSlot, victim, log, state);
   }
@@ -2094,6 +2114,37 @@ function syncLeviathanFlood(state: BattleState): void {
   }
 }
 
+/** Бальтазар: мгновенный жар по армии врага (и опционально оракулу). */
+function applyBalthazarBurn(
+  foe: PlayerState,
+  amount: number,
+  hitOracle: boolean,
+  log: string[],
+  state: BattleState,
+  sourceId: string,
+): void {
+  if (amount <= 0) return;
+  let hit = 0;
+  for (let i = 0; i < foe.slots.length; i++) {
+    const u = foe.slots[i];
+    if (!u || u.health <= 0) continue;
+    dealToCreature(u, amount, log, foe.slots);
+    hit += 1;
+  }
+  for (let i = 0; i < foe.slots.length; i++) {
+    removeIfDead(foe, i, log, state);
+  }
+  if (hitOracle) {
+    foe.hp = Math.max(0, foe.hp - amount);
+  }
+  log.unshift(
+    hitOracle
+      ? `${getCard(sourceId).name}: предсмертный жар −${amount} армии и оракулу врага`
+      : `${getCard(sourceId).name}: жар появления −${amount} всем вражеским существам (${hit})`,
+  );
+  checkWinner(state);
+}
+
 /** Голем ада: сосед цели тоже чуть горит. */
 function tryHellOnHit(
   atk: CreatureInstance,
@@ -2115,19 +2166,23 @@ function tryHellOnHit(
   }
 }
 
-/** Ифрит ур.3: рукопашный атакующий загорается. */
+/** Ифрит ур.3: рукопашный атакующий сразу −2 жизни. */
 function tryIfritRetaliate(
   def: CreatureInstance,
   atk: CreatureInstance,
+  attackerOwner: PlayerState,
+  fromSlot: number,
   log: string[],
+  state?: BattleState,
 ): void {
   if (def.cardId !== "ifrit" || def.health <= 0) return;
   if (!ifritMeleeRetaliate(hostUpgradeLevel(def, def.cardId))) return;
   if (atk.health <= 0) return;
-  applyBurnStatus(atk, 2, 2);
+  const dmg = dealToCreature(atk, 2, log, attackerOwner.slots);
   log.unshift(
-    `${getCard(def.cardId).name}: ответный огонь — ${getCard(atk.cardId).name} горит`,
+    `${getCard(def.cardId).name}: ответный ожог −${dmg} ${getCard(atk.cardId).name}`,
   );
+  removeIfDead(attackerOwner, fromSlot, log, state, { killer: def });
 }
 
 function tryStealMana(
@@ -2992,13 +3047,13 @@ function applySpellEffects(
         );
         break;
       }
-      case "reveal_enemy_hand": {
-        caster.revealEnemyHandTurns = Math.max(
-          caster.revealEnemyHandTurns,
-          eff.turns,
-        );
+      case "reveal_enemy_hand":
+      case "blind_enemy_hand": {
+        // «Нагадить в руку»: закрыть и перемешать руку врага на N его ходов.
+        foe.hand = shuffle([...foe.hand]);
+        foe.handBlindTurns = Math.max(foe.handBlindTurns ?? 0, eff.turns);
         log.unshift(
-          `${caster.name}: рука врага видна ${eff.turns} ход(а)`,
+          `${caster.name}: нагадил в руку — закрыта ${eff.turns} ход(а)`,
         );
         break;
       }
@@ -3604,6 +3659,7 @@ function boardSideForSpellEffects(
       e.type === "damage_undead" ||
       e.type === "discard_enemy_hand" ||
       e.type === "reveal_enemy_hand" ||
+      e.type === "blind_enemy_hand" ||
       e.type === "break_enemy_spell" ||
       e.type === "break_all_enemy_spells" ||
       e.type === "bounce_enemy_hand" ||
@@ -3844,6 +3900,12 @@ export function playCard(
         ].slice(0, 10);
       }
     }
+    if (cardId === "balthazar") {
+      const burn = balthazarEnterBurn(up);
+      if (burn > 0) {
+        applyBalthazarBurn(foe, burn, false, next.log, next, cardId);
+      }
+    }
     if (cardId === "veles") {
       const heal = velesHealOnPlay(up);
       if (heal > 0) {
@@ -4043,8 +4105,8 @@ export function angelHealReady(state: BattleState, fromSlot: number): boolean {
 }
 
 /**
- * Маг жизни: вместо удара — навсегда +3 HP союзнику или оракулу.
- * toSlot === "hero" → свой оракул (maxHp и hp +3).
+ * Маг жизни: вместо удара — навсегда +5 HP союзнику или оракулу.
+ * toSlot === "hero" → свой оракул (maxHp и hp +5). Ур.3 лечит ещё соседа.
  */
 export function buffWithMage(
   state: BattleState,
@@ -5688,8 +5750,7 @@ function beginTurn(
   // Счётчик именно ходов ЭТОГО оракула (не «ты/я/ты» полуходы).
   p.ownTurnIndex = (p.ownTurnIndex ?? 0) + 1;
   const ownTurn = p.ownTurnIndex;
-  // «Увидеть руку N ходов»: тик в начале СВОЕГО следующего хода,
-  // чтобы N=1 хватало досмотреть ход врага (не гасло при конце хода каста).
+  // Старое «увидеть руку» (если вдруг осталось в сейве).
   if (p.revealEnemyHandTurns > 0) {
     p.revealEnemyHandTurns -= 1;
     if (p.revealEnemyHandTurns > 0) {
@@ -5697,6 +5758,10 @@ function beginTurn(
         `${p.name}: рука врага ещё видна (${p.revealEnemyHandTurns})`,
       );
     }
+  }
+  // Пока рука закрыта — в начале хода ещё раз перемешать, чтобы не запомнить места.
+  if ((p.handBlindTurns ?? 0) > 0 && p.hand.length > 1) {
+    p.hand = shuffle([...p.hand]);
   }
   // oracleSkillsMutedTurns тикаем в конце хода жертвы (tickEndOwnerEffects),
   // иначе «1 ход» спадает в beginTurn и наручники не работают.
@@ -6065,8 +6130,9 @@ export function endEnemyTurn(state: BattleState): BattleState {
   } else if (frenzyWasOn) {
     tickBloodFrenzy(next);
   }
+  const own = next.you.ownTurnIndex ?? next.turn;
   next.log = [
-    calmYou ? `Твой ход ${next.turn} (затишье)` : `Твой ход ${next.turn}`,
+    calmYou ? `Твой ход ${own} (затишье)` : `Твой ход ${own}`,
     ...next.log,
   ].slice(0, 10);
   checkWinner(next);
@@ -6367,7 +6433,8 @@ function aiScoreSpell(
         break;
       }
       case "reveal_enemy_hand":
-        score += 2;
+      case "blind_enemy_hand":
+        score += foe.hand.length >= 2 ? 14 : foe.hand.length === 1 ? 6 : -20;
         break;
       case "break_enemy_spell":
       case "break_all_enemy_spells": {
@@ -7618,6 +7685,23 @@ export function takeAiStep(
   }
 
   if (!choices.length) return null;
+  // «Нагадить»: бот тоже не «видит» руку — среди играбельных карт руки жребий.
+  if ((me.handBlindTurns ?? 0) > 0) {
+    const blindRng = aiStepRng(
+      next.aiSeed ?? ((next.aiLevel ?? 1) * 1009 + next.turn),
+      next.turn,
+      77,
+    );
+    for (const c of choices) {
+      if (
+        c.kind === "ramp" ||
+        c.kind === "creature" ||
+        c.kind === "spell"
+      ) {
+        c.score = 10 + blindRng() * 40;
+      }
+    }
+  }
   choices.sort((a, b) => b.score - a.score);
   // Среди почти равных — softmax к лучшему (не равномерный рандом)
   const top = choices[0]!.score;
@@ -7802,6 +7886,12 @@ export function takeAiStep(
       if (waters > 0) {
         spawned.baseHealth += waters;
         spawned.health += waters;
+      }
+    }
+    if (id === "balthazar") {
+      const burn = balthazarEnterBurn(up);
+      if (burn > 0) {
+        applyBalthazarBurn(foe, burn, false, next.log, next, id);
       }
     }
     if (id === "veles") {
@@ -8790,9 +8880,7 @@ function entOwnCatalogHp(ent: CreatureInstance): number {
 
 /**
  * Энт — живые корни:
- * L1 — своя база + текущие HP природы на столе (без себя);
- * L2 — сумма текущих HP природы на столе (без себя);
- * L3 — сумма HP всех своих на столе (без себя).
+ * на всех уровнях HP = база (10) + текущие HP природы на столе (без себя).
  * Дельта бонда сразу двигает health (яд/удар по пауку → энт −N).
  */
 export function syncEntRoots(slots: Slot[], log?: string[]): void {

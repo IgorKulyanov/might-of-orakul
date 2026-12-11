@@ -76,6 +76,8 @@ export type SpellEffect =
   | { type: "bounce_enemy_hand"; amount?: number }
   /** Видеть руку врага N ходов. */
   | { type: "reveal_enemy_hand"; turns: number }
+  /** Закрыть и перемешать руку врага на N его ходов. */
+  | { type: "blind_enemy_hand"; turns: number }
   /** Страж принимает урон за подопечного (два союзника, UI). */
   | {
       type: "guardian_bond";
@@ -427,6 +429,11 @@ export interface PlayerState {
   bonusDrawTurns: number;
   /** Сколько ходов ещё видна рука врага */
   revealEnemyHandTurns: number;
+  /**
+   * «Нагадить в руку»: столько своих ходов карты в руке закрыты узором
+   * и порядок забыт — играешь наугад.
+   */
+  handBlindTurns?: number;
   /** Пыль в глаза: исходящий урон ×0.5 столько своих ходов. */
   weakenDamageTurns: number;
   /** Чистое небо: ranged/маги не атакуют столько своих ходов. */

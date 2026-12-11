@@ -28,7 +28,6 @@ import {
   summonAquiliteWithTriton,
   summonHornetWithQueen,
   summonSkeletonWithNecro,
-  swapEnemyWithBalthazar,
   swapStatsWithLeshy,
   reviveWithGravedigger,
   takeAiStep,
@@ -126,6 +125,7 @@ const KNOWN_EFFECTS = new Set<SpellEffect["type"]>([
   "cure_poison_all",
   "bounce_enemy_hand",
   "reveal_enemy_hand",
+  "blind_enemy_hand",
   "guardian_bond",
   "break_enemy_spell",
   "break_all_enemy_spells",
@@ -415,6 +415,78 @@ function manaRules(fails: QaFail[], ok: string[]): void {
     } else if (n !== 0) {
       fails.push({ area: "мана", detail: `старт ${f}=${n}, ждали 0` });
     }
+  }
+
+  // Прилив: +1 на 3/6/9-й СВОЙ ход воды, даже если общий круг уже другой.
+  const tideDeck = ["skeleton", "zombie", "vampire", "poison"];
+  const tideSkills = {
+    youSkills: ["water_tide"],
+    enemySkills: ["hell_school_mana"],
+  };
+  const advanceToYourTurn = (state: BattleState, own: number) => {
+    let guard = 0;
+    while ((state.you.ownTurnIndex ?? 0) < own && !state.winner && guard++ < 24) {
+      state = state.active === "you" ? endPlayerTurn(state) : endEnemyTurn(state);
+    }
+    return state;
+  };
+  let tideFirst = createBattle(
+    tideDeck,
+    tideDeck,
+    "hero_water",
+    "hero_hell",
+    "QA",
+    1,
+    1,
+    "you",
+    tideSkills,
+  );
+  const tideStart = tideFirst.you.mana.water ?? 0;
+  tideFirst = advanceToYourTurn(tideFirst, 2);
+  if ((tideFirst.you.mana.water ?? 0) !== tideStart) {
+    fails.push({
+      area: "прилив",
+      detail: `свой 2-й ход уже дал ману: ${tideFirst.you.mana.water}`,
+    });
+  }
+  tideFirst = advanceToYourTurn(tideFirst, 3);
+  if ((tideFirst.you.mana.water ?? 0) !== tideStart + 1 || tideFirst.turn !== 3) {
+    fails.push({
+      area: "прилив",
+      detail: `первый: свой 3-й (круг ${tideFirst.turn}) вода=${tideFirst.you.mana.water}, ждали ${tideStart + 1} на круге 3`,
+    });
+  }
+  let tideSecond = createBattle(
+    tideDeck,
+    tideDeck,
+    "hero_water",
+    "hero_hell",
+    "QA",
+    1,
+    1,
+    "enemy",
+    tideSkills,
+  );
+  tideSecond = advanceToYourTurn(tideSecond, 2);
+  if (tideSecond.turn !== 3 || (tideSecond.you.mana.water ?? 0) !== tideStart) {
+    fails.push({
+      area: "прилив",
+      detail: `второй: на круге ${tideSecond.turn} (свой ${tideSecond.you.ownTurnIndex}) вода=${tideSecond.you.mana.water} — бонус не должен прийти на 3-й шаг очереди`,
+    });
+  }
+  tideSecond = advanceToYourTurn(tideSecond, 3);
+  if (
+    (tideSecond.you.mana.water ?? 0) !== tideStart + 1 ||
+    tideSecond.turn !== 4 ||
+    tideSecond.you.ownTurnIndex !== 3
+  ) {
+    fails.push({
+      area: "прилив",
+      detail: `второй: свой 3-й должен быть кругом 4, сейчас круг ${tideSecond.turn} свой ${tideSecond.you.ownTurnIndex} вода=${tideSecond.you.mana.water}`,
+    });
+  }
+  if (!fails.some((f) => f.area === "прилив")) {
+    ok.push("прилив: +1 мана на 3-й свой ход оракула, не на 3-й шаг очереди");
   }
 
   if (!fails.some((f) => f.area === "мана")) {
@@ -1142,23 +1214,23 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
     return null;
   });
 
-  assert("angel_heal +2/+2", () => {
+  assert("angel_heal +1/+1", () => {
     let s = boardForCreatures();
-    s.you.slots[0] = arm(dummy("angel", "a1", 4));
+    s.you.slots[0] = arm({ ...dummy("angel", "a1", 4), upgradeLevel: 2 });
     s.you.slots[1] = dummy("tank", "t1", 4);
     const before = s.you.slots[1]!.attack;
     s = healWithAngel(s, 0, 1);
-    if (s.you.slots[1]!.attack !== before + 2) return "ангел не бафнул";
+    if (s.you.slots[1]!.attack !== before + 1) return "ангел не бафнул";
     return null;
   });
 
-  assert("mage_flex +3 HP", () => {
+  assert("mage_flex +5 HP", () => {
     let s = boardForCreatures();
-    s.you.slots[0] = arm(dummy("mage", "m1", 3));
+    s.you.slots[0] = arm({ ...dummy("mage", "m1", 3), upgradeLevel: 2 });
     s.you.slots[1] = dummy("tank", "t1", 4);
     const before = s.you.slots[1]!.health;
     s = buffWithMage(s, 0, 1);
-    if (s.you.slots[1]!.health !== before + 3) return "маг не дал HP";
+    if (s.you.slots[1]!.health !== before + 5) return "маг не дал HP";
     return null;
   });
 
@@ -1689,13 +1761,18 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
     return null;
   });
 
-  assert("balthazar_flex swap enemies", () => {
+  assert("balthazar enter burn L2", () => {
     let s = boardForCreatures();
-    s.you.slots[0] = arm(dummy("balthazar", "bt1", 4));
-    s.enemy.slots[0] = dummy("tank", "e0", 4);
-    s.enemy.slots[2] = dummy("spearman", "e2", 2);
-    s = swapEnemyWithBalthazar(s, 0, 0, 2);
-    if (s.enemy.slots[0]?.cardId !== "spearman") return "обмен слотов не сработал";
+    s.you.mana.hell = 5;
+    s.you.mana.death = 2;
+    s.you.mana.nature = 2;
+    s.you.hand = ["balthazar"];
+    s.youCardUpgrades = { ...(s.youCardUpgrades ?? {}), balthazar: 2 };
+    s.enemy.slots[0] = dummy("tank", "e0", 10);
+    s.enemy.slots[2] = dummy("spearman", "e2", 10);
+    s = playCard(s, 0, 0);
+    if ((s.enemy.slots[0]?.health ?? 0) !== 8) return "входной жар L2 не попал по танку";
+    if ((s.enemy.slots[2]?.health ?? 0) !== 8) return "входной жар L2 не попал по копейщику";
     return null;
   });
 
@@ -1760,7 +1837,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
     const expected: Array<[1 | 2 | 3, number]> = [
       [1, 17],
       [2, 18],
-      [3, 17],
+      [3, 18],
     ];
     for (const [lv, hp] of expected) {
       const s0 = boardForCreatures();

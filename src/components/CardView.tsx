@@ -60,6 +60,12 @@ type Props = {
   canAttack?: boolean;
   /** Разрешить просмотр описания */
   flippable?: boolean;
+  /**
+   * «Нагадить в руку»: показать рубашку вместо лица.
+   * cardId — id магии-узора (обычно reveal_hand), не id скрытой карты.
+   */
+  facedown?: boolean;
+  facedownArtCardId?: string;
   /** Реальная стоимость в бою (арена и т.п.), иначе с карты. */
   manaCostOverride?: ManaCost;
   /** Уровень прокачки карты (1…3) — бейдж на арте. */
@@ -101,6 +107,8 @@ export function CardView({
   lured = false,
   canAttack,
   flippable = true,
+  facedown = false,
+  facedownArtCardId = "reveal_hand",
   manaCostOverride,
   upgradeLevel = null,
   hideUpgradePlan = false,
@@ -109,6 +117,38 @@ export function CardView({
   onClick,
   tutFlip,
 }: Props) {
+  if (facedown) {
+    let backArt = "";
+    try {
+      backArt = cardArtUrl(getCard(facedownArtCardId));
+    } catch {
+      backArt = "";
+    }
+    return (
+      <button
+        type="button"
+        className={`card facedown ${compact ? "compact" : ""} ${selected ? "selected" : ""} ${locked ? "locked" : ""}`}
+        onClick={onClick}
+        disabled={locked && !onClick}
+        aria-label="Закрытая карта"
+        title="Карта закрыта — играешь наугад"
+      >
+        <span
+          className="card-facedown-art"
+          style={
+            backArt
+              ? {
+                  backgroundImage: `url(${backArt})`,
+                  backgroundSize: "cover",
+                  backgroundPosition: "center",
+                }
+              : undefined
+          }
+        />
+        <span className="card-facedown-label">?</span>
+      </button>
+    );
+  }
   const c = card ?? (cardId ? getCard(cardId) : null);
   const [showDesc, setShowDesc] = useState(autoOpenDesc);
   const [floatDmg, setFloatDmg] = useState<number | null>(null);
@@ -529,9 +569,6 @@ export function CardView({
                     )}
                   </p>
                   {(() => {
-                    // В бою hideUpgradePlan прятал план — оставался старый JSON-текст
-                    // (у ловушки «10», это L2), а била цифра уровня. Всегда показываем
-                    // факт текущего Ур.N; сырой c.text — только если плана нет.
                     const plan = upgradePlanFor(c.id);
                     const cur =
                       upgradeLevel != null && upgradeLevel >= 1
@@ -542,40 +579,12 @@ export function CardView({
                         <p className="card-desc-text">{c.text}</p>
                       ) : null;
                     }
-                    const tone =
-                      cur >= 3
-                        ? "is-lv-3"
-                        : cur === 2
-                          ? "is-lv-2"
-                          : "is-lv-1";
-                    const face = creatureFaceStats(c.id, cur);
-                    const skill = syncPlanStatNumbers(
-                      upgradePlanBody(c.id, cur),
-                      face.atk,
-                      face.hp,
-                    );
-                    if (!skill) {
-                      return c.text ? (
-                        <p className="card-desc-text">{c.text}</p>
-                      ) : null;
-                    }
                     return (
-                      <p className={`card-desc-level ${tone}`}>
-                        <span className="card-desc-level-line">
-                          Сейчас Ур.{cur} — {skill}
-                        </span>
-                      </p>
-                    );
-                  })()}
-                  {!hideUpgradePlan
-                    ? (() => {
-                        const plan = upgradePlanFor(c.id);
-                        if (!plan) return null;
-                        const cur =
-                          upgradeLevel != null && upgradeLevel >= 1
-                            ? upgradeLevel
-                            : 1;
-                        return (
+                      <>
+                        {plan.blurb ? (
+                          <p className="card-desc-blurb">{plan.blurb}</p>
+                        ) : null}
+                        {!hideUpgradePlan ? (
                           <ul
                             className="card-desc-upgrade-list"
                             aria-label="Уровни"
@@ -610,9 +619,33 @@ export function CardView({
                               );
                             })}
                           </ul>
-                        );
-                      })()
-                    : null}
+                        ) : (
+                          (() => {
+                            const tone =
+                              cur >= 3
+                                ? "is-lv-3"
+                                : cur === 2
+                                  ? "is-lv-2"
+                                  : "is-lv-1";
+                            const face = creatureFaceStats(c.id, cur);
+                            const skill = syncPlanStatNumbers(
+                              upgradePlanBody(c.id, cur),
+                              face.atk,
+                              face.hp,
+                            );
+                            if (!skill) return null;
+                            return (
+                              <p className={`card-desc-level ${tone}`}>
+                                <span className="card-desc-level-line">
+                                  Сейчас Ур.{cur} — {skill}
+                                </span>
+                              </p>
+                            );
+                          })()
+                        )}
+                      </>
+                    );
+                  })()}
                   {marks.length > 0 && (
                     <ul className="card-desc-effects">
                       {marks.map((m) => (

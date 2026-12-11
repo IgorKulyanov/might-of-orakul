@@ -208,7 +208,10 @@
       "attack": 4,
       "health": 12,
       "attackPattern": "melee",
-      "abilities": ["rush", "courier_order"],
+      "abilities": [
+        "rush",
+        "courier_order"
+      ],
       "text": "Ур.1 — rush: бьёт в ход появления; атака 4, жизни 12.\\nУр.2 — как 1; при призыве отдай приказ одному союзнику без удара — он снова может атаковать.\\nУр.3 — как 2 + добор 1 карты.",
       "rarity": "rare",
       "premium": false,
@@ -1600,12 +1603,11 @@
       },
       "attack": 7,
       "health": 22,
-      "attackPattern": "melee",
-      "text": "Ур.1 — только удар.\\nУр.2 — удар или поменять двух врагов местами.\\nУр.3 — после свапа оба теряют немного атаки.",
+      "attackPattern": "ranged",
+      "text": "Ур.1 — удар в любую цель.\\nУр.2 — при выходе −2 всем вражеским существам.\\nУр.3 — при смерти −3 всем врагам и оракулу.",
       "rarity": "epic",
       "premium": true,
       "art": "ад/бальтазар.jpg",
-      "ability": "balthazar_flex",
       "gender": "male",
       "priceGold": 620,
       "unitLevel": 4,
@@ -1880,19 +1882,19 @@
     },
     {
       "id": "reveal_hand",
-      "name": "Увидеть руку",
+      "name": "Нагадить в руку",
       "school": "water",
       "kind": "spell",
       "manaCost": {
         "water": 2
       },
-      "text": "Ур.1: рука врага 1 ход.\\nУр.2: 2.\\nУр.3: 3.",
+      "text": "Закрывает и перемешивает руку врага. Ур.1: 1 ход. Ур.2: 2. Ур.3: 3. Один раз за бой.",
       "rarity": "rare",
       "premium": false,
       "art": "заклинания/увидеть руку.jpg",
       "spellEffects": [
         {
-          "type": "reveal_enemy_hand",
+          "type": "blind_enemy_hand",
           "turns": 1
         }
       ],
@@ -2536,7 +2538,9 @@
       "name": "Страж ворот",
       "school": "neutral",
       "kind": "creature",
-      "manaCost": { "life": 1 },
+      "manaCost": {
+        "life": 1
+      },
       "attack": 3,
       "health": 4,
       "attackPattern": "melee",
@@ -2554,7 +2558,9 @@
       "name": "Бывалый",
       "school": "neutral",
       "kind": "creature",
-      "manaCost": { "death": 1 },
+      "manaCost": {
+        "death": 1
+      },
       "attack": 1,
       "health": 10,
       "attackPattern": "melee",
@@ -2572,7 +2578,9 @@
       "name": "Озорница",
       "school": "neutral",
       "kind": "creature",
-      "manaCost": { "nature": 1 },
+      "manaCost": {
+        "nature": 1
+      },
       "attack": 2,
       "health": 6,
       "attackPattern": "ranged",
