@@ -131,7 +131,6 @@ export function CardView({
         onClick={onClick}
         disabled={locked && !onClick}
         aria-label="Закрытая карта"
-        title="Карта закрыта — играешь наугад"
       >
         <span
           className="card-facedown-art"

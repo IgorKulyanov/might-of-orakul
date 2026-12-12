@@ -4995,12 +4995,6 @@ export function Battle({
           </div>
         </div>
         <div className="hand-zone" data-tut="hand" ref={handZoneRef}>
-          {(state.you.handBlindTurns ?? 0) > 0 ? (
-            <div className="hand-blind-banner" aria-live="polite">
-              Рука закрыта · ещё {state.you.handBlindTurns} ход
-              {state.you.handBlindTurns === 1 ? "" : "а"} · играешь наугад
-            </div>
-          ) : null}
           <div className={`hand ${actionBlocked ? "hand-locked" : ""}`}>
             {Array.from({ length: 7 }, (_, i) => {
               const id = state.you.hand[i];
@@ -5385,6 +5379,8 @@ export function Battle({
             compact
             flippable={false}
             hideUpgradePlan
+            facedown={(state.you.handBlindTurns ?? 0) > 0}
+            facedownArtCardId="reveal_hand"
           />
         </div>
       ) : null}

@@ -1656,17 +1656,6 @@ button {
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
 }
 
-.hand-blind-banner {
-  margin: 0 0 0.35rem;
-  padding: 0.25rem 0.55rem;
-  border-radius: 999px;
-  width: fit-content;
-  font-size: 0.78rem;
-  letter-spacing: 0.02em;
-  color: #d7ecff;
-  background: rgba(20, 60, 90, 0.75);
-  border: 1px solid rgba(120, 180, 220, 0.35);
-}
 
 .card-desc-upgrade-item {
   display: grid;
