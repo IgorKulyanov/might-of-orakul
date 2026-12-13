@@ -646,12 +646,19 @@ function tickBurn(
   }
 }
 
-function tickSchoolManaAura(p: PlayerState, log: string[]): void {
+function tickSchoolManaAura(
+  p: PlayerState,
+  log: string[],
+  zoneSchool?: Faction | null,
+): void {
+  const denyZone =
+    zoneSchool && p.faction !== zoneSchool ? zoneSchool : null;
   const gained: Partial<Record<Faction, number>> = {};
   for (const s of p.slots) {
     if (!s || !hasAbility(s.cardId, "school_mana_aura", s)) continue;
     const school = getCard(s.cardId).school;
     if (school === "neutral") continue;
+    if (denyZone && school === denyZone) continue;
     addMana(p.mana, school, 1);
     gained[school] = (gained[school] ?? 0) + 1;
   }
@@ -5792,7 +5799,7 @@ function beginTurn(
   } else if ((p.oracleSkillsMutedTurns ?? 0) > 0) {
     log.unshift(`${p.name}: адские наручники — без прироста маны`);
   } else {
-    growMana(p, ownTurn);
+    growMana(p, ownTurn, 10, opts?.state?.rules?.zoneSchool ?? null);
   }
   tickLeprechaun(p, log);
   tickVelesAura(p, log);
@@ -5806,7 +5813,7 @@ function beginTurn(
           : opts.state.you;
     tickRogueSteal(p, foe, log);
   }
-  tickSchoolManaAura(p, log);
+  tickSchoolManaAura(p, log, opts?.state?.rules?.zoneSchool ?? null);
   if (opts?.state) {
     const foe = p.id === "you" ? opts.state.enemy : opts.state.you;
     tickOracleSkillPassivesStart(p, foe, ownTurn, log);

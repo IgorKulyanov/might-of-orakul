@@ -361,6 +361,26 @@ function manaRules(fails: QaFail[], ok: string[]): void {
     fails.push({ area: "мана", detail: `ход 3: чужая без тика ${p.mana.water}, ждали 2` });
   }
 
+  // Земля природы: life-оракулу мана природы не капает.
+  p.mana.nature = 0;
+  growMana(p, 4, 10, "nature");
+  if (p.mana.nature !== 0) {
+    fails.push({
+      area: "мана",
+      detail: `зона nature: чужаку капнуло ${p.mana.nature}, ждали 0`,
+    });
+  }
+  p.faction = "nature";
+  p.mana.nature = 1;
+  growMana(p, 1, 10, "nature");
+  if (p.mana.nature !== 2) {
+    fails.push({
+      area: "мана",
+      detail: `зона nature: хозяину ${p.mana.nature}, ждали 2`,
+    });
+  }
+  p.faction = "life";
+
   const unit = firstCreatureId();
   const deck = Array.from({ length: 20 }, () => "hero_mana");
   let s = createBattle(deck, [unit, ...deck], "hero_life", "hero_hell", "QA", 1, 1);

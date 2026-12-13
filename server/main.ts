@@ -11,6 +11,7 @@ import {
   pruneEmptyShellAccounts,
   tickFactionWarDaily,
 } from "./index.js";
+import { warZoneSchoolForPvpCode } from "./factionWar.js";
 import { attachLobbyChat, pruneChatLog } from "./lobbyChat.ts";
 import { startPvpCanaryWatchdog } from "./pvpCanary.ts";
 import { attachPvp } from "./pvpRooms.ts";
@@ -54,11 +55,23 @@ const authUser = (token: string) => {
   }
 };
 
-const wssPvp = attachPvp((token) => {
-  const u = authUser(token);
-  if (!u) return null;
-  return { id: u.id, login: u.login };
-});
+const wssPvp = attachPvp(
+  (token) => {
+    const u = authUser(token);
+    if (!u) return null;
+    return { id: u.id, login: u.login };
+  },
+  {
+    warZoneSchool: (code) => {
+      try {
+        return warZoneSchoolForPvpCode(getLiveDb(), code);
+      } catch (e) {
+        console.error("[orakul] warZoneSchool lookup:", e);
+        return null;
+      }
+    },
+  },
+);
 
 const wssChat = attachLobbyChat(authUser);
 

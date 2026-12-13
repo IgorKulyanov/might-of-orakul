@@ -71,6 +71,8 @@ import {
   syncPvpFleeFromServer,
 } from "./game/pvpFleeBan";
 import { applyArenaRules } from "./game/battleRules";
+import { FACTION_LABEL } from "./game/cards";
+import { getMapNode } from "./game/mapNodes";
 import {
   applyCampaignLoss,
   applyCampaignWin,
@@ -2849,6 +2851,7 @@ export default function App() {
     const enemyHeroId = npc ? bot!.heroId : snap.heroId;
     const enemySkills = npc ? bot!.skills : snap.oracleSkills;
     const enemyUpgrades = npc ? bot!.cardUpgrades : snap.cardUpgrades;
+    const zoneSchool = getMapNode(warBattle.nodeId)?.homeFaction ?? null;
     return (
       <Battle
         key={`war-${warBattle.battleId}`}
@@ -2868,6 +2871,17 @@ export default function App() {
         allowRematch={false}
         exitPolicy="defeat"
         resultExitLabel={() => "К карте войны"}
+        prepareBattle={(s) => {
+          if (!zoneSchool) return s;
+          return {
+            ...s,
+            rules: { ...s.rules, zoneSchool },
+            log: [
+              `Земля «${FACTION_LABEL[zoneSchool]}»: чужакам мана этой школы не капает.`,
+              ...(s.log ?? []),
+            ].slice(0, 16),
+          };
+        }}
         onExit={() => {
           setWarBattle(null);
           setScreen("faction_war");

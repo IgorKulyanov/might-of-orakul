@@ -679,6 +679,24 @@ export function warBattleResult(db, user, battleId, winner) {
   return { ok: true, winner, map: publicWarMap(db, user) };
 }
 
+/**
+ * Live PvP войны: по коду комнаты (W…) найти бой и школу земли точки.
+ * Центр / неизвестный код → null (без штрафа зоны).
+ */
+export function warZoneSchoolForPvpCode(db, pvpCode) {
+  const code = String(pvpCode || "")
+    .trim()
+    .toUpperCase();
+  if (!code.startsWith("W")) return null;
+  const w = ensureWar(db);
+  for (const b of Object.values(w.battles || {})) {
+    if (!b || String(b.pvpCode || "").toUpperCase() !== code) continue;
+    const meta = getWarNode(b.nodeId);
+    return meta?.homeFaction ?? null;
+  }
+  return null;
+}
+
 export function warBuyAction(db, user) {
   const w = ensureWar(db);
   const actions = getActions(w, user.id);

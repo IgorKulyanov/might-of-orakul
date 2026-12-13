@@ -28,10 +28,20 @@ import {
   type PvpServerMsg,
 } from "../src/game/pvpProtocol.ts";
 import { maskForSeat } from "../src/game/pvpFlip.ts";
-import type { BattleState } from "../src/game/types.ts";
+import type { BattleState, Faction } from "../src/game/types.ts";
 import { rateLimit, sanitizeDisplayName, sanitizeHeroId } from "./security.js";
 
 type AuthLookup = (token: string) => { id: string; login: string } | null;
+
+/** Война фракций: школа земли по коду комнаты W… */
+type WarZoneSchoolLookup = (pvpCode: string) => string | null;
+
+type AttachPvpOpts = {
+  warZoneSchool?: WarZoneSchoolLookup;
+};
+
+/** Ставится из attachPvp — tryStart живёт снаружи замыкания. */
+let warZoneSchoolLookup: WarZoneSchoolLookup | null = null;
 
 type SeatPlayer = {
   ws: WebSocket;
@@ -894,13 +904,27 @@ function tryStart(room: Room) {
     room.openingLockedUntil = null;
     room.turnEndsAt = null;
     clearOpeningPulse(room);
-    room.battle = {
-      ...room.battle,
-      log: [
-        `Лимит хода: ${PVP_TURN_SEC}с · ${PVP_MAX_TIMEOUTS} пропусков = поражение`,
-        ...(room.battle.log ?? []),
-      ].slice(0, 14),
-    };
+    {
+      const zoneRaw =
+        warZoneSchoolLookup && room.code.startsWith("W")
+          ? warZoneSchoolLookup(room.code)
+          : null;
+      const zone = (zoneRaw || null) as Faction | null;
+      const zoneLine = zone
+        ? `Земля зоны войны («${zone}»): чужакам мана этой школы не капает.`
+        : null;
+      room.battle = {
+        ...room.battle,
+        ...(zone
+          ? { rules: { ...(room.battle.rules ?? {}), zoneSchool: zone } }
+          : {}),
+        log: [
+          `Лимит хода: ${PVP_TURN_SEC}с · ${PVP_MAX_TIMEOUTS} пропусков = поражение`,
+          ...(zoneLine ? [zoneLine] : []),
+          ...(room.battle.log ?? []),
+        ].slice(0, 16),
+      };
+    }
     broadcastBattle(room);
     // Повтор через 0.5с и 1.5с — если первый battle проглотили.
     const code = room.code;
@@ -1166,7 +1190,11 @@ export function getPvpLiveStats(): {
   };
 }
 
-export function attachPvp(authLookup: AuthLookup): WebSocketServer {
+export function attachPvp(
+  authLookup: AuthLookup,
+  opts: AttachPvpOpts = {},
+): WebSocketServer {
+  warZoneSchoolLookup = opts.warZoneSchool ?? null;
   // noServer: два WS на одном HTTP иначе бьются (чат ловил 400, PvP жил).
   const wss = new WebSocketServer({
     noServer: true,

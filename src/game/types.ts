@@ -522,6 +522,11 @@ export interface BattleRules {
    * (чтобы UI мог показать названия, а не только флаги).
    */
   arenaMods?: string[];
+  /**
+   * Война фракций: школа земли (домашний сектор точки).
+   * Чужакам эта мана не капает с хода (хозяевам земли — капает).
+   */
+  zoneSchool?: Faction;
 }
 
 export interface BattleState {
