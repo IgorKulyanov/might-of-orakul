@@ -568,7 +568,7 @@ export function apiPresence(token: string, screen: string) {
 
 export async function apiCreatePayment(
   token: string,
-  packId: string,
+  packIdOrOpts: string | { packId?: string; boxId?: string },
   contact?: { email?: string; phone?: string },
 ) {
   type PayRes = {
@@ -578,9 +578,16 @@ export async function apiCreatePayment(
     confirmationUrl: string;
     amountRub: number;
     diamonds: number;
+    gold?: number;
+    kind?: string;
   };
+  const opts =
+    typeof packIdOrOpts === "string"
+      ? { packId: packIdOrOpts }
+      : packIdOrOpts;
   const body = JSON.stringify({
-    packId,
+    packId: opts.packId || "",
+    boxId: opts.boxId || "",
     email: contact?.email,
     phone: contact?.phone,
   });
@@ -634,6 +641,52 @@ export function apiPaymentPacks() {
       priceLabel: string;
     }>;
   }>("/api/payments/packs");
+}
+
+export type ShopBoxDto = {
+  id: string;
+  title: string;
+  cardId: string;
+  gold: number;
+  diamonds: number;
+  priceRub: number;
+  rentalDays: number;
+  enabled: boolean;
+  sort: number;
+};
+
+export function apiShopBoxes(token: string) {
+  return request<{ ok: boolean; boxes: ShopBoxDto[] }>("/api/shop/boxes", {
+    token,
+  });
+}
+
+export function apiAdminShopBoxes(adminKey: string) {
+  return adminRequest<{ ok: boolean; boxes: ShopBoxDto[] }>(
+    "/api/admin/shop-boxes",
+    { adminKey },
+  );
+}
+
+export function apiAdminSaveShopBox(
+  adminKey: string,
+  box: Partial<ShopBoxDto> & { title: string; cardId: string },
+) {
+  return adminRequest<{ ok: boolean; box: ShopBoxDto; boxes: ShopBoxDto[] }>(
+    "/api/admin/shop-boxes",
+    {
+      method: "PUT",
+      adminKey,
+      body: JSON.stringify(box),
+    },
+  );
+}
+
+export function apiAdminDeleteShopBox(adminKey: string, id: string) {
+  return adminRequest<{ ok: boolean; boxes: ShopBoxDto[] }>(
+    `/api/admin/shop-boxes/${encodeURIComponent(id)}`,
+    { method: "DELETE", adminKey },
+  );
 }
 
 export function apiAdminStats(adminKey: string) {

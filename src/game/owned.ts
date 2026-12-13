@@ -41,6 +41,7 @@ import {
   grantWillPointsForLevels,
   skillsUnlockedOnLevel,
 } from "./oracleSkills";
+import { expireCardRentals } from "./cardRentals";
 import {
   allStarterPoolIds,
   battleXp,
@@ -160,13 +161,16 @@ function collectionFromUnlocked(ids: string[]): Record<string, number> {
 
 /**
  * Колода с копиями: не больше DECK_SIZE, не больше копий в коллекции / лимита карты.
+ * Активная аренда даёт 1 временную копию (пока срок не вышел).
  */
 function normalizeDeck(
   cards: string[],
   collection?: Record<string, number>,
+  rentals?: Record<string, number>,
 ): string[] {
   const out: string[] = [];
   const used: Record<string, number> = {};
+  const now = Date.now();
   for (const id of cards ?? []) {
     if (!id) continue;
     try {
@@ -175,7 +179,10 @@ function normalizeDeck(
       continue;
     }
     const cap = maxCopiesForCard(id);
-    const ownedN = collection ? (collection[id] ?? 0) : cap;
+    const permanentN = collection ? (collection[id] ?? 0) : cap;
+    const rentalOk =
+      rentals != null && Math.floor(Number(rentals[id]) || 0) > now;
+    const ownedN = permanentN > 0 ? permanentN : rentalOk ? 1 : 0;
     if (ownedN <= 0) continue;
     const have = used[id] ?? 0;
     if (have >= cap || have >= ownedN) continue;
@@ -291,31 +298,34 @@ function withNeutralOnboardingDefaults(parsed: OwnedState): OwnedState {
     level: parsed.level,
     xp: parsed.xp,
   });
-  return migrateCardUpgrades({
-    unlocked: unlockedNoMana,
-    collection,
-    decks: { starter },
-    activeDeckId: "starter",
-    heroId,
-    homeFaction: undefined,
-    gold: parsed.gold ?? START_GOLD,
-    diamonds: parsed.diamonds ?? START_DIAMONDS,
-    level: progress.level,
-    xp: progress.xp,
-    purchased,
-    unlockedHeroes: [...new Set(parsed.unlockedHeroes ?? [])],
-    cardUpgrades: parsed.cardUpgrades,
-    cardShards: parsed.cardShards,
-    upgradeEpoch: parsed.upgradeEpoch,
-    willPoints: parsed.willPoints,
-    oracleSkillsOwned: parsed.oracleSkillsOwned,
-    oracleSkillLoadout: parsed.oracleSkillLoadout,
-    shopTierShardCatchUp: parsed.shopTierShardCatchUp,
-    schoolTrailCleared: parsed.schoolTrailCleared,
-    schoolTrailWins: parsed.schoolTrailWins,
-    schoolTrailDrafts: parsed.schoolTrailDrafts,
-    schoolTrailGrandRewardClaimed: parsed.schoolTrailGrandRewardClaimed,
-  });
+  return expireCardRentals(
+    migrateCardUpgrades({
+      unlocked: unlockedNoMana,
+      collection,
+      decks: { starter },
+      activeDeckId: "starter",
+      heroId,
+      homeFaction: undefined,
+      gold: parsed.gold ?? START_GOLD,
+      diamonds: parsed.diamonds ?? START_DIAMONDS,
+      level: progress.level,
+      xp: progress.xp,
+      purchased,
+      unlockedHeroes: [...new Set(parsed.unlockedHeroes ?? [])],
+      cardUpgrades: parsed.cardUpgrades,
+      cardShards: parsed.cardShards,
+      upgradeEpoch: parsed.upgradeEpoch,
+      willPoints: parsed.willPoints,
+      oracleSkillsOwned: parsed.oracleSkillsOwned,
+      oracleSkillLoadout: parsed.oracleSkillLoadout,
+      shopTierShardCatchUp: parsed.shopTierShardCatchUp,
+      schoolTrailCleared: parsed.schoolTrailCleared,
+      schoolTrailWins: parsed.schoolTrailWins,
+      schoolTrailDrafts: parsed.schoolTrailDrafts,
+      schoolTrailGrandRewardClaimed: parsed.schoolTrailGrandRewardClaimed,
+      cardRentals: parsed.cardRentals,
+    }),
+  );
 }
 
 function withDefaults(parsed: OwnedState): OwnedState {
@@ -402,8 +412,11 @@ function withDefaults(parsed: OwnedState): OwnedState {
     schoolTrailWins: parsed.schoolTrailWins,
     schoolTrailDrafts: parsed.schoolTrailDrafts,
     schoolTrailGrandRewardClaimed: parsed.schoolTrailGrandRewardClaimed,
+    cardRentals: parsed.cardRentals,
   });
-  return applySkillStateToOwned(base, getHero(heroId).faction);
+  return expireCardRentals(
+    applySkillStateToOwned(base, getHero(heroId).faction),
+  );
 }
 
 function starterDeckFor(heroId: string): string[] {
@@ -707,7 +720,9 @@ export function ownedCopies(owned: OwnedState, cardId: string): number {
 }
 
 export function isUnlocked(owned: OwnedState, cardId: string): boolean {
-  return ownedCopies(owned, cardId) > 0;
+  if (ownedCopies(owned, cardId) > 0) return true;
+  const exp = Math.floor(Number(owned.cardRentals?.[cardId]) || 0);
+  return exp > Date.now();
 }
 
 /**
@@ -920,7 +935,7 @@ export function saveDeck(
     ...owned,
     decks: {
       ...owned.decks,
-      [deckId]: normalizeDeck(cards, owned.collection),
+      [deckId]: normalizeDeck(cards, owned.collection, owned.cardRentals),
     },
     activeDeckId: deckId,
   };
@@ -932,6 +947,7 @@ export function activeDeck(owned: OwnedState): string[] {
   return normalizeDeck(
     owned.decks[owned.activeDeckId] ?? [],
     owned.collection,
+    owned.cardRentals,
   );
 }
 

@@ -13,12 +13,36 @@ import {
   apiAdminStats,
   apiAdminUnmute,
   apiAdminUsers,
+  apiAdminShopBoxes,
+  apiAdminSaveShopBox,
+  apiAdminDeleteShopBox,
   getAdminKey,
   setAdminKey,
+  type ShopBoxDto,
 } from "../game/api";
+import { CARDS } from "../game/cards";
 import { clearPvpFleeLocal } from "../game/pvpFleeBan";
 import { getCachedUser } from "../game/session";
 import { GameIcon } from "./GameIcon";
+
+const CREATURE_OPTIONS = CARDS.filter((c) => c.kind === "creature")
+  .slice()
+  .sort((a, b) => a.name.localeCompare(b.name, "ru"));
+
+const emptyBoxForm = (): Partial<ShopBoxDto> & {
+  title: string;
+  cardId: string;
+} => ({
+  id: "",
+  title: "",
+  cardId: "orc",
+  gold: 800,
+  diamonds: 30,
+  priceRub: 99,
+  rentalDays: 7,
+  enabled: true,
+  sort: 10,
+});
 
 type Props = {
   open: boolean;
@@ -58,17 +82,21 @@ export function AdminPanel({ open, onClose }: Props) {
   const [muteLogin, setMuteLogin] = useState("");
   const [muteMin, setMuteMin] = useState("60");
   const [actionLogin, setActionLogin] = useState("");
+  const [shopBoxes, setShopBoxes] = useState<ShopBoxDto[]>([]);
+  const [boxForm, setBoxForm] = useState(emptyBoxForm);
 
   const refresh = useCallback(
     async (adminKey: string) => {
-      const [box, list, st] = await Promise.all([
+      const [box, list, st, boxes] = await Promise.all([
         apiAdminInbox(adminKey),
         apiAdminUsers(adminKey, q || undefined),
         apiAdminStats(adminKey),
+        apiAdminShopBoxes(adminKey),
       ]);
       setInbox(box);
       setUsers(list.users);
       setStats(st);
+      setShopBoxes(boxes.boxes);
     },
     [q],
   );
@@ -458,6 +486,224 @@ export function AdminPanel({ open, onClose }: Props) {
               >
                 Обновить сейчас
               </button>
+            </section>
+
+            <section className="admin-section">
+              <h3>Спец-боксы магазина (аренда)</h3>
+              <p className="community-hint">
+                Покупка бокса: золото и алмазы навсегда, юнит — аренда на срок.
+                Срок вышел → аренда кончилась, осколки игрока не трогаем.
+              </p>
+              <div className="admin-box-list">
+                {shopBoxes.map((b) => (
+                  <div key={b.id} className="admin-box-row">
+                    <div>
+                      <strong>
+                        {b.enabled ? "" : "[выкл] "}
+                        {b.title}
+                      </strong>
+                      <span>
+                        {b.cardId} · {b.rentalDays}д · {b.gold}🪙 · {b.diamonds}💎
+                        · ₽{b.priceRub}
+                      </span>
+                    </div>
+                    <div className="admin-row">
+                      <button
+                        type="button"
+                        className="ghost"
+                        disabled={busy}
+                        onClick={() =>
+                          setBoxForm({
+                            id: b.id,
+                            title: b.title,
+                            cardId: b.cardId,
+                            gold: b.gold,
+                            diamonds: b.diamonds,
+                            priceRub: b.priceRub,
+                            rentalDays: b.rentalDays,
+                            enabled: b.enabled,
+                            sort: b.sort,
+                          })
+                        }
+                      >
+                        Править
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost"
+                        disabled={busy}
+                        onClick={() => {
+                          if (!key) return;
+                          if (
+                            !window.confirm(
+                              `Удалить бокс «${b.title}» с витрины?`,
+                            )
+                          ) {
+                            return;
+                          }
+                          setBusy(true);
+                          void apiAdminDeleteShopBox(key, b.id)
+                            .then((res) => {
+                              setShopBoxes(res.boxes);
+                              setStatus(`Удалён бокс ${b.id}`);
+                            })
+                            .catch((e) =>
+                              setStatus(
+                                e instanceof Error ? e.message : "Ошибка",
+                              ),
+                            )
+                            .finally(() => setBusy(false));
+                        }}
+                      >
+                        Удалить
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                {shopBoxes.length === 0 && (
+                  <p className="hint">Боксов пока нет — создай ниже.</p>
+                )}
+              </div>
+              <h4 className="admin-subh">
+                {boxForm.id ? `Править ${boxForm.id}` : "Новый бокс"}
+              </h4>
+              <div className="admin-grid">
+                <label>
+                  Название
+                  <input
+                    value={boxForm.title}
+                    onChange={(e) =>
+                      setBoxForm((f) => ({ ...f, title: e.target.value }))
+                    }
+                    placeholder="Крюк"
+                  />
+                </label>
+                <label>
+                  Юнит (1 карта)
+                  <select
+                    value={boxForm.cardId}
+                    onChange={(e) =>
+                      setBoxForm((f) => ({ ...f, cardId: e.target.value }))
+                    }
+                  >
+                    {CREATURE_OPTIONS.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({c.id}) · ур.{c.unitLevel ?? "?"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Золото в боксе
+                  <input
+                    type="number"
+                    value={boxForm.gold ?? 0}
+                    onChange={(e) =>
+                      setBoxForm((f) => ({
+                        ...f,
+                        gold: Math.floor(Number(e.target.value) || 0),
+                      }))
+                    }
+                  />
+                </label>
+                <label>
+                  Алмазы в боксе
+                  <input
+                    type="number"
+                    value={boxForm.diamonds ?? 0}
+                    onChange={(e) =>
+                      setBoxForm((f) => ({
+                        ...f,
+                        diamonds: Math.floor(Number(e.target.value) || 0),
+                      }))
+                    }
+                  />
+                </label>
+                <label>
+                  Цена ₽
+                  <input
+                    type="number"
+                    value={boxForm.priceRub ?? 99}
+                    onChange={(e) =>
+                      setBoxForm((f) => ({
+                        ...f,
+                        priceRub: Math.floor(Number(e.target.value) || 0),
+                      }))
+                    }
+                  />
+                </label>
+                <label>
+                  Аренда, дней
+                  <input
+                    type="number"
+                    value={boxForm.rentalDays ?? 7}
+                    onChange={(e) =>
+                      setBoxForm((f) => ({
+                        ...f,
+                        rentalDays: Math.floor(Number(e.target.value) || 1),
+                      }))
+                    }
+                  />
+                </label>
+                <label>
+                  Порядок
+                  <input
+                    type="number"
+                    value={boxForm.sort ?? 10}
+                    onChange={(e) =>
+                      setBoxForm((f) => ({
+                        ...f,
+                        sort: Math.floor(Number(e.target.value) || 0),
+                      }))
+                    }
+                  />
+                </label>
+                <label className="admin-check">
+                  <input
+                    type="checkbox"
+                    checked={boxForm.enabled !== false}
+                    onChange={(e) =>
+                      setBoxForm((f) => ({ ...f, enabled: e.target.checked }))
+                    }
+                  />
+                  На витрине
+                </label>
+              </div>
+              <div className="admin-row">
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy || !key || !boxForm.title.trim() || !boxForm.cardId}
+                  onClick={() => {
+                    if (!key) return;
+                    setBusy(true);
+                    void apiAdminSaveShopBox(key, {
+                      ...boxForm,
+                      title: boxForm.title.trim(),
+                      cardId: boxForm.cardId,
+                    })
+                      .then((res) => {
+                        setShopBoxes(res.boxes);
+                        setBoxForm(emptyBoxForm());
+                        setStatus(`Сохранён бокс «${res.box.title}»`);
+                      })
+                      .catch((e) =>
+                        setStatus(e instanceof Error ? e.message : "Ошибка"),
+                      )
+                      .finally(() => setBusy(false));
+                  }}
+                >
+                  Сохранить бокс
+                </button>
+                <button
+                  type="button"
+                  className="ghost"
+                  disabled={busy}
+                  onClick={() => setBoxForm(emptyBoxForm())}
+                >
+                  Сброс формы
+                </button>
+              </div>
             </section>
 
             <section className="admin-section admin-inbox-section">

@@ -5,9 +5,16 @@ import {
   DECK_SIZE,
   MIN_DECK_SIZE,
   SCHOOL_LABEL,
+  getCard,
   maxCopiesForCard,
   sortCatalogCards,
 } from "../game/cards";
+import {
+  formatRentalLeft,
+  hasActiveRental,
+  rentalExpiresAt,
+  shopBoxOwnWarn,
+} from "../game/cardRentals";
 import {
   GameIcon,
   SchoolBadge,
@@ -22,7 +29,13 @@ import {
   minPlayerLevelForShopCard,
   starterDeckForFaction,
 } from "../game/progression";
-import { apiCreatePayment, apiShopBuy, apiShopUnlock } from "../game/api";
+import {
+  apiCreatePayment,
+  apiShopBoxes,
+  apiShopBuy,
+  apiShopUnlock,
+  type ShopBoxDto,
+} from "../game/api";
 import { trackShopBuyForDailies } from "../game/dailies";
 import {
   syncLifetimeFromOwned,
@@ -104,6 +117,7 @@ export function Collection({
   const [tab, setTab] = useState<ShopTab>("cards");
   const [flash, setFlash] = useState<string | null>(null);
   const [payBusy, setPayBusy] = useState<string | null>(null);
+  const [shopBoxes, setShopBoxes] = useState<ShopBoxDto[]>([]);
   const [unlockReveal, setUnlockReveal] = useState<{
     id: string;
     name: string;
@@ -116,6 +130,21 @@ export function Collection({
   }, [forcedTab]);
   const diaBalance = owned.diamonds ?? 0;
   const [exchangeAmt, setExchangeAmt] = useState(1);
+
+  useEffect(() => {
+    if (!authToken || tab !== "currency") return;
+    let cancelled = false;
+    void apiShopBoxes(authToken)
+      .then((res) => {
+        if (!cancelled) setShopBoxes(res.boxes || []);
+      })
+      .catch(() => {
+        if (!cancelled) setShopBoxes([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authToken, tab]);
 
   const homeFaction = useMemo(() => {
     try {
@@ -255,12 +284,18 @@ export function Collection({
   const addToDeck = (id: string) => {
     if (!isUnlocked(owned, id)) return;
     const inDeck = counts[id] ?? 0;
-    const ownedN = ownedCopies(owned, id);
+    const permanentN = ownedCopies(owned, id);
+    const ownedN = Math.max(
+      permanentN,
+      hasActiveRental(owned, id) ? 1 : 0,
+    );
     const cap = Math.min(maxCopiesForCard(id), ownedN);
     if (inDeck >= cap) {
       say(
         inDeck >= ownedN
-          ? `Нет свободных копий (в коллекции ${ownedN})`
+          ? permanentN > 0
+            ? `Нет свободных копий (в коллекции ${ownedN})`
+            : "Аренда уже в колоде (вторая копия недоступна)"
           : `Лимит копий: ${cap}`,
       );
       return;
@@ -890,10 +925,18 @@ export function Collection({
               .filter((c) => isUnlocked(owned, c.id))
               .map((c) => {
                 const have = ownedCopies(owned, c.id);
+                const renting = hasActiveRental(owned, c.id);
+                const rentExp = rentalExpiresAt(owned, c.id);
                 const inDeck = counts[c.id] ?? 0;
-                const cap = Math.min(maxCopiesForCard(c.id), have);
+                const playCopies = have > 0 ? have : renting ? 1 : 0;
+                const cap = Math.min(maxCopiesForCard(c.id), playCopies);
                 return (
                   <div key={c.id} className="grid-item">
+                    {renting && have <= 0 && rentExp != null && (
+                      <span className="shop-box-left">
+                        Аренда · ещё {formatRentalLeft(rentExp)}
+                      </span>
+                    )}
                     <CardView
                       card={c}
                       flippable
@@ -909,7 +952,12 @@ export function Collection({
                         <SchoolBadge school={c.school} size={15} />
                         {c.school === homeFaction ? " · своя" : ""}
                         {" · "}
-                        в колоде {inDeck}/{cap} (есть {have})
+                        в колоде {inDeck}/{cap}{" "}
+                        {have > 0
+                          ? `(есть ${have})`
+                          : renting
+                            ? "(аренда)"
+                            : ""}
                       </div>
                       <div className="shop-meta">
                         <button
@@ -939,6 +987,93 @@ export function Collection({
 
       {tab === "currency" && (
         <div className="currency-shop" data-tut="hub-shop-packs">
+
+          {shopBoxes.length > 0 && (
+            <section className="currency-panel shop-box-panel">
+              <h2 className="currency-heading">Спецпредложения</h2>
+              <p className="hint">
+                Покупка бокса: золото и алмазы — навсегда. Юнит —{" "}
+                <strong>аренда на срок</strong>. Срок вышел → аренда
+                кончилась (из колоды уходит). Осколки по карте не сгорают.
+              </p>
+              <div className="pack-grid shop-box-grid">
+                {shopBoxes.map((box) => {
+                  let cardName = box.cardId;
+                  let unitLevel = 1;
+                  try {
+                    const c = getCard(box.cardId);
+                    cardName = c.name;
+                    unitLevel = Math.max(1, Number(c.unitLevel) || 1);
+                  } catch {
+                    /* ignore */
+                  }
+                  const exp = rentalExpiresAt(owned, box.cardId);
+                  const renting = hasActiveRental(owned, box.cardId);
+                  return (
+                    <button
+                      key={box.id}
+                      type="button"
+                      className="pack-card shop-box-card"
+                      disabled={!!payBusy}
+                      onClick={() => {
+                        if (!authToken) {
+                          say("Нужен вход в аккаунт, чтобы купить бокс");
+                          return;
+                        }
+                        const warn = shopBoxOwnWarn(
+                          owned,
+                          box.cardId,
+                          unitLevel,
+                        );
+                        if (warn && !window.confirm(warn)) return;
+                        const ok = window.confirm(
+                          `Купить «${box.title}»?\n\nАренда: ${cardName} на ${box.rentalDays} дн.\n+${goldText(box.gold)} +${diamondText(box.diamonds)}\nЦена: ₽${box.priceRub}\n\nОткроется ЮKassa.`,
+                        );
+                        if (!ok) return;
+                        setPayBusy(box.id);
+                        say("Открываем ЮKassa…");
+                        void apiCreatePayment(authToken, { boxId: box.id })
+                          .then((res) => {
+                            try {
+                              sessionStorage.setItem(
+                                "orakul_pending_order",
+                                res.orderId,
+                              );
+                            } catch {
+                              /* ignore */
+                            }
+                            window.location.href = res.confirmationUrl;
+                          })
+                          .catch((e) => {
+                            say(
+                              e instanceof Error
+                                ? e.message
+                                : "Не удалось открыть оплату",
+                            );
+                            setPayBusy(null);
+                          });
+                      }}
+                    >
+                      <strong>{box.title}</strong>
+                      <span className="shop-box-rent">
+                        Аренда {box.rentalDays} дн. · {cardName}
+                      </span>
+                      <span className="inline-icos">
+                        +{box.gold} <GameIcon name="gold" size={14} /> · +
+                        {box.diamonds} <GameIcon name="diamond" size={14} />
+                      </span>
+                      <em>₽{box.priceRub}</em>
+                      {renting && exp != null && (
+                        <span className="shop-box-left">
+                          Аренда ещё {formatRentalLeft(exp)}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           <section className="currency-panel exchange-panel">
             <h2 className="currency-heading">

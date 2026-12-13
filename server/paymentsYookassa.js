@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { v4 as uuid } from "uuid";
+import { getShopBox, grantShopBoxPurchase } from "./shopBoxes.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = process.env.ORACUL_DATA_DIR
@@ -183,17 +184,52 @@ export function mountPaymentRoutes(app, deps) {
           return;
         }
         const packId = String(req.body?.packId || "").trim();
-        const pack = DIAMOND_PACKS_SERVER[packId];
-        if (!pack) {
-          res.status(400).json({ error: "Неизвестный пакет" });
-          return;
+        const boxId = String(req.body?.boxId || "").trim();
+
+        /** @type {{ kind: 'pack'|'box', id: string, title: string, diamonds: number, gold: number, amountRub: number, cardId?: string, rentalDays?: number }} */
+        let offer = null;
+        if (boxId) {
+          const box = await withDb((db) => getShopBox(db, boxId));
+          if (!box || !box.enabled) {
+            res.status(400).json({ error: "Бокс недоступен" });
+            return;
+          }
+          offer = {
+            kind: "box",
+            id: box.id,
+            title: box.title,
+            diamonds: box.diamonds,
+            gold: box.gold,
+            amountRub: box.priceRub,
+            cardId: box.cardId,
+            rentalDays: box.rentalDays,
+          };
+        } else {
+          const pack = DIAMOND_PACKS_SERVER[packId];
+          if (!pack) {
+            res.status(400).json({ error: "Неизвестный пакет" });
+            return;
+          }
+          offer = {
+            kind: "pack",
+            id: pack.id,
+            title: pack.title,
+            diamonds: pack.diamonds,
+            gold: 0,
+            amountRub: pack.amountRub,
+          };
         }
+
         const orderId = uuid();
-        const value = pack.amountRub.toFixed(2);
+        const value = offer.amountRub.toFixed(2);
+        const desc =
+          offer.kind === "box"
+            ? `Might of Orakul: бокс «${offer.title}» (аренда ${offer.rentalDays}д)`
+            : `Might of Orakul: ${offer.title} (${offer.diamonds}💎)`;
         const payload = {
           amount: { value, currency: "RUB" },
           capture: true,
-          description: `Might of Orakul: ${pack.title} (${pack.diamonds}💎)`,
+          description: desc.slice(0, 128),
           confirmation: {
             type: "redirect",
             return_url: `${returnUrl()}${returnUrl().includes("?") ? "&" : "?"}order=${orderId}`,
@@ -202,8 +238,11 @@ export function mountPaymentRoutes(app, deps) {
             orderId,
             userId: req.user.id,
             login: req.user.login,
-            packId: pack.id,
-            diamonds: String(pack.diamonds),
+            packId: offer.kind === "pack" ? offer.id : "",
+            boxId: offer.kind === "box" ? offer.id : "",
+            kind: offer.kind,
+            diamonds: String(offer.diamonds),
+            gold: String(offer.gold),
           },
         };
 
@@ -224,10 +263,7 @@ export function mountPaymentRoutes(app, deps) {
               },
               items: [
                 {
-                  description: `${pack.title} (${pack.diamonds} алмазов)`.slice(
-                    0,
-                    128,
-                  ),
+                  description: desc.slice(0, 128),
                   quantity: "1.00",
                   amount: { value, currency: "RUB" },
                   vat_code: 1,
@@ -257,9 +293,14 @@ export function mountPaymentRoutes(app, deps) {
           paymentId: payment.id,
           userId: req.user.id,
           login: req.user.login,
-          packId: pack.id,
-          diamonds: pack.diamonds,
-          amountRub: pack.amountRub,
+          kind: offer.kind,
+          packId: offer.kind === "pack" ? offer.id : "",
+          boxId: offer.kind === "box" ? offer.id : "",
+          diamonds: offer.diamonds,
+          gold: offer.gold,
+          cardId: offer.cardId || "",
+          rentalDays: offer.rentalDays || 0,
+          amountRub: offer.amountRub,
           status: "pending",
           createdAt: new Date().toISOString(),
           paidAt: null,
@@ -269,15 +310,17 @@ export function mountPaymentRoutes(app, deps) {
         saveStore(store);
 
         console.log(
-          `[pay] create ${orderId} ${req.user.login} ${pack.id} ${pack.amountRub}₽`,
+          `[pay] create ${orderId} ${req.user.login} ${offer.kind}:${offer.id} ${offer.amountRub}₽`,
         );
         res.json({
           ok: true,
           orderId,
           paymentId: payment.id,
           confirmationUrl,
-          amountRub: pack.amountRub,
-          diamonds: pack.diamonds,
+          amountRub: offer.amountRub,
+          diamonds: offer.diamonds,
+          gold: offer.gold,
+          kind: offer.kind,
         });
       } catch (e) {
         console.error("[pay] create fail:", e.message, e.body || "");
@@ -414,8 +457,30 @@ async function fulfillOrder(orderId, payment, deps) {
     return; // идемпотентность
   }
 
-  const pack = DIAMOND_PACKS_SERVER[row.packId];
-  const expected = pack?.amountRub;
+  const isBox = row.kind === "box" || Boolean(row.boxId);
+  let expected = row.amountRub;
+  let diamonds = Math.floor(Number(row.diamonds) || 0);
+  let gold = Math.floor(Number(row.gold) || 0);
+  let boxSnap = null;
+
+  if (isBox) {
+    await withDb((db) => {
+      boxSnap = getShopBox(db, row.boxId);
+    });
+    if (boxSnap) {
+      expected = boxSnap.priceRub;
+      diamonds = boxSnap.diamonds;
+      gold = boxSnap.gold;
+    }
+  } else {
+    const pack = DIAMOND_PACKS_SERVER[row.packId];
+    if (pack) {
+      expected = pack.amountRub;
+      diamonds = pack.diamonds;
+      gold = 0;
+    }
+  }
+
   const paid = Number(payment?.amount?.value);
   if (expected != null && Number.isFinite(paid) && Math.abs(paid - expected) > 0.01) {
     console.error(
@@ -428,23 +493,51 @@ async function fulfillOrder(orderId, payment, deps) {
     return;
   }
 
-  const diamonds = pack?.diamonds ?? row.diamonds;
   await withDb((db) => {
     const user = db.users.find((u) => u.id === row.userId);
     if (!user) {
       console.error("[pay] user missing", row.userId);
       return;
     }
-    const pending = user.pendingGrants || {
-      gold: 0,
-      diamonds: 0,
-      cards: [],
-    };
-    pending.diamonds = (Number(pending.diamonds) || 0) + diamonds;
-    pending.gold = Number(pending.gold) || 0;
-    if (!Array.isArray(pending.cards)) pending.cards = [];
-    user.pendingGrants = pending;
-    flushPendingGrants(user);
+    if (isBox) {
+      const box = boxSnap || getShopBox(db, row.boxId);
+      if (!box) {
+        console.error("[pay] box missing", row.boxId);
+        return;
+      }
+      if (!user.owned || typeof user.owned !== "object") {
+        user.owned = {
+          unlocked: [],
+          purchased: [],
+          collection: {},
+          decks: {},
+          activeDeckId: "main",
+          gold: 0,
+          diamonds: 0,
+          level: 1,
+          xp: 0,
+        };
+      }
+      const out = grantShopBoxPurchase(user.owned, box);
+      user.owned = out.owned;
+      console.log(
+        `[pay] BOX ${orderId} ${row.login} +${box.gold}🪙 +${box.diamonds}💎 rental=${out.rented} ${box.cardId}`,
+      );
+    } else {
+      const pending = user.pendingGrants || {
+        gold: 0,
+        diamonds: 0,
+        cards: [],
+      };
+      pending.diamonds = (Number(pending.diamonds) || 0) + diamonds;
+      pending.gold = Number(pending.gold) || 0;
+      if (!Array.isArray(pending.cards)) pending.cards = [];
+      user.pendingGrants = pending;
+      flushPendingGrants(user);
+      console.log(
+        `[pay] PAID ${orderId} ${row.login} +${diamonds}💎 (${row.packId})`,
+      );
+    }
     persistLiveDb();
   });
 
@@ -454,7 +547,4 @@ async function fulfillOrder(orderId, payment, deps) {
   store.orders[orderId] = row;
   if (row.paymentId) store.byPaymentId[row.paymentId] = orderId;
   saveStore(store);
-  console.log(
-    `[pay] PAID ${orderId} ${row.login} +${diamonds}💎 (${row.packId})`,
-  );
 }

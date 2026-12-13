@@ -635,4 +635,9 @@ export interface OwnedState {
   schoolTrailDrafts?: Partial<Record<Faction, string[]>>;
   /** Награда 500 зол. / 25 алмазов за все 5 троп уже выдана. */
   schoolTrailGrandRewardClaimed?: boolean;
+  /**
+   * Аренда юнитов из спец-боксов: cardId → unix ms конца срока.
+   * Срок вышел → аренда кончилась (из колоды убрать). Осколки/ап не трогаем.
+   */
+  cardRentals?: Record<string, number>;
 }

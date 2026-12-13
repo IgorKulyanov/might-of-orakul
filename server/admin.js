@@ -18,6 +18,11 @@ import {
   snapshotMeta,
 } from "./ownedSnapshots.js";
 import { pushMail } from "./mailbox.js";
+import {
+  deleteShopBox,
+  listShopBoxes,
+  upsertShopBox,
+} from "./shopBoxes.js";
 
 function safeEqualStr(a, b) {
   // Сравниваем хеши — длина секрета не светится по early-return.
@@ -818,6 +823,54 @@ export function mountAdminRoutes(app, deps) {
       }
     },
   );
+
+  /** Спец-боксы магазина (аренда юнита + золото/алмазы). */
+  app.get("/api/admin/shop-boxes", adminAuth, async (_req, res) => {
+    try {
+      const boxes = await withDb((db) => listShopBoxes(db));
+      res.json({ ok: true, boxes });
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ error: "Не удалось загрузить боксы" });
+    }
+  });
+
+  app.put("/api/admin/shop-boxes", adminAuth, async (req, res) => {
+    try {
+      const result = await withDb((db) => {
+        const out = upsertShopBox(db, req.body || {});
+        if (!out.error) persistLiveDb();
+        return out;
+      });
+      if (result.error) {
+        res.status(result.status || 400).json({ error: result.error });
+        return;
+      }
+      res.json({ ok: true, box: result.box, boxes: await withDb((db) => listShopBoxes(db)) });
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ error: "Не удалось сохранить бокс" });
+    }
+  });
+
+  app.delete("/api/admin/shop-boxes/:id", adminAuth, async (req, res) => {
+    try {
+      const id = String(req.params.id || "").trim();
+      const result = await withDb((db) => {
+        const out = deleteShopBox(db, id);
+        if (!out.error) persistLiveDb();
+        return out;
+      });
+      if (result.error) {
+        res.status(result.status || 400).json({ error: result.error });
+        return;
+      }
+      res.json({ ok: true, boxes: await withDb((db) => listShopBoxes(db)) });
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ error: "Не удалось удалить бокс" });
+    }
+  });
 
   /** Скачать users.json (сейвы всех игроков) — потом залить на платный хост. */
   app.get("/api/admin/backup", adminAuth, (_req, res) => {

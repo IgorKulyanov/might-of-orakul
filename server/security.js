@@ -132,6 +132,7 @@ const OWNED_OBJ_KEYS = [
   "cardShards",
   "schoolTrailCleared",
   "schoolTrailDrafts",
+  "cardRentals",
 ];
 const OWNED_ARR_KEYS = [
   "unlocked",
@@ -159,6 +160,46 @@ function accidentalHomeFaction(o) {
 }
 
 /**
+ * Аренда только с сервера (оплата бокса). Клиент не может себе накинуть срок.
+ * Истёкшие — выкидываем; осколки/апгрейды не трогаем.
+ */
+function sanitizeCardRentals(base, next) {
+  const prevR =
+    base.cardRentals && typeof base.cardRentals === "object"
+      ? base.cardRentals
+      : {};
+  const rentals = {};
+  const now = Date.now();
+  const expired = [];
+  for (const [k, v] of Object.entries(prevR)) {
+    const t = Math.floor(Number(v) || 0);
+    const id = String(k).slice(0, 64);
+    if (t > now) rentals[id] = t;
+    else if (t > 0) expired.push(id);
+  }
+  next.cardRentals = rentals;
+  if (expired.length === 0 || !next.decks || typeof next.decks !== "object") {
+    return;
+  }
+  const col =
+    next.collection && typeof next.collection === "object"
+      ? next.collection
+      : {};
+  const unlocked = Array.isArray(next.unlocked) ? next.unlocked : [];
+  const expSet = new Set(expired);
+  for (const [deckId, cards] of Object.entries(next.decks)) {
+    if (!Array.isArray(cards)) continue;
+    next.decks[deckId] = cards.filter((cid) => {
+      const id = String(cid || "");
+      if (!expSet.has(id)) return true;
+      const n = Math.floor(Number(col[id]) || 0);
+      if (n > 0) return true;
+      return unlocked.includes(id);
+    });
+  }
+}
+
+/**
  * Урезать owned: потолки валюты/уровня, колоды только строками-id.
  * opts.allowDiamondDrop=false — клиент не видел текущих алмазов сервера
  * (старая вкладка/кэш): списать алмазы ему нельзя.
@@ -180,6 +221,7 @@ export function sanitizeOwned(raw, prev, opts = {}) {
   next.diamonds = clampInt(next.diamonds, 0, MAX_DIAMONDS, base.diamonds ?? 0);
   next.level = clampInt(next.level, 1, MAX_LEVEL, base.level ?? 1);
   next.xp = clampInt(next.xp, 0, MAX_XP, base.xp ?? 0);
+  sanitizeCardRentals(base, next);
 
   // Анти-накрутка: клиент не может резко накинуть валюту.
   // Алмазы с ЮKassa/админки приходят через pendingGrants ПОСЛЕ sanitizeOwned.

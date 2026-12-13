@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { v4 as uuid } from "uuid";
 import { mountAdminRoutes } from "./admin.js";
 import { mountPaymentRoutes } from "./paymentsYookassa.js";
+import { expireCardRentals, listShopBoxes } from "./shopBoxes.js";
 import { touchPresence } from "./presence.ts";
 import {
   hasRemoteDb,
@@ -117,6 +118,9 @@ function touchSeen(user) {
 
 /** Админ-поощрения: добить pending поверх owned (после мержа клиента). */
 function flushPendingGrants(user) {
+  if (user?.owned && typeof user.owned === "object") {
+    expireCardRentals(user.owned);
+  }
   if (!user?.pendingGrants) return;
   const g = Math.max(0, Math.floor(Number(user.pendingGrants.gold) || 0));
   const d = Math.max(0, Math.floor(Number(user.pendingGrants.diamonds) || 0));
@@ -1265,6 +1269,17 @@ app.put(
     }
   },
 );
+
+/** Публичная витрина спец-боксов (аренда). */
+app.get("/api/shop/boxes", auth, async (_req, res) => {
+  try {
+    const boxes = await withDb((db) => listShopBoxes(db, { onlyEnabled: true }));
+    res.json({ ok: true, boxes });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "Не удалось загрузить боксы" });
+  }
+});
 
 /**
  * Покупка карты — только здесь. PUT /api/me больше не принимает рост коллекции.
