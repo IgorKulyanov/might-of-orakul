@@ -158,7 +158,8 @@ function apiBasesForRequest(): string[] {
   return bases;
 }
 
-async function request<T>(
+/** Общий fetch с таймаутом, ретраями и fallback на прямой VPS. */
+export async function request<T>(
   path: string,
   opts: RequestInit & {
     token?: string | null;

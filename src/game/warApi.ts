@@ -1,7 +1,7 @@
 /**
  * Клиент API Войны фракций.
  */
-import { getApiBase } from "./api";
+import { request } from "./api";
 import type { Faction } from "./types";
 
 export type WarDefenseSnapshot = {
@@ -79,21 +79,14 @@ async function warRequest<T>(
   path: string,
   opts: RequestInit & { token: string },
 ): Promise<T> {
-  const { token, headers, ...rest } = opts;
-  const base = getApiBase();
-  const res = await fetch(`${base}${path}`, {
+  const { token, ...rest } = opts;
+  // Карта войны раньше висела вечно: отдельный fetch без таймаута/fallback.
+  return request<T>(path, {
     ...rest,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...headers,
-    },
+    token,
+    timeoutMs: 8000,
+    retries: 3,
   });
-  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) {
-    throw new Error(data.error || `Ошибка ${res.status}`);
-  }
-  return data;
 }
 
 export function apiWarMap(token: string) {
