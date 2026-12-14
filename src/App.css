@@ -7335,6 +7335,47 @@ html.is-hand-dragging .oracle-folio {
 .collection {
   --desk-img: url("/ui/oracle-desk-bg-b.jpg");
   --desk-pos: 40% 18%;
+  /* Место под плавающую «← Меню» внизу */
+  padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+}
+
+.shop-sticky-back {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: flex;
+  justify-content: center;
+  padding: 0.65rem 1rem calc(0.65rem + env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(10, 8, 6, 0.55) 35%,
+    rgba(10, 8, 6, 0.82) 100%
+  );
+}
+
+.shop-sticky-back-btn {
+  pointer-events: auto;
+  min-width: min(16rem, 78vw);
+  min-height: 2.75rem;
+  padding: 0.7rem 1.4rem;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 197, 71, 0.45);
+  background: linear-gradient(180deg, #3a2f22 0%, #1c1820 100%);
+  color: #f6e7c2;
+  font-family: var(--display);
+  font-size: 1.05rem;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+
+.shop-sticky-back-btn:active {
+  transform: translateY(1px);
 }
 
 .hero-screen {

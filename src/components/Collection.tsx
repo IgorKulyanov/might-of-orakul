@@ -1290,6 +1290,13 @@ export function Collection({
           </section>
         </div>
       )}
+
+      {/* Всегда под пальцем: не надо листать наверх к «← Меню». */}
+      <div className="shop-sticky-back" role="navigation" aria-label="Назад">
+        <button type="button" className="shop-sticky-back-btn" onClick={onBack}>
+          ← Меню
+        </button>
+      </div>
     </div>
   );
 }
