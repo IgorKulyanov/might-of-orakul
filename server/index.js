@@ -1315,9 +1315,19 @@ app.post(
             diamonds: 0,
           };
         }
-        const buy = applyShopBuy(user.owned, cardId, currency);
+        let buy;
+        try {
+          buy = applyShopBuy(user.owned, cardId, currency);
+        } catch (err) {
+          console.error("[shop/buy] apply fail", cardId, err);
+          return { error: "Покупка не прошла — нажми ещё раз" };
+        }
         if (!buy.ok) return { error: buy.error };
-        flushPendingGrants(user);
+        try {
+          flushPendingGrants(user);
+        } catch (err) {
+          console.error("[shop/buy] flush fail", err);
+        }
         persistLiveDb();
         return { user: publicUser(user) };
       });
@@ -1331,8 +1341,10 @@ app.post(
       }
       res.json(result);
     } catch (e) {
-      console.error(e);
-      res.status(500).json({ error: "Ошибка покупки" });
+      console.error("[shop/buy]", e);
+      res.status(500).json({
+        error: "Сервер затупил на покупке — нажми ещё раз через секунду",
+      });
     }
   },
 );

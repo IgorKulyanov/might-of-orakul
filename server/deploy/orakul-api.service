@@ -16,9 +16,13 @@ Environment=ORACUL_DATA_DIR=/var/lib/orakul/data
 Environment=PATH=/opt/orakul/server/node_modules/.bin:/usr/bin:/bin
 ExecStart=/usr/bin/npx tsx main.ts
 Restart=always
-RestartSec=3
+RestartSec=2
+# Если API завис (не OOM) — systemd всё равно перезапустит по лимиту.
+WatchdogSec=0
 # Не даём процессу молча сдохнуть при OOM на мелком VPS
 OOMPolicy=continue
+StartLimitBurst=20
+StartLimitIntervalSec=60
 
 [Install]
 WantedBy=multi-user.target

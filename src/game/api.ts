@@ -143,6 +143,21 @@ function isTransientNetworkError(e: unknown): boolean {
   );
 }
 
+/** Базы для fetch: same-origin, потом прямой VPS если прокси молчит. */
+function apiBasesForRequest(): string[] {
+  const primary = getApiBase();
+  const bases = [primary];
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname;
+    const onPages =
+      host.endsWith("pages.dev") || host.endsWith("orakul.pages.dev");
+    if (onPages || primary === "") {
+      if (!bases.includes(VPS_PUBLIC_ORIGIN)) bases.push(VPS_PUBLIC_ORIGIN);
+    }
+  }
+  return bases;
+}
+
 async function request<T>(
   path: string,
   opts: RequestInit & {
@@ -170,10 +185,11 @@ async function request<T>(
     },
   };
 
-  const base = getApiBase();
-  const attempts = Math.max(1, Math.min(4, Math.floor(retries)));
+  const bases = apiBasesForRequest();
+  const attempts = Math.max(1, Math.min(5, Math.floor(retries)));
   let lastErr: unknown;
   for (let attempt = 0; attempt < attempts; attempt++) {
+    const base = bases[Math.min(attempt, bases.length - 1)] ?? "";
     try {
       const timed =
         typeof AbortSignal !== "undefined" &&
@@ -201,9 +217,9 @@ async function request<T>(
         if ("login" in data && (data as { login?: string }).login) {
           err.login = String((data as { login?: string }).login);
         }
-        // 502 от прокси — ещё раз
+        // 502 от прокси — ещё раз (и со следующей базы)
         if (res.status >= 502 && attempt < attempts - 1) {
-          await sleep(300 * (attempt + 1));
+          await sleep(350 * (attempt + 1));
           continue;
         }
         throw err;
@@ -214,15 +230,20 @@ async function request<T>(
       lastErr = e;
       if (!isTransientNetworkError(e)) throw e;
       if (attempt < attempts - 1) {
-        await sleep(300 * (attempt + 1));
+        await sleep(350 * (attempt + 1));
         continue;
       }
     }
   }
-  throw new Error(
-    lastErr instanceof Error && lastErr.message.startsWith("Ошибка")
+  const detail =
+    lastErr instanceof Error && lastErr.message
       ? lastErr.message
-      : "Нет связи с сервером. Подожди пару секунд и нажми ещё раз.",
+      : "";
+  if (detail.startsWith("Ошибка") || /нужн|не хват|максим|нет такой|уровн/i.test(detail)) {
+    throw lastErr instanceof Error ? lastErr : new Error(detail);
+  }
+  throw new Error(
+    "Сервер не ответил. Подожди 2–3 секунды и нажми покупку ещё раз.",
   );
 }
 
@@ -332,8 +353,8 @@ export function apiShopBuy(
     method: "POST",
     token,
     body: JSON.stringify({ cardId, currency }),
-    timeoutMs: 8000,
-    retries: 2,
+    timeoutMs: 20_000,
+    retries: 4,
   });
 }
 
@@ -343,8 +364,8 @@ export function apiShopUnlock(token: string, cardId: string) {
     method: "POST",
     token,
     body: JSON.stringify({ cardId }),
-    timeoutMs: 8000,
-    retries: 2,
+    timeoutMs: 20_000,
+    retries: 4,
   });
 }
 
@@ -358,6 +379,8 @@ export function apiShopBuyHero(
     method: "POST",
     token,
     body: JSON.stringify({ heroId, currency }),
+    timeoutMs: 20_000,
+    retries: 4,
   });
 }
 
