@@ -72,3 +72,36 @@ export const DIAMOND_PACK_MAP = Object.fromEntries(
 export const GOLD_EXCHANGE_MAP = Object.fromEntries(
   GOLD_EXCHANGES.map((e) => [e.id, e]),
 );
+
+/** Визуал набора валюты на витрине. */
+export type ShopLootTier = "pouch" | "chest" | "chests3";
+
+const SHOP_LOOT_ART_VER = "20261214a";
+
+export const SHOP_LOOT_ART: Record<ShopLootTier, string> = {
+  pouch: `/shop/pouch.jpg?v=${SHOP_LOOT_ART_VER}`,
+  chest: `/shop/chest.jpg?v=${SHOP_LOOT_ART_VER}`,
+  chests3: `/shop/chests3.jpg?v=${SHOP_LOOT_ART_VER}`,
+};
+
+/** По цене ₽: мешок → сундук → три сундука. */
+export function shopLootTierByRub(priceRub: number): ShopLootTier {
+  const rub = Math.floor(Number(priceRub) || 0);
+  if (rub >= 500) return "chests3";
+  if (rub >= 200) return "chest";
+  return "pouch";
+}
+
+/** Запасной расчёт по сумме лута, если цены нет. */
+export function shopLootTierByLoot(gold: number, diamonds: number): ShopLootTier {
+  const score =
+    Math.max(0, Math.floor(Number(gold) || 0)) +
+    Math.max(0, Math.floor(Number(diamonds) || 0)) * 12;
+  if (score >= 4000) return "chests3";
+  if (score >= 1500) return "chest";
+  return "pouch";
+}
+
+export function shopLootArtUrl(tier: ShopLootTier): string {
+  return SHOP_LOOT_ART[tier];
+}

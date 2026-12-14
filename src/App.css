@@ -8403,6 +8403,60 @@ html.is-hand-dragging .oracle-folio {
   color: #c4a35a;
 }
 
+.shop-box-card {
+  grid-template-columns: 1fr;
+}
+
+.shop-box-visual {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 12px;
+  overflow: hidden;
+  margin-bottom: 0.35rem;
+  background: linear-gradient(145deg, #1a1f28, #0e1218);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.shop-box-unit {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+}
+
+.shop-box-unit.is-empty {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(circle at 40% 30%, #2a3340, #12161c);
+}
+
+.shop-box-loot {
+  position: absolute;
+  right: 0.35rem;
+  bottom: 0.35rem;
+  width: 38%;
+  max-width: 96px;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 220, 140, 0.35);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  background: #111;
+}
+
+.pack-card .pack-loot-art {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  margin-bottom: 0.2rem;
+}
+
 .admin-box-list {
   display: flex;
   flex-direction: column;

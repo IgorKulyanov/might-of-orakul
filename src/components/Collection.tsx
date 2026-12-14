@@ -5,6 +5,7 @@ import {
   DECK_SIZE,
   MIN_DECK_SIZE,
   SCHOOL_LABEL,
+  cardArtUrl,
   getCard,
   maxCopiesForCard,
   sortCatalogCards,
@@ -70,6 +71,8 @@ import {
   EXCHANGE_QUICK_AMOUNTS,
   GOLD_PER_DIAMOND,
   goldForDiamonds,
+  shopLootArtUrl,
+  shopLootTierByRub,
 } from "../game/shop";
 
 type KindFilter = "all" | CardKind;
@@ -1000,13 +1003,17 @@ export function Collection({
                 {shopBoxes.map((box) => {
                   let cardName = box.cardId;
                   let unitLevel = 1;
+                  let unitArt: string | null = null;
                   try {
                     const c = getCard(box.cardId);
                     cardName = c.name;
                     unitLevel = Math.max(1, Number(c.unitLevel) || 1);
+                    unitArt = cardArtUrl(c);
                   } catch {
                     /* ignore */
                   }
+                  const lootTier = shopLootTierByRub(box.priceRub);
+                  const lootArt = shopLootArtUrl(lootTier);
                   const exp = rentalExpiresAt(owned, box.cardId);
                   const renting = hasActiveRental(owned, box.cardId);
                   return (
@@ -1054,6 +1061,24 @@ export function Collection({
                           });
                       }}
                     >
+                      <span className="shop-box-visual" aria-hidden>
+                        {unitArt ? (
+                          <img
+                            className="shop-box-unit"
+                            src={unitArt}
+                            alt=""
+                            loading="lazy"
+                          />
+                        ) : (
+                          <span className="shop-box-unit is-empty" />
+                        )}
+                        <img
+                          className="shop-box-loot"
+                          src={lootArt}
+                          alt=""
+                          loading="lazy"
+                        />
+                      </span>
                       <strong>{box.title}</strong>
                       <span className="shop-box-rent">
                         Аренда {box.rentalDays} дн. · {cardName}
@@ -1196,56 +1221,68 @@ export function Collection({
               соглашения).
             </p>
             <div className="pack-grid">
-              {DIAMOND_PACKS.map((pack) => (
-                <button
-                  key={pack.id}
-                  type="button"
-                  className="pack-card"
-                  disabled={!!payBusy}
-                  onClick={() => {
-                    if (!authToken) {
-                      say("Нужен вход в аккаунт, чтобы купить алмазы");
-                      return;
-                    }
-                    const ok = window.confirm(
-                      `Купить «${pack.title}»?\n\n${diamondText(pack.diamonds)} за ${pack.priceLabel}\n\nОткроется ЮKassa. Оплата = согласие с пользовательским соглашением; после зачисления алмазов возврат по общему правилу не производится.`,
-                    );
-                    if (!ok) return;
-                    setPayBusy(pack.id);
-                    say("Открываем ЮKassa… подожди до минуты, не жми снова");
-                    void apiCreatePayment(authToken, pack.id)
-                      .then((res) => {
-                        try {
-                          sessionStorage.setItem(
-                            "orakul_pending_order",
-                            res.orderId,
+              {DIAMOND_PACKS.map((pack) => {
+                const rub = Math.floor(
+                  Number(String(pack.priceLabel).replace(/[^\d]/g, "")) || 0,
+                );
+                const lootArt = shopLootArtUrl(shopLootTierByRub(rub));
+                return (
+                  <button
+                    key={pack.id}
+                    type="button"
+                    className="pack-card"
+                    disabled={!!payBusy}
+                    onClick={() => {
+                      if (!authToken) {
+                        say("Нужен вход в аккаунт, чтобы купить алмазы");
+                        return;
+                      }
+                      const ok = window.confirm(
+                        `Купить «${pack.title}»?\n\n${diamondText(pack.diamonds)} за ${pack.priceLabel}\n\nОткроется ЮKassa. Оплата = согласие с пользовательским соглашением; после зачисления алмазов возврат по общему правилу не производится.`,
+                      );
+                      if (!ok) return;
+                      setPayBusy(pack.id);
+                      say("Открываем ЮKassa… подожди до минуты, не жми снова");
+                      void apiCreatePayment(authToken, pack.id)
+                        .then((res) => {
+                          try {
+                            sessionStorage.setItem(
+                              "orakul_pending_order",
+                              res.orderId,
+                            );
+                          } catch {
+                            /* ignore */
+                          }
+                          say("Переходим на оплату…");
+                          window.location.assign(res.confirmationUrl);
+                        })
+                        .catch((e) => {
+                          say(
+                            e instanceof Error
+                              ? e.message
+                              : "Не удалось создать оплату — нажми ещё раз",
                           );
-                        } catch {
-                          /* ignore */
-                        }
-                        say("Переходим на оплату…");
-                        window.location.assign(res.confirmationUrl);
-                      })
-                      .catch((e) => {
-                        say(
-                          e instanceof Error
-                            ? e.message
-                            : "Не удалось создать оплату — нажми ещё раз",
-                        );
-                        setPayBusy(null);
-                      });
-                  }}
-                >
-                  <strong>{pack.title}</strong>
-                  <span className="pack-amount inline-icos">
-                    <GameIcon name="diamond" size={16} /> {pack.diamonds}
-                  </span>
-                  <span className="pack-price">
-                    {payBusy === pack.id ? "…" : pack.priceLabel}
-                  </span>
-                  <span className="pack-note">{pack.note}</span>
-                </button>
-              ))}
+                          setPayBusy(null);
+                        });
+                    }}
+                  >
+                    <img
+                      className="pack-loot-art"
+                      src={lootArt}
+                      alt=""
+                      loading="lazy"
+                    />
+                    <strong>{pack.title}</strong>
+                    <span className="pack-amount inline-icos">
+                      <GameIcon name="diamond" size={16} /> {pack.diamonds}
+                    </span>
+                    <span className="pack-price">
+                      {payBusy === pack.id ? "…" : pack.priceLabel}
+                    </span>
+                    <span className="pack-note">{pack.note}</span>
+                  </button>
+                );
+              })}
             </div>
           </section>
         </div>
