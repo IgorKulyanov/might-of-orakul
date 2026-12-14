@@ -35,9 +35,16 @@ npm install --omit=dev
 
 install -m 644 "$APP_DIR/server/deploy/orakul-api.service" /etc/systemd/system/orakul-api.service
 install -m 755 "$APP_DIR/server/deploy/backup.sh" /usr/local/bin/orakul-backup.sh
+install -m 755 "$APP_DIR/server/deploy/watchdog.sh" /usr/local/bin/orakul-watchdog.sh
+install -m 644 "$APP_DIR/server/deploy/orakul-watchdog.service" /etc/systemd/system/orakul-watchdog.service
+install -m 644 "$APP_DIR/server/deploy/orakul-watchdog.timer" /etc/systemd/system/orakul-watchdog.timer
+install -m 644 "$APP_DIR/server/deploy/orakul-backup.service" /etc/systemd/system/orakul-backup.service
+install -m 644 "$APP_DIR/server/deploy/orakul-backup.timer" /etc/systemd/system/orakul-backup.timer
 
 systemctl daemon-reload
 systemctl enable orakul-api
+systemctl enable --now orakul-watchdog.timer
+systemctl enable --now orakul-backup.timer
 systemctl restart orakul-api
 
 sleep 1
@@ -46,4 +53,6 @@ curl -sS "http://127.0.0.1:8787/api/health" || true
 echo
 echo "Готово. Залей users.json в: $DATA_DIR/users.json"
 echo "Потом: systemctl restart orakul-api"
+echo "Сторож: systemctl list-timers orakul-watchdog.timer"
+echo "Бэкапы: $BACKUP_DIR (ежедневно 04:15)"
 echo "Сайт: VITE_API_URL=http://$(curl -sS ifconfig.me 2>/dev/null || echo ТВОЙ_IP):8787"

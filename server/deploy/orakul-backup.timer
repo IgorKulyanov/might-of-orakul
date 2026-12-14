@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Orakul save backup at 04:15
+
+[Timer]
+OnCalendar=*-*-* 04:15:00
+Persistent=true
+RandomizedDelaySec=120
+Unit=orakul-backup.service
+
+[Install]
+WantedBy=timers.target

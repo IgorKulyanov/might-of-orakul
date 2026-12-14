@@ -1,0 +1,12 @@
+[Unit]
+Description=Run Orakul API watchdog every minute
+
+[Timer]
+OnBootSec=90
+OnUnitActiveSec=60
+AccuracySec=15
+Persistent=true
+Unit=orakul-watchdog.service
+
+[Install]
+WantedBy=timers.target

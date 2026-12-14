@@ -1,0 +1,8 @@
+[Unit]
+Description=Might of Orakul API watchdog (health check)
+After=network.target orakul-api.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/orakul-watchdog.sh
+Nice=10
