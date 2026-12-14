@@ -7335,8 +7335,12 @@ html.is-hand-dragging .oracle-folio {
 .collection {
   --desk-img: url("/ui/oracle-desk-bg-b.jpg");
   --desk-pos: 40% 18%;
-  /* Нижние карты/покупка не под «← Меню» */
-  padding-bottom: calc(7.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+.shop-sticky-spacer {
+  height: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+  flex-shrink: 0;
+  pointer-events: none;
 }
 
 .shop-sticky-back {
@@ -7347,21 +7351,21 @@ html.is-hand-dragging .oracle-folio {
   z-index: 40;
   display: flex;
   justify-content: center;
-  padding: 0.55rem 1rem calc(0.55rem + env(safe-area-inset-bottom, 0px));
+  padding: 0.45rem 1rem calc(0.45rem + env(safe-area-inset-bottom, 0px));
   pointer-events: none;
   background: linear-gradient(
     180deg,
     transparent 0%,
-    rgba(10, 8, 6, 0.4) 40%,
-    rgba(10, 8, 6, 0.78) 100%
+    rgba(10, 8, 6, 0.35) 55%,
+    rgba(10, 8, 6, 0.72) 100%
   );
 }
 
 .shop-sticky-back-btn {
   pointer-events: auto;
-  min-width: min(16rem, 78vw);
-  min-height: 2.75rem;
-  padding: 0.7rem 1.4rem;
+  min-width: min(14rem, 72vw);
+  min-height: 2.55rem;
+  padding: 0.6rem 1.25rem;
   border-radius: 999px;
   border: 1px solid rgba(232, 197, 71, 0.45);
   background: linear-gradient(180deg, #3a2f22 0%, #1c1820 100%);
@@ -7468,8 +7472,8 @@ html.is-hand-dragging .oracle-folio {
 .collection {
   min-height: 100vh;
   padding: 1rem;
-  /* Не затирать место под sticky «← Меню» */
-  padding-bottom: calc(7.5rem + env(safe-area-inset-bottom, 0px));
+  /* Низ добивает .shop-sticky-spacer, не раздуваем padding здесь */
+  padding-bottom: 1rem;
 }
 
 .collection h1 {

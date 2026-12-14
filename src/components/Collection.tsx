@@ -1291,6 +1291,9 @@ export function Collection({
         </div>
       )}
 
+      {/* Запас под плавающую кнопку — нижние покупки не перекрываются. */}
+      <div className="shop-sticky-spacer" aria-hidden />
+
       {/* Всегда под пальцем: не надо листать наверх к «← Меню». */}
       <div className="shop-sticky-back" role="navigation" aria-label="Назад">
         <button type="button" className="shop-sticky-back-btn" onClick={onBack}>
