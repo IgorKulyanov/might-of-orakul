@@ -7468,6 +7468,8 @@ html.is-hand-dragging .oracle-folio {
 .collection {
   min-height: 100vh;
   padding: 1rem;
+  /* Не затирать место под sticky «← Меню» */
+  padding-bottom: calc(7.5rem + env(safe-area-inset-bottom, 0px));
 }
 
 .collection h1 {
