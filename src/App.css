@@ -8389,72 +8389,136 @@ html.is-hand-dragging .oracle-folio {
   border: 0;
 }
 
+.shop-box-grid {
+  max-width: 420px !important;
+  grid-template-columns: 1fr !important;
+  gap: 1rem !important;
+}
+
+.shop-box-card.pack-card {
+  padding: 0.85rem 0.9rem 1rem;
+  border: 1px solid rgba(232, 197, 71, 0.28);
+  background:
+    linear-gradient(165deg, rgba(42, 34, 22, 0.92), rgba(16, 22, 36, 0.94));
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+
+.shop-box-visual {
+  display: grid;
+  grid-template-columns: 1.35fr 0.9fr;
+  gap: 0.55rem;
+  align-items: stretch;
+  width: 100%;
+  margin-bottom: 0.65rem;
+}
+
+.shop-box-unit {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  object-position: center 18%;
+  border-radius: 14px;
+  border: 1px solid rgba(242, 233, 220, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+  background: #1a2233;
+}
+
+.shop-box-unit.is-empty {
+  aspect-ratio: 3 / 4;
+  border-radius: 14px;
+  background: radial-gradient(circle at 40% 30%, #3a4458, #161b26);
+}
+
+.shop-box-loot-wrap {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 100%;
+  padding: 0.2rem;
+  border-radius: 14px;
+  background:
+    radial-gradient(circle at 50% 70%, rgba(232, 197, 71, 0.18), transparent 60%),
+    linear-gradient(160deg, #3a2c1a, #1c2434 70%);
+  border: 1px solid rgba(232, 197, 71, 0.32);
+}
+
+.shop-box-loot {
+  display: block;
+  width: 100%;
+  max-width: 132px;
+  aspect-ratio: 1;
+  object-fit: cover;
+  object-position: center;
+  border-radius: 12px;
+  border: none;
+  background: transparent;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+}
+
+.shop-box-title {
+  font-family: var(--display-ornate), var(--display);
+  font-size: 1.55rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.15;
+  color: #f6e7c2;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
+}
+
 .shop-box-panel .shop-box-rent {
   display: block;
-  font-size: 0.85rem;
-  opacity: 0.9;
-  margin: 0.25rem 0;
+  margin: 0.2rem 0 0.45rem;
+  font-family: var(--display);
+  font-size: 0.98rem;
+  letter-spacing: 0.02em;
+  color: #d7c7a4;
+  opacity: 1;
+}
+
+.shop-box-loot-line {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-family: var(--display);
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: #f2e9dc;
+}
+
+.shop-box-dot {
+  opacity: 0.55;
+  margin: 0 0.15rem;
+}
+
+.shop-box-price {
+  display: block;
+  margin-top: 0.35rem;
+  font-family: var(--display-ornate), var(--display);
+  font-size: 1.7rem;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--gold);
+  text-shadow: 0 0 18px rgba(232, 197, 71, 0.28);
 }
 
 .shop-box-panel .shop-box-left {
   display: block;
-  margin-top: 0.35rem;
-  font-size: 0.8rem;
-  color: #c4a35a;
-}
-
-.shop-box-card {
-  grid-template-columns: 1fr;
-}
-
-.shop-box-visual {
-  position: relative;
-  display: block;
-  width: 100%;
-  aspect-ratio: 16 / 10;
-  border-radius: 12px;
-  overflow: hidden;
-  margin-bottom: 0.35rem;
-  background: linear-gradient(145deg, #1a1f28, #0e1218);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.shop-box-unit {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center top;
-  display: block;
-}
-
-.shop-box-unit.is-empty {
-  display: block;
-  width: 100%;
-  height: 100%;
-  background: radial-gradient(circle at 40% 30%, #2a3340, #12161c);
-}
-
-.shop-box-loot {
-  position: absolute;
-  right: 0.35rem;
-  bottom: 0.35rem;
-  width: 38%;
-  max-width: 96px;
-  aspect-ratio: 1;
-  object-fit: cover;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 220, 140, 0.35);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
-  background: #111;
+  margin-top: 0.4rem;
+  font-family: var(--display);
+  font-size: 0.9rem;
+  color: #e0c07a;
 }
 
 .pack-card .pack-loot-art {
-  width: 72px;
-  height: 72px;
+  width: 84px;
+  height: 84px;
   object-fit: cover;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  margin-bottom: 0.2rem;
+  border-radius: 14px;
+  border: 1px solid rgba(232, 197, 71, 0.28);
+  margin-bottom: 0.35rem;
+  background: linear-gradient(160deg, #3a2c1a, #1c2434);
 }
 
 .admin-box-list {

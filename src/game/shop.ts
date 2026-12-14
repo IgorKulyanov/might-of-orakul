@@ -76,7 +76,7 @@ export const GOLD_EXCHANGE_MAP = Object.fromEntries(
 /** Визуал набора валюты на витрине. */
 export type ShopLootTier = "pouch" | "chest" | "chests3";
 
-const SHOP_LOOT_ART_VER = "20261214a";
+const SHOP_LOOT_ART_VER = "20261214b";
 
 export const SHOP_LOOT_ART: Record<ShopLootTier, string> = {
   pouch: `/shop/pouch.jpg?v=${SHOP_LOOT_ART_VER}`,

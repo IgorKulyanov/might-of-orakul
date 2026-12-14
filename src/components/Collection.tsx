@@ -1072,22 +1072,25 @@ export function Collection({
                         ) : (
                           <span className="shop-box-unit is-empty" />
                         )}
-                        <img
-                          className="shop-box-loot"
-                          src={lootArt}
-                          alt=""
-                          loading="lazy"
-                        />
+                        <span className="shop-box-loot-wrap">
+                          <img
+                            className="shop-box-loot"
+                            src={lootArt}
+                            alt=""
+                            loading="lazy"
+                          />
+                        </span>
                       </span>
-                      <strong>{box.title}</strong>
+                      <strong className="shop-box-title">{box.title}</strong>
                       <span className="shop-box-rent">
                         Аренда {box.rentalDays} дн. · {cardName}
                       </span>
-                      <span className="inline-icos">
-                        +{box.gold} <GameIcon name="gold" size={14} /> · +
-                        {box.diamonds} <GameIcon name="diamond" size={14} />
+                      <span className="shop-box-loot-line inline-icos">
+                        +{box.gold} <GameIcon name="gold" size={16} />{" "}
+                        <span className="shop-box-dot">·</span> +{box.diamonds}{" "}
+                        <GameIcon name="diamond" size={16} />
                       </span>
-                      <em>₽{box.priceRub}</em>
+                      <em className="shop-box-price">₽{box.priceRub}</em>
                       {renting && exp != null && (
                         <span className="shop-box-left">
                           Аренда ещё {formatRentalLeft(exp)}
