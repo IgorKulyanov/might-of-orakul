@@ -14,10 +14,10 @@ const LOBBY_KEY = "orakul_pvp_lobby_code";
 
 /** Локальные стили только экрана «Дуэль» — не зависят от App.css */
 const DUEL_FONT =
-  "'Cormorant Garamond', 'Palatino Linotype', 'Book Antiqua', Palatino, serif";
+  "'Cormorant Garamond', 'Palatino Linotype', 'Book Antiqua', serif";
 
-const duelPlateShadow =
-  "0 2px 8px rgba(35, 20, 9, 0.35), inset 0 0 12px rgba(139, 98, 52, 0.25)";
+const duelInkGlow =
+  "0 0 8px rgba(242, 224, 188, 0.95), 0 1px 1px rgba(242, 224, 188, 0.9)";
 
 const duelRootStyle: CSSProperties = {
   position: "relative",
@@ -55,12 +55,14 @@ const duelBackBtnStyle: CSSProperties = {
   fontSize: "1rem",
   fontWeight: 600,
   color: "#f5e6c8",
-  background: "rgba(20, 14, 8, 0.4)",
-  border: "1px solid rgba(245, 228, 195, 0.4)",
-  borderRadius: "6px",
-  padding: "0.4rem 0.7rem",
+  background: "transparent",
+  border: "none",
+  borderRadius: 0,
+  padding: "0.35rem 0.15rem",
   textShadow: "0 2px 4px rgba(0, 0, 0, 0.9)",
   cursor: "pointer",
+  boxShadow: "none",
+  outline: "none",
 };
 
 const duelTitleStyle: CSSProperties = {
@@ -96,15 +98,17 @@ const duelCenterStyle: CSSProperties = {
 const duelStackStyle: CSSProperties = {
   display: "flex",
   flexDirection: "column",
-  gap: "10px",
-  width: "235px",
-  maxWidth: "72vw",
-  marginTop: "-45px",
-  background: "none",
+  alignItems: "center",
+  gap: "8px",
+  width: "200px",
+  maxWidth: "58vw",
+  marginTop: "-65px",
+  background: "transparent",
   backdropFilter: "none",
   WebkitBackdropFilter: "none",
   boxShadow: "none",
   border: "none",
+  outline: "none",
   borderRadius: 0,
   padding: 0,
 };
@@ -113,94 +117,86 @@ const duelInkBase: CSSProperties = {
   width: "100%",
   boxSizing: "border-box",
   fontFamily: DUEL_FONT,
-  borderRadius: "6px",
-  boxShadow: duelPlateShadow,
+  background: "transparent",
+  border: "none",
+  borderRadius: 0,
+  boxShadow: "none",
   outline: "none",
   cursor: "pointer",
-  border: "1px solid rgba(92, 58, 28, 0.65)",
-  background: "rgba(236, 216, 179, 0.82)",
+  textShadow: duelInkGlow,
+  transition: "transform 0.12s ease",
 };
 
 const duelFindStyle: CSSProperties = {
   ...duelInkBase,
-  minHeight: "2.9rem",
-  padding: "0.55rem 0.5rem",
-  fontSize: "19px",
+  padding: "6px 0",
+  fontSize: "21px",
   fontWeight: 700,
-  letterSpacing: "0.5px",
-  color: "#3b120c",
-  background: "rgba(232, 204, 152, 0.9)",
-  border: "1.5px solid #6e2116",
-  textShadow: "0 1px 0 rgba(245, 228, 195, 0.55)",
+  color: "#4a120a",
 };
 
 const duelBotStyle: CSSProperties = {
   ...duelInkBase,
-  minHeight: "2.55rem",
-  padding: "0.45rem 0.45rem",
-  fontSize: "16px",
+  padding: "4px 0",
+  fontSize: "17px",
   fontWeight: 600,
-  color: "#241409",
-  background: "rgba(236, 216, 179, 0.82)",
-  border: "1px solid rgba(82, 52, 24, 0.55)",
-  textShadow: "0 1px 0 rgba(245, 228, 195, 0.55)",
+  color: "#231207",
 };
 
 const duelCreateStyle: CSSProperties = {
   ...duelInkBase,
-  minHeight: "2.45rem",
-  padding: "0.4rem 0.45rem",
-  fontSize: "16px",
+  padding: "4px 0",
+  fontSize: "17px",
   fontWeight: 600,
-  color: "#241409",
-  background: "rgba(236, 216, 179, 0.82)",
-  border: "1px solid rgba(82, 52, 24, 0.55)",
-  textShadow: "0 1px 0 rgba(245, 228, 195, 0.55)",
+  color: "#231207",
 };
 
 const duelCodeRowStyle: CSSProperties = {
   display: "flex",
   alignItems: "center",
-  gap: "8px",
-  width: "235px",
-  maxWidth: "72vw",
+  justifyContent: "space-between",
+  gap: "6px",
+  width: "200px",
+  maxWidth: "58vw",
+  marginTop: "4px",
   boxSizing: "border-box",
+  background: "transparent",
+  border: "none",
+  boxShadow: "none",
 };
 
 const duelCodeInputStyle: CSSProperties = {
-  flex: 1,
+  width: "125px",
   minWidth: 0,
-  minHeight: "2.45rem",
   boxSizing: "border-box",
-  padding: "0.4rem 0.55rem",
+  padding: "4px 0",
   fontFamily: DUEL_FONT,
-  fontSize: "16px",
-  fontWeight: 600,
-  letterSpacing: "0.1em",
+  fontSize: "13px",
+  fontWeight: 700,
+  letterSpacing: "1px",
   textTransform: "uppercase",
-  color: "#241409",
-  background: "rgba(242, 226, 196, 0.88)",
-  border: "1px solid rgba(82, 52, 24, 0.6)",
-  borderRadius: "6px",
-  boxShadow: duelPlateShadow,
+  color: "#231207",
+  background: "transparent",
+  border: "none",
+  borderRadius: 0,
+  boxShadow: "none",
   outline: "none",
+  textShadow: duelInkGlow,
 };
 
 const duelSealStyle: CSSProperties = {
   flexShrink: 0,
-  padding: "8px 12px",
-  borderRadius: "6px",
-  border: "1px solid #d4af37",
-  background: "#7a1f16",
-  color: "#f7e6c4",
-  fontFamily: DUEL_FONT,
-  fontSize: "14px",
-  fontWeight: 700,
-  letterSpacing: "0.03em",
-  lineHeight: 1.1,
-  boxShadow: "0 2px 8px rgba(35, 20, 9, 0.4)",
+  width: "62px",
+  height: "62px",
+  padding: 0,
+  border: "none",
+  background: "transparent",
+  boxShadow: "none",
+  outline: "none",
   cursor: "pointer",
-  whiteSpace: "nowrap",
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
 };
 
 function saveLobbyCode(code: string | null) {
@@ -835,13 +831,14 @@ export function MultiMenu({
         .duel-menu-root button,
         .duel-menu-root input,
         .duel-menu-root h1 {
-          font-family: 'Cormorant Garamond', 'Palatino Linotype', 'Book Antiqua', Palatino, serif;
+          font-family: 'Cormorant Garamond', 'Palatino Linotype', 'Book Antiqua', serif;
         }
         .duel-menu-code::placeholder {
-          color: #241409;
+          color: #231207;
           opacity: 0.55;
-          letter-spacing: 0.06em;
+          letter-spacing: 1px;
           text-transform: uppercase;
+          text-shadow: 0 0 8px rgba(242, 224, 188, 0.95), 0 1px 1px rgba(242, 224, 188, 0.9);
         }
         .duel-menu-find:disabled,
         .duel-menu-create:disabled,
@@ -850,14 +847,14 @@ export function MultiMenu({
           cursor: not-allowed;
         }
         .duel-menu-find:active:not(:disabled) {
-          filter: brightness(0.94);
+          transform: scale(0.95);
         }
         .duel-menu-bot:active:not(:disabled),
         .duel-menu-create:active:not(:disabled) {
-          filter: brightness(0.96);
+          transform: scale(0.97);
         }
         .duel-menu-seal:active:not(:disabled) {
-          filter: brightness(1.08);
+          transform: scale(0.95);
         }
       `}</style>
       <header className="duel-menu-bar" style={duelBarStyle}>
@@ -936,8 +933,56 @@ export function MultiMenu({
               }}
               disabled={busy || code.trim().length < 3}
               onClick={() => void enterRoom("join", code.trim())}
+              aria-label="Войти"
             >
-              {busy && busyHint?.includes("Входим") ? "…" : "Войти"}
+              <svg
+                viewBox="0 0 100 100"
+                width="62"
+                height="62"
+                style={{ filter: "drop-shadow(0 3px 4px rgba(25, 10, 5, 0.65))" }}
+                aria-hidden
+              >
+                <defs>
+                  <radialGradient id="waxGrad" cx="35%" cy="30%" r="70%">
+                    <stop offset="0%" stopColor="#b52b1d" />
+                    <stop offset="55%" stopColor="#7d160d" />
+                    <stop offset="100%" stopColor="#470a05" />
+                  </radialGradient>
+                </defs>
+                <path
+                  d="M50,4 C62,3 73,9 82,16 C90,23 96,35 95,48 C96,61 91,74 82,83 C73,91 61,96 48,95 C35,96 22,90 14,81 C6,72 3,60 5,47 C3,34 9,21 18,14 C27,6 38,4 50,4 Z"
+                  fill="url(#waxGrad)"
+                />
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="35"
+                  fill="none"
+                  stroke="#450904"
+                  strokeWidth="3"
+                />
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="33"
+                  fill="none"
+                  stroke="#c94b3c"
+                  strokeWidth="1"
+                  opacity="0.6"
+                />
+                <text
+                  x="50"
+                  y="54"
+                  textAnchor="middle"
+                  fill="#e8c382"
+                  fontSize="14"
+                  fontWeight="700"
+                  fontFamily="Cormorant Garamond, Georgia, serif"
+                  letterSpacing="1"
+                >
+                  {busy && busyHint?.includes("Входим") ? "…" : "ВОЙТИ"}
+                </text>
+              </svg>
             </button>
           </div>
 
