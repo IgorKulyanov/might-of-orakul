@@ -3,7 +3,6 @@ import { apiMe } from "../game/api";
 import { getCard } from "../game/cards";
 import { PvpSocket } from "../game/pvpClient";
 import {
-  PVP_MATCH_LEVEL_DELTA,
   pvpQueueBand,
   type PvpSeat,
   type PvpServerMsg,
@@ -492,8 +491,6 @@ export function MultiMenu({
     }
   };
 
-  const levelLo = Math.max(1, playerLevel - PVP_MATCH_LEVEL_DELTA);
-  const levelHi = Math.min(50, playerLevel + PVP_MATCH_LEVEL_DELTA);
   const dots = ".".repeat((searchPulse.current % 3) + 1);
 
   if (lobby) {
@@ -610,27 +607,22 @@ export function MultiMenu({
           <span />
         </header>
         <div className="multi-panel multi-panel-search">
-          <p className="multi-search-title">Ищем живого оракула{dots}</p>
-          <p className="hint">
-            Уровни{" "}
-            <strong>
-              {searching.levelMin}–{searching.levelMax}
-            </strong>
-            {searching.delta >= 49
-              ? " (любой, кто в поиске)"
-              : ` (±${searching.delta} к твоему ${playerLevel})`}
-            . Сначала ближе по силе, потом диапазон сам расширяется. Как
-            только найдётся — бой начнётся сам
-            {searching.waiting > 0 ? ` · ${searching.waiting} с` : ""}.
+          <p className="multi-search-title">Ищем соперника{dots}</p>
+          <p className="multi-search-wait" aria-live="polite">
+            {searching.waiting > 0 ? `${searching.waiting} с` : "…"}
           </p>
           <div className="multi-search-orb" aria-hidden>
             <span />
           </div>
           <button type="button" className="ghost large" onClick={cancelSearch}>
-            Отменить поиск
+            Отменить
           </button>
-          <button type="button" className="ghost large" onClick={onFightBot}>
-            Пока сыграть с ботом
+          <button
+            type="button"
+            className="multi-bot-btn"
+            onClick={onFightBot}
+          >
+            Пока с ботом
           </button>
         </div>
       </div>
@@ -641,77 +633,67 @@ export function MultiMenu({
 
   return (
     <div className="multi-screen" aria-label="Одиночный бой">
-      <header className="page-bar">
+      <header className="page-bar multi-bar">
         <button type="button" className="ghost" onClick={onBack}>
           ← Меню
         </button>
-        <h1>Одиночный бой</h1>
-        <span
-          className="build-stamp"
-          title="Код версии. Если пусто или старый — Ctrl+F5"
-        >
-          билд {buildId}
+        <h1>Вызов</h1>
+        <span className="build-stamp" title={`билд ${buildId}`} aria-hidden>
+          ·
         </span>
       </header>
 
-      <div className="multi-panel">
-        <p className="hint">
-          Главное — дуэль с живым игроком. Сначала ищем рядом по силе (ур.{" "}
-          {levelLo}–{levelHi}), если пусто — диапазон расширяется до любого в
-          поиске. Бот и комнаты по коду — запасные пути.
-        </p>
-
+      <div className="multi-panel multi-panel-arena">
         <button
           type="button"
-          className="cta-live large"
+          className="cta-live"
           disabled={busy}
           onClick={() => void findOpponent()}
         >
-          <span className="cta-live-kicker">Онлайн</span>
           <span className="cta-live-title">Найти соперника</span>
-          <span className="cta-live-sub">
-            слепой матч · сначала ±{PVP_MATCH_LEVEL_DELTA}
-          </span>
         </button>
 
-        <button type="button" className="primary large" onClick={onFightBot}>
-          Бой с ботом (ур. ~{Math.min(50, playerLevel + 1)})
+        <button type="button" className="multi-bot-btn" onClick={onFightBot}>
+          С ботом
         </button>
 
-        <div className="multi-divider" aria-hidden>
-          <span>или с другом</span>
+        <div className="multi-friend">
+          <div className="multi-divider" aria-hidden>
+            <span>с другом</span>
+          </div>
+
+          <button
+            type="button"
+            className="multi-friend-create"
+            disabled={busy}
+            onClick={() => void enterRoom("create")}
+          >
+            {busy && busyHint?.includes("Создаём")
+              ? busyHint
+              : "Создать комнату"}
+          </button>
+
+          <div className="multi-friend-join">
+            <input
+              value={code}
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              maxLength={8}
+              placeholder="Код"
+              aria-label="Код комнаты"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
+            />
+            <button
+              type="button"
+              className="multi-friend-go"
+              disabled={busy || code.trim().length < 3}
+              onClick={() => void enterRoom("join", code.trim())}
+            >
+              {busy && busyHint?.includes("Входим") ? "…" : "Войти"}
+            </button>
+          </div>
         </div>
-
-        <button
-          type="button"
-          className="ghost large"
-          disabled={busy}
-          onClick={() => void enterRoom("create")}
-        >
-          {busy && busyHint?.includes("Создаём")
-            ? busyHint
-            : "Создать комнату (PvP)"}
-        </button>
-
-        <label>
-          Код комнаты
-          <input
-            value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-            maxLength={8}
-            placeholder="ABC123"
-          />
-        </label>
-        <button
-          type="button"
-          className="ghost large"
-          disabled={busy || code.trim().length < 3}
-          onClick={() => void enterRoom("join", code.trim())}
-        >
-          {busy && busyHint?.includes("Входим")
-            ? busyHint
-            : "Войти по коду"}
-        </button>
 
         {busyHint && <p className="multi-busy-hint">{busyHint}</p>}
         {message && <p className="auth-error">{message}</p>}
