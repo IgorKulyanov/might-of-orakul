@@ -13,14 +13,12 @@ import type { BattleState } from "../game/types";
 const LOBBY_KEY = "orakul_pvp_lobby_code";
 
 /** Локальные стили только экрана «Дуэль» — не зависят от App.css */
-const DUEL_FONT = "'Playfair Display', 'Palatino Linotype', serif";
+const DUEL_FONT = "'Viaoda Libre', 'Yeseva One', serif";
 
-const duelFireGlow =
-  "0 1px 2px #1a0500, 0 0 6px #ffae00, 0 0 14px #ff6a00, 0 0 24px #ff3c00";
-const duelJadeGlow =
-  "0 1px 2px #011c10, 0 0 6px #00ffaa, 0 0 14px #00cc88, 0 0 24px #009966";
-const duelAmethystGlow =
-  "0 1px 2px #140229, 0 0 6px #d580ff, 0 0 14px #a633ff, 0 0 24px #7700e6";
+const duelGoldStamp =
+  "0 1px 0 rgba(255, 225, 160, 0.75), 0 2px 3px rgba(20, 8, 2, 0.55)";
+const duelBronzeStamp =
+  "0 1px 0 rgba(255, 235, 195, 0.7), 0 1px 2px rgba(20, 8, 2, 0.45)";
 
 const duelRootStyle: CSSProperties = {
   position: "relative",
@@ -56,7 +54,7 @@ const duelBackBtnStyle: CSSProperties = {
   justifySelf: "start",
   fontFamily: DUEL_FONT,
   fontSize: "1.05rem",
-  fontWeight: 900,
+  fontWeight: 700,
   color: "#f5e6c8",
   background: "transparent",
   border: "none",
@@ -73,7 +71,7 @@ const duelTitleStyle: CSSProperties = {
   justifySelf: "center",
   fontFamily: DUEL_FONT,
   fontSize: "1.7rem",
-  fontWeight: 900,
+  fontWeight: 700,
   letterSpacing: "0.1em",
   color: "#f6e6c0",
   textShadow: "0 2px 4px rgba(0, 0, 0, 0.9)",
@@ -83,7 +81,7 @@ const duelBuildStyle: CSSProperties = {
   justifySelf: "end",
   fontFamily: DUEL_FONT,
   fontSize: "0.8rem",
-  fontWeight: 900,
+  fontWeight: 700,
   opacity: 0.5,
   color: "#f5e6c8",
 };
@@ -107,22 +105,23 @@ const duelStackStyle: CSSProperties = {
   width: "185px",
   maxWidth: "185px",
   marginTop: "-130px",
-  background: "transparent",
-  backdropFilter: "none",
-  WebkitBackdropFilter: "none",
-  boxShadow: "none",
+  padding: "18px 10px",
+  gap: 0,
   border: "none",
   outline: "none",
   borderRadius: 0,
-  padding: 0,
-  gap: 0,
+  boxShadow: "none",
+  backdropFilter: "none",
+  WebkitBackdropFilter: "none",
+  background:
+    "radial-gradient(ellipse at center, rgba(255, 215, 130, 0.35) 0%, rgba(255, 190, 90, 0.12) 45%, transparent 75%)",
 };
 
 const duelInkBase: CSSProperties = {
   width: "100%",
   boxSizing: "border-box",
   fontFamily: DUEL_FONT,
-  fontWeight: 900,
+  fontWeight: 700,
   background: "transparent",
   border: "none",
   borderRadius: 0,
@@ -143,8 +142,8 @@ const duelFindStyle: CSSProperties = {
   ...duelInkBase,
   ...duelTwoLineStyle,
   padding: "4px 0",
-  color: "#7a0900",
-  textShadow: duelFireGlow,
+  color: "#4d0e06",
+  textShadow: duelGoldStamp,
 };
 
 const duelTrainStyle: CSSProperties = {
@@ -152,17 +151,17 @@ const duelTrainStyle: CSSProperties = {
   marginTop: "14px",
   padding: "4px 0",
   fontSize: "21px",
-  color: "#033b24",
-  textShadow: duelJadeGlow,
+  color: "#211005",
+  textShadow: duelBronzeStamp,
 };
 
 const duelRoomDividerStyle: CSSProperties = {
   width: "130px",
-  height: "2px",
+  height: "1.5px",
   margin: "14px auto 12px",
   border: "none",
-  background: "linear-gradient(90deg, transparent, #6a1bb8, transparent)",
-  boxShadow: "0 0 8px #b56bff",
+  background: "linear-gradient(90deg, transparent, #5c3814, transparent)",
+  boxShadow: "none",
 };
 
 const duelRoomBlockStyle: CSSProperties = {
@@ -180,8 +179,8 @@ const duelCreateStyle: CSSProperties = {
   ...duelInkBase,
   ...duelTwoLineStyle,
   padding: "2px 0",
-  color: "#2d0659",
-  textShadow: duelAmethystGlow,
+  color: "#211005",
+  textShadow: duelBronzeStamp,
 };
 
 const duelCodeInputStyle: CSSProperties = {
@@ -191,18 +190,18 @@ const duelCodeInputStyle: CSSProperties = {
   padding: "6px 0",
   fontFamily: DUEL_FONT,
   fontSize: "17px",
-  fontWeight: 900,
+  fontWeight: 700,
   letterSpacing: "1px",
   textTransform: "uppercase",
   textAlign: "center",
-  color: "#240447",
+  color: "#211005",
   background: "transparent",
   border: "none",
-  borderBottom: "2px dashed #3b0873",
+  borderBottom: "1.5px dashed #3d210a",
   borderRadius: 0,
   boxShadow: "none",
   outline: "none",
-  textShadow: "0 0 8px #e0aaff",
+  textShadow: duelBronzeStamp,
 };
 
 const duelSealStyle: CSSProperties = {
@@ -849,21 +848,18 @@ export function MultiMenu({
   return (
     <div className="duel-menu-root" style={duelRootStyle} aria-label="Дуэль">
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@900&display=swap');
         .duel-menu-root,
         .duel-menu-root button,
         .duel-menu-root input,
         .duel-menu-root h1 {
-          font-family: 'Playfair Display', 'Palatino Linotype', serif;
-          font-weight: 900;
+          font-family: 'Viaoda Libre', 'Yeseva One', serif;
         }
         .duel-menu-code::placeholder {
-          color: #240447;
-          opacity: 0.7;
+          color: #211005;
+          opacity: 0.65;
           letter-spacing: 1px;
           text-transform: uppercase;
-          font-weight: 900;
-          text-shadow: 0 0 8px #e0aaff;
+          text-shadow: 0 1px 0 rgba(255, 235, 195, 0.7), 0 1px 2px rgba(20, 8, 2, 0.45);
         }
         .duel-menu-find:disabled,
         .duel-menu-create:disabled {
@@ -903,8 +899,8 @@ export function MultiMenu({
             disabled={busy}
             onClick={() => void findOpponent()}
           >
-            <span style={{ fontSize: "21px", fontWeight: 900 }}>НАЙТИ</span>
-            <span style={{ fontSize: "23px", fontWeight: 900 }}>СОПЕРНИКА</span>
+            <span style={{ fontSize: "21px", fontWeight: 700 }}>НАЙТИ</span>
+            <span style={{ fontSize: "23px", fontWeight: 700 }}>СОПЕРНИКА</span>
           </button>
 
           <button
@@ -927,15 +923,15 @@ export function MultiMenu({
               onClick={() => void enterRoom("create")}
             >
               {busy && busyHint?.includes("Создаём") ? (
-                <span style={{ fontSize: "18px", fontWeight: 900 }}>
+                <span style={{ fontSize: "18px", fontWeight: 700 }}>
                   {busyHint}
                 </span>
               ) : (
                 <>
-                  <span style={{ fontSize: "19px", fontWeight: 900 }}>
+                  <span style={{ fontSize: "19px", fontWeight: 700 }}>
                     СОЗДАТЬ
                   </span>
-                  <span style={{ fontSize: "20px", fontWeight: 900 }}>
+                  <span style={{ fontSize: "20px", fontWeight: 700 }}>
                     КОМНАТУ
                   </span>
                 </>
@@ -1009,8 +1005,8 @@ export function MultiMenu({
                   textAnchor="middle"
                   fill="#ffe8b3"
                   fontSize="16"
-                  fontWeight="900"
-                  fontFamily="Playfair Display, Palatino Linotype, serif"
+                  fontWeight="700"
+                  fontFamily="Viaoda Libre, Yeseva One, serif"
                   letterSpacing="1"
                   opacity="1"
                 >
@@ -1027,9 +1023,9 @@ export function MultiMenu({
                 textAlign: "center",
                 fontFamily: DUEL_FONT,
                 fontSize: "17px",
-                fontWeight: 900,
-                color: "#8a2a1a",
-                textShadow: duelFireGlow,
+                fontWeight: 700,
+                color: "#4d0e06",
+                textShadow: duelGoldStamp,
               }}
             >
               {message}
