@@ -131,41 +131,83 @@ button {
   font-size: 1.05rem;
 }
 
-/* Главный CTA: дверь в дуэль */
+/* Главный CTA: кованая стальная дверь в дуэль */
 .cta-live {
+  position: relative;
   display: grid;
   place-items: center;
-  min-height: 3.85rem;
+  gap: 0.2rem;
+  min-height: 4.35rem;
   width: 100%;
-  padding: 1.1rem 1rem;
+  padding: 1rem 1rem 0.95rem;
   text-align: center;
   font-family: var(--display-ornate), var(--display);
-  color: #fff6e0;
-  border-radius: 10px;
+  color: #f4f7fb;
+  border-radius: 8px;
   border: 2px solid transparent;
+  overflow: hidden;
+  isolation: isolate;
   background:
-    linear-gradient(165deg, #3a2412 0%, #1a1008 55%, #2c1a0c 100%) padding-box,
+    linear-gradient(
+      168deg,
+      #3a4558 0%,
+      #1c2433 42%,
+      #0e131c 78%,
+      #182030 100%
+    )
+      padding-box,
     linear-gradient(
       135deg,
-      color-mix(in srgb, var(--gold) 88%, #fff),
-      color-mix(in srgb, var(--gold-deep) 80%, #000),
-      color-mix(in srgb, var(--gold) 55%, transparent)
+      #f2f5f8 0%,
+      #9aa6b5 28%,
+      #e8c547 52%,
+      #6d7888 78%,
+      #d7dee6 100%
     )
       border-box;
   box-shadow:
-    0 0 0 1px rgba(0, 0, 0, 0.55),
-    0 14px 32px rgba(0, 0, 0, 0.55),
-    inset 0 1px 0 rgba(255, 230, 170, 0.22),
-    inset 0 -4px 0 rgba(0, 0, 0, 0.4);
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.75);
-  animation: cta-live-pulse 3.2s ease-in-out infinite;
+    0 0 0 1px rgba(0, 0, 0, 0.7),
+    0 16px 36px rgba(0, 0, 0, 0.55),
+    0 0 28px rgba(90, 180, 255, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -5px 0 rgba(0, 0, 0, 0.45);
+  text-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.25),
+    0 2px 12px rgba(0, 0, 0, 0.85);
+  animation: cta-live-pulse 2.8s ease-in-out infinite;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 
+.cta-live-shine {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      115deg,
+      transparent 30%,
+      rgba(180, 220, 255, 0.22) 48%,
+      transparent 62%
+    ),
+    radial-gradient(
+      ellipse at 50% 0%,
+      rgba(120, 190, 255, 0.28),
+      transparent 55%
+    );
+  animation: cta-shine-sweep 3.6s ease-in-out infinite;
+}
+
+.cta-live-title,
+.cta-live-sub {
+  position: relative;
+  z-index: 1;
+}
+
 .cta-live:hover:not(:disabled),
 .cta-live:active:not(:disabled) {
-  filter: brightness(1.1);
+  filter: brightness(1.12);
 }
 
 .cta-live:disabled {
@@ -175,27 +217,51 @@ button {
 }
 
 .cta-live-title {
-  font-size: clamp(1.2rem, 5.2vw, 1.45rem);
+  font-size: clamp(1.22rem, 5.5vw, 1.5rem);
   font-weight: 700;
-  letter-spacing: 0.06em;
-  line-height: 1.15;
+  letter-spacing: 0.07em;
+  line-height: 1.1;
+}
+
+.cta-live-sub {
+  font-family: var(--display);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #9fd0ff;
+  text-shadow: 0 0 10px rgba(100, 180, 255, 0.55);
+}
+
+@keyframes cta-shine-sweep {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: translateX(-8%);
+  }
+  50% {
+    opacity: 1;
+    transform: translateX(8%);
+  }
 }
 
 @keyframes cta-live-pulse {
   0%,
   100% {
     box-shadow:
-      0 0 0 1px rgba(0, 0, 0, 0.55),
-      0 14px 32px rgba(0, 0, 0, 0.55),
-      inset 0 1px 0 rgba(255, 230, 170, 0.22),
-      inset 0 -4px 0 rgba(0, 0, 0, 0.4);
+      0 0 0 1px rgba(0, 0, 0, 0.7),
+      0 16px 36px rgba(0, 0, 0, 0.55),
+      0 0 22px rgba(90, 180, 255, 0.14),
+      inset 0 1px 0 rgba(255, 255, 255, 0.35),
+      inset 0 -5px 0 rgba(0, 0, 0, 0.45);
   }
   50% {
     box-shadow:
-      0 0 18px color-mix(in srgb, var(--gold) 28%, transparent),
-      0 16px 36px rgba(0, 0, 0, 0.6),
-      inset 0 1px 0 rgba(255, 230, 170, 0.3),
-      inset 0 -4px 0 rgba(0, 0, 0, 0.4);
+      0 0 0 1px rgba(0, 0, 0, 0.7),
+      0 18px 40px rgba(0, 0, 0, 0.6),
+      0 0 36px rgba(110, 200, 255, 0.32),
+      inset 0 1px 0 rgba(255, 255, 255, 0.45),
+      inset 0 -5px 0 rgba(0, 0, 0, 0.45);
   }
 }
 
@@ -9599,6 +9665,24 @@ html.is-hand-dragging .oracle-folio {
   overflow-x: hidden;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
+  background:
+    radial-gradient(ellipse at 50% 18%, rgba(70, 110, 160, 0.22), transparent 52%),
+    radial-gradient(ellipse at 80% 90%, rgba(40, 70, 110, 0.18), transparent 45%),
+    linear-gradient(180deg, #0a1018 0%, #070b12 55%, #05070c 100%);
+}
+
+.multi-forge-glow {
+  position: absolute;
+  inset: auto 10% -8% 10%;
+  height: 40%;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at 50% 100%,
+    rgba(80, 160, 255, 0.16),
+    transparent 70%
+  );
+  filter: blur(18px);
 }
 
 .multi-screen .page-bar {
@@ -9607,9 +9691,12 @@ html.is-hand-dragging .oracle-folio {
 }
 
 .multi-screen .page-bar h1 {
-  color: #f0e6d2;
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
+  color: #eef3f8;
+  text-shadow:
+    0 0 18px rgba(140, 190, 255, 0.35),
+    0 2px 10px rgba(0, 0, 0, 0.9);
   font-family: var(--display-ornate), var(--display);
+  letter-spacing: 0.12em;
 }
 
 .auth-card,
@@ -9627,6 +9714,7 @@ html.is-hand-dragging .oracle-folio {
   gap: 1rem;
 }
 
+/* Кованая стальная плита */
 .multi-panel {
   position: relative;
   z-index: 2;
@@ -9635,34 +9723,88 @@ html.is-hand-dragging .oracle-folio {
   max-width: calc(100vw - 1.3rem);
   margin-left: auto;
   margin-right: auto;
-  padding: 1.15rem 0.95rem 1.25rem;
-  border-radius: 12px;
-  border: 1.5px solid transparent;
+  padding: 1.35rem 1.05rem 1.35rem;
+  border-radius: 10px;
+  border: 2px solid transparent;
   background:
     linear-gradient(
       165deg,
-      rgba(42, 28, 16, 0.94) 0%,
-      rgba(18, 12, 8, 0.96) 48%,
-      rgba(28, 18, 10, 0.95) 100%
+      #2c3442 0%,
+      #161c28 38%,
+      #0d1118 72%,
+      #151b26 100%
     )
       padding-box,
     linear-gradient(
       145deg,
-      color-mix(in srgb, var(--gold) 70%, #fff 8%),
-      color-mix(in srgb, var(--gold-deep) 75%, #000 15%),
-      color-mix(in srgb, var(--gold) 35%, transparent)
+      #f4f7fb 0%,
+      #8e99a8 22%,
+      #d7c078 48%,
+      #5c6776 72%,
+      #e8edf3 100%
     )
       border-box;
   backdrop-filter: blur(8px);
   box-shadow:
-    0 16px 48px rgba(0, 0, 0, 0.6),
-    inset 0 1px 0 rgba(255, 230, 170, 0.12),
-    inset 0 0 40px rgba(0, 0, 0, 0.25);
-  gap: 0.75rem;
+    0 18px 48px rgba(0, 0, 0, 0.65),
+    0 0 0 1px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.45),
+    inset 0 0 40px rgba(0, 0, 0, 0.28);
+  gap: 0.8rem;
+  overflow: hidden;
+}
+
+.multi-plate-edge {
+  position: absolute;
+  inset: 7px;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 6px;
+  border: 1px solid rgba(190, 205, 220, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+
+.multi-rivet {
+  position: absolute;
+  z-index: 3;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 35% 30%, #f0f4f8, #8a94a3 48%, #3a424e 100%);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.7),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.45);
+}
+
+.multi-rivet-tl {
+  top: 10px;
+  left: 10px;
+}
+.multi-rivet-tr {
+  top: 10px;
+  right: 10px;
+}
+.multi-rivet-bl {
+  bottom: 10px;
+  left: 10px;
+}
+.multi-rivet-br {
+  bottom: 10px;
+  right: 10px;
 }
 
 .multi-panel-arena {
-  gap: 0.75rem;
+  gap: 0.8rem;
+}
+
+.multi-panel-arena > :not(.multi-rivet):not(.multi-plate-edge),
+.multi-panel-search > :not(.multi-rivet):not(.multi-plate-edge) {
+  position: relative;
+  z-index: 1;
 }
 
 .multi-bar .build-stamp {
@@ -9676,35 +9818,56 @@ html.is-hand-dragging .oracle-folio {
 }
 
 .multi-bot-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
   width: 100%;
-  min-height: 2.85rem;
+  min-height: 2.95rem;
   padding: 0.75rem 1rem;
   font-family: var(--display);
   font-size: 1rem;
-  letter-spacing: 0.04em;
-  color: #e8d7b0;
-  border-radius: 9px;
-  border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent);
+  letter-spacing: 0.05em;
+  color: #e6edf5;
+  border-radius: 8px;
+  border: 1.5px solid transparent;
   background:
-    linear-gradient(180deg, rgba(50, 36, 20, 0.85), rgba(22, 14, 8, 0.9));
+    linear-gradient(180deg, #2a3342 0%, #141a24 100%) padding-box,
+    linear-gradient(135deg, #c5ced8, #6a7585, #aeb8c4) border-box;
   box-shadow:
-    0 6px 16px rgba(0, 0, 0, 0.35),
-    inset 0 1px 0 rgba(255, 230, 170, 0.08);
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+    0 8px 18px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.35);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 
+.multi-bot-ico {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 2px;
+  background: linear-gradient(145deg, #b8c4d2, #5a6574);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 0 8px rgba(140, 180, 220, 0.35);
+}
+
 .multi-bot-btn:hover:not(:disabled),
 .multi-bot-btn:active:not(:disabled) {
-  filter: brightness(1.08);
-  border-color: color-mix(in srgb, var(--gold) 65%, transparent);
+  filter: brightness(1.1);
 }
 
 .multi-friend {
   display: grid;
   gap: 0.55rem;
-  margin-top: 0.15rem;
+  margin-top: 0.1rem;
+  padding: 0.7rem 0.65rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid rgba(170, 185, 205, 0.22);
+  background:
+    linear-gradient(180deg, rgba(8, 12, 18, 0.72), rgba(14, 18, 26, 0.55));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .multi-friend-create {
@@ -9713,20 +9876,23 @@ html.is-hand-dragging .oracle-folio {
   padding: 0.7rem 0.9rem;
   font-family: var(--display);
   font-size: 0.95rem;
-  letter-spacing: 0.03em;
-  color: #f0e2c4;
-  border-radius: 8px;
-  border: 1px solid color-mix(in srgb, var(--gold) 32%, transparent);
-  background: rgba(10, 8, 6, 0.55);
-  box-shadow: inset 0 1px 0 rgba(255, 230, 170, 0.06);
+  letter-spacing: 0.04em;
+  color: #e8eef6;
+  border-radius: 7px;
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(180deg, #222a38, #12171f) padding-box,
+    linear-gradient(135deg, #aeb8c6, #5a6574, #9aa5b4) border-box;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 4px 12px rgba(0, 0, 0, 0.3);
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 
 .multi-friend-create:hover:not(:disabled),
 .multi-friend-create:active:not(:disabled) {
-  border-color: color-mix(in srgb, var(--gold) 55%, transparent);
-  background: rgba(18, 12, 8, 0.7);
+  filter: brightness(1.1);
 }
 
 .multi-friend-create:disabled {
@@ -9744,20 +9910,21 @@ html.is-hand-dragging .oracle-folio {
   min-width: 0;
   min-height: 2.85rem;
   padding: 0.55rem 0.75rem;
-  border-radius: 8px;
-  border: 1px solid color-mix(in srgb, var(--gold) 28%, transparent);
-  background: rgba(0, 0, 0, 0.4);
-  color: #f2e9dc;
+  border-radius: 7px;
+  border: 1.5px solid rgba(160, 175, 195, 0.4);
+  background: rgba(4, 7, 12, 0.72);
+  color: #eef3f8;
   font-family: var(--display);
   font-size: 16px; /* iOS: без зума при фокусе */
-  letter-spacing: 0.12em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
 }
 
 .multi-friend-join input::placeholder {
   letter-spacing: 0.04em;
   text-transform: none;
-  color: rgba(242, 233, 220, 0.35);
+  color: rgba(200, 210, 225, 0.35);
 }
 
 .multi-friend-go {
@@ -9766,22 +9933,22 @@ html.is-hand-dragging .oracle-folio {
   padding: 0.55rem 0.85rem;
   font-family: var(--display);
   font-size: 0.95rem;
-  color: #1a1208;
-  border-radius: 8px;
-  border: 1px solid color-mix(in srgb, var(--gold) 70%, #fff 10%);
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--gold) 88%, #fff),
-    color-mix(in srgb, var(--gold-deep) 90%, #000)
-  );
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  font-weight: 700;
+  color: #10141c;
+  border-radius: 7px;
+  border: 1.5px solid #dfe6ee;
+  background: linear-gradient(180deg, #f2f5f8 0%, #a7b2c0 55%, #7d8794 100%);
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    inset 0 -2px 0 rgba(40, 50, 65, 0.25);
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 
 .multi-friend-go:disabled {
   opacity: 0.4;
-  filter: grayscale(0.3);
+  filter: grayscale(0.35);
 }
 
 .multi-divider {
@@ -9789,12 +9956,12 @@ html.is-hand-dragging .oracle-folio {
   grid-template-columns: 1fr auto 1fr;
   gap: 0.55rem;
   align-items: center;
-  color: color-mix(in srgb, var(--gold) 75%, #fff 8%);
+  color: #c5d0de;
   font-family: var(--display);
   font-size: 0.72rem;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  opacity: 0.8;
+  opacity: 0.9;
 }
 
 .multi-divider::before,
@@ -9804,7 +9971,7 @@ html.is-hand-dragging .oracle-folio {
   background: linear-gradient(
     90deg,
     transparent,
-    rgba(212, 163, 115, 0.55),
+    rgba(180, 200, 220, 0.55),
     transparent
   );
 }
@@ -9817,8 +9984,10 @@ html.is-hand-dragging .oracle-folio {
   margin: 0;
   font-family: var(--display-ornate), var(--display);
   font-size: 1.25rem;
-  color: #f3e6c0;
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7);
+  color: #eef3f8;
+  text-shadow:
+    0 0 14px rgba(120, 180, 255, 0.35),
+    0 2px 12px rgba(0, 0, 0, 0.7);
 }
 
 .multi-search-wait {
@@ -9826,7 +9995,7 @@ html.is-hand-dragging .oracle-folio {
   font-family: var(--display);
   font-size: 1.05rem;
   letter-spacing: 0.06em;
-  color: color-mix(in srgb, var(--gold) 80%, #fff 10%);
+  color: #9fc4ef;
 }
 
 .multi-search-orb {
@@ -13487,11 +13656,15 @@ html.is-hand-dragging .oracle-folio {
   }
 
   .cta-live {
-    min-height: 3.85rem;
+    min-height: 4.35rem;
   }
 
   .cta-live-title {
-    font-size: clamp(1.15rem, 6vw, 1.35rem);
+    font-size: clamp(1.18rem, 6vw, 1.4rem);
+  }
+
+  .cta-live-sub {
+    font-size: 0.68rem;
   }
 
   .multi-bot-btn,

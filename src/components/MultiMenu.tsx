@@ -607,6 +607,11 @@ export function MultiMenu({
           <span />
         </header>
         <div className="multi-panel multi-panel-search">
+          <span className="multi-rivet multi-rivet-tl" aria-hidden />
+          <span className="multi-rivet multi-rivet-tr" aria-hidden />
+          <span className="multi-rivet multi-rivet-bl" aria-hidden />
+          <span className="multi-rivet multi-rivet-br" aria-hidden />
+          <span className="multi-plate-edge" aria-hidden />
           <p className="multi-search-title">Ищем соперника{dots}</p>
           <p className="multi-search-wait" aria-live="polite">
             {searching.waiting > 0 ? `${searching.waiting} с` : "…"}
@@ -633,6 +638,7 @@ export function MultiMenu({
 
   return (
     <div className="multi-screen" aria-label="Одиночный бой">
+      <div className="multi-forge-glow" aria-hidden />
       <header className="page-bar multi-bar">
         <button type="button" className="ghost" onClick={onBack}>
           ← Меню
@@ -644,16 +650,25 @@ export function MultiMenu({
       </header>
 
       <div className="multi-panel multi-panel-arena">
+        <span className="multi-rivet multi-rivet-tl" aria-hidden />
+        <span className="multi-rivet multi-rivet-tr" aria-hidden />
+        <span className="multi-rivet multi-rivet-bl" aria-hidden />
+        <span className="multi-rivet multi-rivet-br" aria-hidden />
+        <span className="multi-plate-edge" aria-hidden />
+
         <button
           type="button"
           className="cta-live"
           disabled={busy}
           onClick={() => void findOpponent()}
         >
+          <span className="cta-live-shine" aria-hidden />
           <span className="cta-live-title">Найти соперника</span>
+          <span className="cta-live-sub">живой бой</span>
         </button>
 
         <button type="button" className="multi-bot-btn" onClick={onFightBot}>
+          <span className="multi-bot-ico" aria-hidden />
           С ботом
         </button>
 
