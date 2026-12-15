@@ -104,7 +104,7 @@ const duelStackStyle: CSSProperties = {
   textAlign: "center",
   width: "185px",
   maxWidth: "185px",
-  marginTop: "-130px",
+  marginTop: "-95px",
   padding: "18px 10px",
   gap: 0,
   border: "none",
@@ -148,7 +148,7 @@ const duelFindStyle: CSSProperties = {
 
 const duelTrainStyle: CSSProperties = {
   ...duelInkBase,
-  marginTop: "14px",
+  marginTop: "10px",
   padding: "4px 0",
   fontSize: "21px",
   color: "#211005",
@@ -158,7 +158,7 @@ const duelTrainStyle: CSSProperties = {
 const duelRoomDividerStyle: CSSProperties = {
   width: "130px",
   height: "1.5px",
-  margin: "14px auto 12px",
+  margin: "8px auto",
   border: "none",
   background: "linear-gradient(90deg, transparent, #5c3814, transparent)",
   boxShadow: "none",
@@ -208,7 +208,7 @@ const duelSealStyle: CSSProperties = {
   flexShrink: 0,
   width: "62px",
   height: "62px",
-  marginTop: "4px",
+  marginTop: "2px",
   padding: 0,
   border: "none",
   background: "transparent",
