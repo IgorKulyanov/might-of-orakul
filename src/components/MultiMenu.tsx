@@ -637,13 +637,13 @@ export function MultiMenu({
   const buildId = import.meta.env.VITE_ORAKUL_BUILD || "?";
 
   return (
-    <div className="multi-screen multi-screen-arena" aria-label="Одиночный бой">
+    <div className="multi-screen multi-screen-arena" aria-label="Дуэль">
       <div className="multi-vignette" aria-hidden />
-      <header className="page-bar">
+      <header className="page-bar multi-arena-bar">
         <button type="button" className="ghost" onClick={onBack}>
           ← Меню
         </button>
-        <h1>Одиночный бой</h1>
+        <h1>Дуэль</h1>
         <span
           className="build-stamp"
           title="Код версии. Если пусто или старый — Ctrl+F5"
@@ -652,61 +652,56 @@ export function MultiMenu({
         </span>
       </header>
 
-      <div className="multi-panel multi-panel-parchment">
-        <button
-          type="button"
-          className="cta-live large"
-          disabled={busy}
-          onClick={() => void findOpponent()}
-        >
-          <span className="cta-live-title">Найти соперника</span>
-        </button>
-
-        <button type="button" className="primary large" onClick={onFightBot}>
-          С ботом
-        </button>
-
-        <button
-          type="button"
-          className="ghost large"
-          disabled={busy}
-          onClick={() => void enterRoom("create")}
-        >
-          {busy && busyHint?.includes("Создаём")
-            ? busyHint
-            : "Создать комнату"}
-        </button>
-
-        <div className="multi-code-row">
-          <input
-            value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-            maxLength={8}
-            placeholder="Код комнаты"
-            aria-label="Код комнаты"
-            autoCapitalize="characters"
-            autoCorrect="off"
-            spellCheck={false}
-          />
+      <div className="multi-arena-center">
+        <div className="multi-panel multi-panel-parchment">
           <button
             type="button"
-            className="multi-seal-btn"
-            disabled={busy || code.trim().length < 3}
-            onClick={() => void enterRoom("join", code.trim())}
+            className="cta-live large"
+            disabled={busy}
+            onClick={() => void findOpponent()}
           >
-            {busy && busyHint?.includes("Входим") ? "…" : "Войти"}
+            <span className="cta-live-title">Найти соперника</span>
           </button>
+
+          <button type="button" className="primary large" onClick={onFightBot}>
+            С ботом
+          </button>
+
+          <button
+            type="button"
+            className="ghost large"
+            disabled={busy}
+            onClick={() => void enterRoom("create")}
+          >
+            {busy && busyHint?.includes("Создаём")
+              ? busyHint
+              : "Создать комнату"}
+          </button>
+
+          <div className="multi-code-row">
+            <input
+              value={code}
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              maxLength={8}
+              placeholder="Код комнаты"
+              aria-label="Код комнаты"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
+            />
+            <button
+              type="button"
+              className="multi-seal-btn"
+              disabled={busy || code.trim().length < 3}
+              onClick={() => void enterRoom("join", code.trim())}
+            >
+              {busy && busyHint?.includes("Входим") ? "…" : "Войти"}
+            </button>
+          </div>
+
+          {busyHint && <p className="multi-busy-hint">{busyHint}</p>}
+          {message && <p className="auth-error">{message}</p>}
         </div>
-
-        {busyHint && <p className="multi-busy-hint">{busyHint}</p>}
-        {message && <p className="auth-error">{message}</p>}
-      </div>
-
-      <div className="multi-card-fan" aria-hidden>
-        <span className="multi-fan-card" />
-        <span className="multi-fan-card" />
-        <span className="multi-fan-card" />
-        <span className="multi-fan-card" />
       </div>
     </div>
   );
