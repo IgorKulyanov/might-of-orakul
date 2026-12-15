@@ -13,11 +13,7 @@ import type { BattleState } from "../game/types";
 const LOBBY_KEY = "orakul_pvp_lobby_code";
 
 /** Локальные стили только экрана «Дуэль» — не зависят от App.css */
-const DUEL_FONT =
-  "'Cormorant Garamond', 'Palatino Linotype', 'Book Antiqua', serif";
-
-const duelInkGlow =
-  "0 0 8px rgba(242, 224, 188, 0.95), 0 1px 1px rgba(242, 224, 188, 0.9)";
+const DUEL_FONT = "'Cormorant SC', 'Palatino Linotype', serif";
 
 const duelRootStyle: CSSProperties = {
   position: "relative",
@@ -53,7 +49,7 @@ const duelBackBtnStyle: CSSProperties = {
   justifySelf: "start",
   fontFamily: DUEL_FONT,
   fontSize: "1rem",
-  fontWeight: 600,
+  fontWeight: 700,
   color: "#f5e6c8",
   background: "transparent",
   border: "none",
@@ -99,10 +95,10 @@ const duelStackStyle: CSSProperties = {
   display: "flex",
   flexDirection: "column",
   alignItems: "center",
-  gap: "8px",
-  width: "200px",
+  gap: "6px",
+  width: "205px",
   maxWidth: "58vw",
-  marginTop: "-65px",
+  marginTop: "-135px",
   background: "transparent",
   backdropFilter: "none",
   WebkitBackdropFilter: "none",
@@ -123,42 +119,66 @@ const duelInkBase: CSSProperties = {
   boxShadow: "none",
   outline: "none",
   cursor: "pointer",
-  textShadow: duelInkGlow,
   transition: "transform 0.12s ease",
 };
 
 const duelFindStyle: CSSProperties = {
   ...duelInkBase,
   padding: "6px 0",
-  fontSize: "21px",
+  fontSize: "22px",
   fontWeight: 700,
-  color: "#4a120a",
+  letterSpacing: "0.5px",
+  color: "#5e0b05",
+  textShadow:
+    "0 0 8px rgba(255, 200, 70, 0.95), 0 0 16px rgba(255, 140, 30, 0.8), 0 1px 1px rgba(255, 240, 200, 0.9)",
 };
 
-const duelBotStyle: CSSProperties = {
+const duelTrainStyle: CSSProperties = {
   ...duelInkBase,
   padding: "4px 0",
-  fontSize: "17px",
-  fontWeight: 600,
-  color: "#231207",
+  fontSize: "18px",
+  fontWeight: 700,
+  color: "#0a3d2c",
+  textShadow:
+    "0 0 8px rgba(80, 245, 190, 0.9), 0 0 16px rgba(30, 190, 140, 0.75), 0 1px 1px rgba(230, 255, 245, 0.9)",
+};
+
+const duelRoomDividerStyle: CSSProperties = {
+  width: "140px",
+  margin: "12px auto 8px",
+  border: "none",
+  borderTop: "1px solid rgba(75, 35, 120, 0.45)",
+  boxShadow: "0 0 6px rgba(180, 110, 255, 0.6)",
+};
+
+const duelRoomBlockStyle: CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  gap: "5px",
+  width: "100%",
+  background: "transparent",
+  border: "none",
+  boxShadow: "none",
 };
 
 const duelCreateStyle: CSSProperties = {
   ...duelInkBase,
   padding: "4px 0",
-  fontSize: "17px",
-  fontWeight: 600,
-  color: "#231207",
+  fontSize: "18px",
+  fontWeight: 700,
+  color: "#361059",
+  textShadow:
+    "0 0 8px rgba(215, 150, 255, 0.95), 0 0 16px rgba(165, 90, 255, 0.8), 0 1px 1px rgba(245, 230, 255, 0.9)",
 };
 
 const duelCodeRowStyle: CSSProperties = {
   display: "flex",
   alignItems: "center",
-  justifyContent: "space-between",
-  gap: "6px",
-  width: "200px",
-  maxWidth: "58vw",
+  justifyContent: "center",
+  gap: "8px",
   marginTop: "4px",
+  width: "100%",
   boxSizing: "border-box",
   background: "transparent",
   border: "none",
@@ -166,7 +186,7 @@ const duelCodeRowStyle: CSSProperties = {
 };
 
 const duelCodeInputStyle: CSSProperties = {
-  width: "125px",
+  width: "115px",
   minWidth: 0,
   boxSizing: "border-box",
   padding: "4px 0",
@@ -175,13 +195,18 @@ const duelCodeInputStyle: CSSProperties = {
   fontWeight: 700,
   letterSpacing: "1px",
   textTransform: "uppercase",
-  color: "#231207",
+  textAlign: "center",
+  color: "#280945",
   background: "transparent",
   border: "none",
+  borderTop: "none",
+  borderLeft: "none",
+  borderRight: "none",
+  borderBottom: "1.5px dashed #361059",
   borderRadius: 0,
   boxShadow: "none",
   outline: "none",
-  textShadow: duelInkGlow,
+  textShadow: "0 0 6px rgba(230, 190, 255, 0.9)",
 };
 
 const duelSealStyle: CSSProperties = {
@@ -197,6 +222,7 @@ const duelSealStyle: CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
+  opacity: 1,
 };
 
 function saveLobbyCode(code: string | null) {
@@ -826,51 +852,46 @@ export function MultiMenu({
   return (
     <div className="duel-menu-root" style={duelRootStyle} aria-label="Дуэль">
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Cormorant+SC:wght@700&display=swap');
         .duel-menu-root,
         .duel-menu-root button,
         .duel-menu-root input,
         .duel-menu-root h1 {
-          font-family: 'Cormorant Garamond', 'Palatino Linotype', 'Book Antiqua', serif;
+          font-family: 'Cormorant SC', 'Palatino Linotype', serif;
         }
         .duel-menu-code::placeholder {
-          color: #231207;
-          opacity: 0.55;
+          color: #280945;
+          opacity: 0.65;
           letter-spacing: 1px;
           text-transform: uppercase;
-          text-shadow: 0 0 8px rgba(242, 224, 188, 0.95), 0 1px 1px rgba(242, 224, 188, 0.9);
+          text-shadow: 0 0 6px rgba(230, 190, 255, 0.9);
         }
         .duel-menu-find:disabled,
-        .duel-menu-create:disabled,
-        .duel-menu-seal:disabled {
-          opacity: 0.4;
+        .duel-menu-create:disabled {
+          opacity: 0.45;
           cursor: not-allowed;
         }
-        .duel-menu-find:active:not(:disabled) {
-          transform: scale(0.95);
+        .duel-menu-seal:disabled {
+          cursor: not-allowed;
+          filter: grayscale(0.25) brightness(0.92);
         }
-        .duel-menu-bot:active:not(:disabled),
-        .duel-menu-create:active:not(:disabled) {
-          transform: scale(0.97);
-        }
+        .duel-menu-find:active:not(:disabled),
+        .duel-menu-train:active:not(:disabled),
+        .duel-menu-create:active:not(:disabled),
         .duel-menu-seal:active:not(:disabled) {
           transform: scale(0.95);
         }
       `}</style>
-      <header className="duel-menu-bar" style={duelBarStyle}>
+      <header style={duelBarStyle}>
         <button
           type="button"
-          className="duel-menu-back"
           style={duelBackBtnStyle}
           onClick={onBack}
         >
           ← Меню
         </button>
-        <h1 className="duel-menu-title" style={duelTitleStyle}>
-          Дуэль
-        </h1>
+        <h1 style={duelTitleStyle}>Дуэль</h1>
         <span
-          className="duel-menu-build"
           style={duelBuildStyle}
           title="Код версии. Если пусто или старый — Ctrl+F5"
         >
@@ -878,8 +899,8 @@ export function MultiMenu({
         </span>
       </header>
 
-      <div className="duel-menu-center" style={duelCenterStyle}>
-        <div className="duel-menu-stack" style={duelStackStyle}>
+      <div style={duelCenterStyle}>
+        <div style={duelStackStyle}>
           <button
             type="button"
             className="duel-menu-find"
@@ -892,111 +913,118 @@ export function MultiMenu({
 
           <button
             type="button"
-            className="duel-menu-bot"
-            style={duelBotStyle}
+            className="duel-menu-train"
+            style={duelTrainStyle}
             onClick={onFightBot}
           >
-            С ботом
+            Тренировка
           </button>
 
-          <button
-            type="button"
-            className="duel-menu-create"
-            style={duelCreateStyle}
-            disabled={busy}
-            onClick={() => void enterRoom("create")}
-          >
-            {busy && busyHint?.includes("Создаём")
-              ? busyHint
-              : "Создать комнату"}
-          </button>
+          <div style={duelRoomDividerStyle} aria-hidden />
 
-          <div className="duel-menu-code-row" style={duelCodeRowStyle}>
-            <input
-              className="duel-menu-code"
-              style={duelCodeInputStyle}
-              value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
-              maxLength={8}
-              placeholder="Код комнаты"
-              aria-label="Код комнаты"
-              autoCapitalize="characters"
-              autoCorrect="off"
-              spellCheck={false}
-            />
+          <div style={duelRoomBlockStyle}>
             <button
               type="button"
-              className="duel-menu-seal"
-              style={{
-                ...duelSealStyle,
-                opacity: busy || code.trim().length < 3 ? 0.4 : 1,
-              }}
-              disabled={busy || code.trim().length < 3}
-              onClick={() => void enterRoom("join", code.trim())}
-              aria-label="Войти"
+              className="duel-menu-create"
+              style={duelCreateStyle}
+              disabled={busy}
+              onClick={() => void enterRoom("create")}
             >
-              <svg
-                viewBox="0 0 100 100"
-                width="62"
-                height="62"
-                style={{ filter: "drop-shadow(0 3px 4px rgba(25, 10, 5, 0.65))" }}
-                aria-hidden
-              >
-                <defs>
-                  <radialGradient id="waxGrad" cx="35%" cy="30%" r="70%">
-                    <stop offset="0%" stopColor="#b52b1d" />
-                    <stop offset="55%" stopColor="#7d160d" />
-                    <stop offset="100%" stopColor="#470a05" />
-                  </radialGradient>
-                </defs>
-                <path
-                  d="M50,4 C62,3 73,9 82,16 C90,23 96,35 95,48 C96,61 91,74 82,83 C73,91 61,96 48,95 C35,96 22,90 14,81 C6,72 3,60 5,47 C3,34 9,21 18,14 C27,6 38,4 50,4 Z"
-                  fill="url(#waxGrad)"
-                />
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="35"
-                  fill="none"
-                  stroke="#450904"
-                  strokeWidth="3"
-                />
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="33"
-                  fill="none"
-                  stroke="#c94b3c"
-                  strokeWidth="1"
-                  opacity="0.6"
-                />
-                <text
-                  x="50"
-                  y="54"
-                  textAnchor="middle"
-                  fill="#e8c382"
-                  fontSize="14"
-                  fontWeight="700"
-                  fontFamily="Cormorant Garamond, Georgia, serif"
-                  letterSpacing="1"
-                >
-                  {busy && busyHint?.includes("Входим") ? "…" : "ВОЙТИ"}
-                </text>
-              </svg>
+              {busy && busyHint?.includes("Создаём")
+                ? busyHint
+                : "Создать комнату"}
             </button>
+
+            <div style={duelCodeRowStyle}>
+              <input
+                className="duel-menu-code"
+                style={duelCodeInputStyle}
+                value={code}
+                onChange={(e) => setCode(e.target.value.toUpperCase())}
+                maxLength={8}
+                placeholder="Код комнаты"
+                aria-label="Код комнаты"
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
+              />
+              <button
+                type="button"
+                className="duel-menu-seal"
+                style={duelSealStyle}
+                disabled={busy || code.trim().length < 3}
+                onClick={() => void enterRoom("join", code.trim())}
+                aria-label="Войти"
+              >
+                <svg
+                  viewBox="0 0 100 100"
+                  width="62"
+                  height="62"
+                  style={{
+                    opacity: 1,
+                    filter: "drop-shadow(0 3px 4px rgba(25, 10, 5, 0.65))",
+                  }}
+                  aria-hidden
+                >
+                  <defs>
+                    <radialGradient id="waxGrad" cx="35%" cy="30%" r="70%">
+                      <stop offset="0%" stopColor="#b52b1d" />
+                      <stop offset="55%" stopColor="#7d160d" />
+                      <stop offset="100%" stopColor="#470a05" />
+                    </radialGradient>
+                  </defs>
+                  <path
+                    d="M50,4 C62,3 73,9 82,16 C90,23 96,35 95,48 C96,61 91,74 82,83 C73,91 61,96 48,95 C35,96 22,90 14,81 C6,72 3,60 5,47 C3,34 9,21 18,14 C27,6 38,4 50,4 Z"
+                    fill="url(#waxGrad)"
+                    opacity="1"
+                  />
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="35"
+                    fill="none"
+                    stroke="#450904"
+                    strokeWidth="3"
+                    opacity="1"
+                  />
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="33"
+                    fill="none"
+                    stroke="#c94b3c"
+                    strokeWidth="1"
+                    opacity="0.85"
+                  />
+                  <text
+                    x="50"
+                    y="54"
+                    textAnchor="middle"
+                    fill="#ffe8b3"
+                    fontSize="14"
+                    fontWeight="700"
+                    fontFamily="Cormorant SC, Palatino Linotype, serif"
+                    letterSpacing="1"
+                    opacity="1"
+                  >
+                    {busy && busyHint?.includes("Входим") ? "…" : "ВОЙТИ"}
+                  </text>
+                </svg>
+              </button>
+            </div>
           </div>
 
           {busyHint && (
             <p
-              className="duel-menu-busy"
               style={{
-                margin: 0,
+                margin: "6px 0 0",
                 textAlign: "center",
                 fontFamily: DUEL_FONT,
                 fontSize: "0.95rem",
-                fontWeight: 600,
+                fontWeight: 700,
                 color: "#5c1e16",
-                textShadow: "0 1px 0 rgba(245, 228, 195, 0.75)",
+                textShadow:
+                  "0 0 8px rgba(255, 200, 70, 0.7), 0 1px 1px rgba(255, 240, 200, 0.85)",
               }}
             >
               {busyHint}
@@ -1004,14 +1032,15 @@ export function MultiMenu({
           )}
           {message && (
             <p
-              className="duel-menu-error"
               style={{
-                margin: 0,
+                margin: "4px 0 0",
                 textAlign: "center",
                 fontFamily: DUEL_FONT,
                 fontSize: "0.95rem",
+                fontWeight: 700,
                 color: "#8a2a1a",
-                textShadow: "0 1px 0 rgba(245, 228, 195, 0.75)",
+                textShadow:
+                  "0 0 8px rgba(255, 140, 30, 0.65), 0 1px 1px rgba(255, 240, 200, 0.85)",
               }}
             >
               {message}
