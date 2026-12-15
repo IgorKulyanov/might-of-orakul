@@ -637,7 +637,8 @@ export function MultiMenu({
   const buildId = import.meta.env.VITE_ORAKUL_BUILD || "?";
 
   return (
-    <div className="multi-screen" aria-label="Одиночный бой">
+    <div className="multi-screen multi-screen-arena" aria-label="Одиночный бой">
+      <div className="multi-vignette" aria-hidden />
       <header className="page-bar">
         <button type="button" className="ghost" onClick={onBack}>
           ← Меню
@@ -651,7 +652,7 @@ export function MultiMenu({
         </span>
       </header>
 
-      <div className="multi-panel multi-panel-bare">
+      <div className="multi-panel multi-panel-parchment">
         <button
           type="button"
           className="cta-live large"
@@ -689,7 +690,7 @@ export function MultiMenu({
           />
           <button
             type="button"
-            className="ghost large"
+            className="multi-seal-btn"
             disabled={busy || code.trim().length < 3}
             onClick={() => void enterRoom("join", code.trim())}
           >
@@ -699,6 +700,13 @@ export function MultiMenu({
 
         {busyHint && <p className="multi-busy-hint">{busyHint}</p>}
         {message && <p className="auth-error">{message}</p>}
+      </div>
+
+      <div className="multi-card-fan" aria-hidden>
+        <span className="multi-fan-card" />
+        <span className="multi-fan-card" />
+        <span className="multi-fan-card" />
+        <span className="multi-fan-card" />
       </div>
     </div>
   );
