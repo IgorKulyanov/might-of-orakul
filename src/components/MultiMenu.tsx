@@ -13,6 +13,12 @@ import type { BattleState } from "../game/types";
 const LOBBY_KEY = "orakul_pvp_lobby_code";
 
 /** Локальные стили только экрана «Дуэль» — не зависят от App.css */
+const DUEL_FONT =
+  "'Cormorant Garamond', 'Palatino Linotype', 'Book Antiqua', Palatino, serif";
+
+const duelPlateShadow =
+  "0 2px 8px rgba(35, 20, 9, 0.35), inset 0 0 12px rgba(139, 98, 52, 0.25)";
+
 const duelRootStyle: CSSProperties = {
   position: "relative",
   isolation: "isolate",
@@ -30,6 +36,7 @@ const duelRootStyle: CSSProperties = {
   backgroundPosition: "center center",
   backgroundRepeat: "no-repeat",
   boxShadow: "inset 0 0 60px rgba(0, 0, 0, 0.7)",
+  fontFamily: DUEL_FONT,
 };
 
 const duelBarStyle: CSSProperties = {
@@ -44,33 +51,34 @@ const duelBarStyle: CSSProperties = {
 
 const duelBackBtnStyle: CSSProperties = {
   justifySelf: "start",
-  fontFamily: "Georgia, 'Times New Roman', Times, serif",
-  fontSize: "0.95rem",
+  fontFamily: DUEL_FONT,
+  fontSize: "1rem",
   fontWeight: 600,
   color: "#f5e6c8",
-  background: "rgba(20, 14, 8, 0.35)",
-  border: "1px solid rgba(245, 228, 195, 0.35)",
-  borderRadius: "4px",
-  padding: "0.4rem 0.65rem",
-  textShadow: "0 1px 2px rgba(0, 0, 0, 0.85)",
+  background: "rgba(20, 14, 8, 0.4)",
+  border: "1px solid rgba(245, 228, 195, 0.4)",
+  borderRadius: "6px",
+  padding: "0.4rem 0.7rem",
+  textShadow: "0 2px 4px rgba(0, 0, 0, 0.9)",
   cursor: "pointer",
 };
 
 const duelTitleStyle: CSSProperties = {
   margin: 0,
   justifySelf: "center",
-  fontFamily: "Georgia, 'Times New Roman', Times, serif",
-  fontSize: "1.35rem",
+  fontFamily: DUEL_FONT,
+  fontSize: "1.55rem",
   fontWeight: 700,
-  letterSpacing: "0.14em",
+  letterSpacing: "0.12em",
   color: "#f6e6c0",
   textShadow: "0 2px 4px rgba(0, 0, 0, 0.9)",
 };
 
 const duelBuildStyle: CSSProperties = {
   justifySelf: "end",
-  fontSize: "0.7rem",
-  opacity: 0.45,
+  fontFamily: DUEL_FONT,
+  fontSize: "0.75rem",
+  opacity: 0.5,
   color: "#f5e6c8",
 };
 
@@ -89,7 +97,7 @@ const duelStackStyle: CSSProperties = {
   display: "flex",
   flexDirection: "column",
   gap: "10px",
-  width: "250px",
+  width: "235px",
   maxWidth: "72vw",
   marginTop: "-45px",
   background: "none",
@@ -104,95 +112,95 @@ const duelStackStyle: CSSProperties = {
 const duelInkBase: CSSProperties = {
   width: "100%",
   boxSizing: "border-box",
-  fontFamily: "Georgia, 'Times New Roman', Times, serif",
-  fontWeight: 700,
-  borderRadius: "2px",
-  boxShadow: "none",
+  fontFamily: DUEL_FONT,
+  borderRadius: "6px",
+  boxShadow: duelPlateShadow,
   outline: "none",
   cursor: "pointer",
-  textShadow: "0 1px 0 rgba(245, 228, 195, 0.75)",
-  color: "#231409",
+  border: "1px solid rgba(92, 58, 28, 0.65)",
+  background: "rgba(236, 216, 179, 0.82)",
 };
 
 const duelFindStyle: CSSProperties = {
   ...duelInkBase,
-  minHeight: "2.85rem",
-  padding: "0.55rem 0.4rem",
-  fontSize: "18px",
-  letterSpacing: "0.04em",
-  background: "rgba(115, 34, 24, 0.16)",
-  borderTop: "1.5px solid #5c1e16",
-  borderBottom: "1.5px solid #5c1e16",
-  borderLeft: "none",
-  borderRight: "none",
+  minHeight: "2.9rem",
+  padding: "0.55rem 0.5rem",
+  fontSize: "19px",
+  fontWeight: 700,
+  letterSpacing: "0.5px",
+  color: "#3b120c",
+  background: "rgba(232, 204, 152, 0.9)",
+  border: "1.5px solid #6e2116",
+  textShadow: "0 1px 0 rgba(245, 228, 195, 0.55)",
 };
 
 const duelBotStyle: CSSProperties = {
   ...duelInkBase,
   minHeight: "2.55rem",
-  padding: "0.45rem 0.35rem",
-  fontSize: "15px",
-  background: "rgba(60, 42, 22, 0.08)",
-  borderTop: "1px solid rgba(45, 30, 16, 0.45)",
-  borderBottom: "1px solid rgba(45, 30, 16, 0.45)",
-  borderLeft: "none",
-  borderRight: "none",
+  padding: "0.45rem 0.45rem",
+  fontSize: "16px",
+  fontWeight: 600,
+  color: "#241409",
+  background: "rgba(236, 216, 179, 0.82)",
+  border: "1px solid rgba(82, 52, 24, 0.55)",
+  textShadow: "0 1px 0 rgba(245, 228, 195, 0.55)",
 };
 
 const duelCreateStyle: CSSProperties = {
   ...duelInkBase,
   minHeight: "2.45rem",
-  padding: "0.4rem 0.35rem",
-  fontSize: "15px",
-  background: "rgba(60, 42, 22, 0.05)",
-  border: "1px solid rgba(45, 30, 16, 0.35)",
+  padding: "0.4rem 0.45rem",
+  fontSize: "16px",
+  fontWeight: 600,
+  color: "#241409",
+  background: "rgba(236, 216, 179, 0.82)",
+  border: "1px solid rgba(82, 52, 24, 0.55)",
+  textShadow: "0 1px 0 rgba(245, 228, 195, 0.55)",
 };
 
 const duelCodeRowStyle: CSSProperties = {
-  display: "grid",
-  gridTemplateColumns: "1fr auto",
-  gap: "0.5rem",
-  alignItems: "end",
+  display: "flex",
+  alignItems: "center",
+  gap: "8px",
+  width: "235px",
+  maxWidth: "72vw",
+  boxSizing: "border-box",
 };
 
 const duelCodeInputStyle: CSSProperties = {
+  flex: 1,
   minWidth: 0,
-  minHeight: "2.35rem",
+  minHeight: "2.45rem",
   boxSizing: "border-box",
-  padding: "0.35rem 0.25rem 0.4rem",
-  fontFamily: "Georgia, 'Times New Roman', Times, serif",
+  padding: "0.4rem 0.55rem",
+  fontFamily: DUEL_FONT,
   fontSize: "16px",
   fontWeight: 600,
-  letterSpacing: "0.12em",
+  letterSpacing: "0.1em",
   textTransform: "uppercase",
-  color: "#1f140a",
-  background: "rgba(245, 232, 204, 0.35)",
-  border: "none",
-  borderRadius: 0,
-  borderBottom: "1.5px solid rgba(45, 30, 16, 0.65)",
-  boxShadow: "none",
+  color: "#241409",
+  background: "rgba(242, 226, 196, 0.88)",
+  border: "1px solid rgba(82, 52, 24, 0.6)",
+  borderRadius: "6px",
+  boxShadow: duelPlateShadow,
   outline: "none",
-  textShadow: "0 1px 0 rgba(245, 228, 195, 0.75)",
 };
 
 const duelSealStyle: CSSProperties = {
-  width: "2.85rem",
-  height: "2.85rem",
-  minWidth: "2.85rem",
-  minHeight: "2.85rem",
-  padding: 0,
-  borderRadius: "50%",
-  border: "1.5px solid #6b1d14",
-  background: "rgba(115, 34, 24, 0.12)",
-  color: "#6b1d14",
-  fontFamily: "Georgia, 'Times New Roman', Times, serif",
-  fontSize: "0.68rem",
+  flexShrink: 0,
+  padding: "8px 12px",
+  borderRadius: "6px",
+  border: "1px solid #d4af37",
+  background: "#7a1f16",
+  color: "#f7e6c4",
+  fontFamily: DUEL_FONT,
+  fontSize: "14px",
   fontWeight: 700,
-  letterSpacing: "0.02em",
-  lineHeight: 1,
-  boxShadow: "none",
+  letterSpacing: "0.03em",
+  lineHeight: 1.1,
+  boxShadow: "0 2px 8px rgba(35, 20, 9, 0.4)",
   cursor: "pointer",
-  textShadow: "0 1px 0 rgba(245, 228, 195, 0.75)",
+  whiteSpace: "nowrap",
 };
 
 function saveLobbyCode(code: string | null) {
@@ -822,8 +830,16 @@ export function MultiMenu({
   return (
     <div className="duel-menu-root" style={duelRootStyle} aria-label="Дуэль">
       <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&display=swap');
+        .duel-menu-root,
+        .duel-menu-root button,
+        .duel-menu-root input,
+        .duel-menu-root h1 {
+          font-family: 'Cormorant Garamond', 'Palatino Linotype', 'Book Antiqua', Palatino, serif;
+        }
         .duel-menu-code::placeholder {
-          color: rgba(31, 20, 10, 0.5);
+          color: #241409;
+          opacity: 0.55;
           letter-spacing: 0.06em;
           text-transform: uppercase;
         }
@@ -834,16 +850,14 @@ export function MultiMenu({
           cursor: not-allowed;
         }
         .duel-menu-find:active:not(:disabled) {
-          background: rgba(92, 30, 22, 0.25) !important;
+          filter: brightness(0.94);
         }
-        .duel-menu-bot:active:not(:disabled) {
-          background: rgba(60, 42, 22, 0.16) !important;
-        }
+        .duel-menu-bot:active:not(:disabled),
         .duel-menu-create:active:not(:disabled) {
-          background: rgba(60, 42, 22, 0.12) !important;
+          filter: brightness(0.96);
         }
         .duel-menu-seal:active:not(:disabled) {
-          background: rgba(115, 34, 24, 0.22) !important;
+          filter: brightness(1.08);
         }
       `}</style>
       <header className="duel-menu-bar" style={duelBarStyle}>
@@ -933,8 +947,8 @@ export function MultiMenu({
               style={{
                 margin: 0,
                 textAlign: "center",
-                fontFamily: "Georgia, 'Times New Roman', Times, serif",
-                fontSize: "0.9rem",
+                fontFamily: DUEL_FONT,
+                fontSize: "0.95rem",
                 fontWeight: 600,
                 color: "#5c1e16",
                 textShadow: "0 1px 0 rgba(245, 228, 195, 0.75)",
@@ -949,8 +963,8 @@ export function MultiMenu({
               style={{
                 margin: 0,
                 textAlign: "center",
-                fontFamily: "Georgia, 'Times New Roman', Times, serif",
-                fontSize: "0.9rem",
+                fontFamily: DUEL_FONT,
+                fontSize: "0.95rem",
                 color: "#8a2a1a",
                 textShadow: "0 1px 0 rgba(245, 228, 195, 0.75)",
               }}
