@@ -51,24 +51,34 @@ const duelBarStyle: CSSProperties = {
 };
 
 const duelBackBtnStyle: CSSProperties = {
-  justifySelf: "start",
+  position: "fixed",
+  bottom: "calc(16px + env(safe-area-inset-bottom))",
+  left: "50%",
+  transform: "translateX(-50%)",
+  zIndex: 20,
+  padding: "9px 26px",
+  borderRadius: "8px",
+  border: "1.5px solid #c99e48",
+  background:
+    "linear-gradient(180deg, rgba(46, 30, 14, 0.92) 0%, rgba(24, 15, 7, 0.96) 100%)",
+  boxShadow:
+    "0 4px 12px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 226, 153, 0.35)",
   fontFamily: DUEL_FONT,
-  fontSize: "1.05rem",
+  fontSize: "16px",
   fontWeight: 700,
-  color: "#f5e6c8",
-  background: "transparent",
-  border: "none",
-  borderRadius: 0,
-  padding: "0.35rem 0.15rem",
-  textShadow: "0 2px 4px rgba(0, 0, 0, 0.9)",
+  letterSpacing: "0.5px",
+  color: "#f5d796",
+  textShadow: "0 1px 2px rgba(0, 0, 0, 0.9)",
   cursor: "pointer",
-  boxShadow: "none",
   outline: "none",
+  transition: "transform 0.12s ease",
 };
 
 const duelTitleStyle: CSSProperties = {
-  margin: 0,
+  margin: "0 auto",
   justifySelf: "center",
+  gridColumn: "2",
+  textAlign: "center",
   fontFamily: DUEL_FONT,
   fontSize: "1.7rem",
   fontWeight: 700,
@@ -79,6 +89,7 @@ const duelTitleStyle: CSSProperties = {
 
 const duelBuildStyle: CSSProperties = {
   justifySelf: "end",
+  gridColumn: "3",
   fontFamily: DUEL_FONT,
   fontSize: "0.8rem",
   fontWeight: 700,
@@ -876,11 +887,12 @@ export function MultiMenu({
         .duel-menu-seal:active:not(:disabled) {
           transform: scale(0.95);
         }
+        .duel-menu-back-bottom:active {
+          transform: translateX(-50%) scale(0.95) !important;
+        }
       `}</style>
       <header style={duelBarStyle}>
-        <button type="button" style={duelBackBtnStyle} onClick={onBack}>
-          ← Меню
-        </button>
+        <span aria-hidden style={{ gridColumn: 1 }} />
         <h1 style={duelTitleStyle}>Дуэль</h1>
         <span
           style={duelBuildStyle}
@@ -1033,6 +1045,15 @@ export function MultiMenu({
           )}
         </div>
       </div>
+
+      <button
+        type="button"
+        className="duel-menu-back-bottom"
+        style={duelBackBtnStyle}
+        onClick={onBack}
+      >
+        ← Меню
+      </button>
     </div>
   );
 }
