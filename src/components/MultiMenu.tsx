@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { apiMe } from "../game/api";
 import { getCard } from "../game/cards";
 import { PvpSocket } from "../game/pvpClient";
@@ -11,6 +11,189 @@ import { getToken } from "../game/session";
 import type { BattleState } from "../game/types";
 
 const LOBBY_KEY = "orakul_pvp_lobby_code";
+
+/** Локальные стили только экрана «Дуэль» — не зависят от App.css */
+const duelRootStyle: CSSProperties = {
+  position: "relative",
+  isolation: "isolate",
+  boxSizing: "border-box",
+  display: "flex",
+  flexDirection: "column",
+  height: "100dvh",
+  maxHeight: "100dvh",
+  overflow: "hidden",
+  padding:
+    "max(0.55rem, env(safe-area-inset-top, 0px)) max(0.65rem, env(safe-area-inset-right, 0px)) max(0.55rem, env(safe-area-inset-bottom, 0px)) max(0.65rem, env(safe-area-inset-left, 0px))",
+  backgroundColor: "#120e0a",
+  backgroundImage: 'url("/ui/duel-map-bg.webp")',
+  backgroundSize: "cover",
+  backgroundPosition: "center center",
+  backgroundRepeat: "no-repeat",
+  boxShadow: "inset 0 0 60px rgba(0, 0, 0, 0.7)",
+};
+
+const duelBarStyle: CSSProperties = {
+  position: "relative",
+  zIndex: 2,
+  flex: "0 0 auto",
+  display: "grid",
+  gridTemplateColumns: "1fr auto 1fr",
+  alignItems: "center",
+  gap: "0.35rem",
+};
+
+const duelBackBtnStyle: CSSProperties = {
+  justifySelf: "start",
+  fontFamily: "Georgia, 'Times New Roman', Times, serif",
+  fontSize: "0.95rem",
+  fontWeight: 600,
+  color: "#f5e6c8",
+  background: "rgba(20, 14, 8, 0.35)",
+  border: "1px solid rgba(245, 228, 195, 0.35)",
+  borderRadius: "4px",
+  padding: "0.4rem 0.65rem",
+  textShadow: "0 1px 2px rgba(0, 0, 0, 0.85)",
+  cursor: "pointer",
+};
+
+const duelTitleStyle: CSSProperties = {
+  margin: 0,
+  justifySelf: "center",
+  fontFamily: "Georgia, 'Times New Roman', Times, serif",
+  fontSize: "1.35rem",
+  fontWeight: 700,
+  letterSpacing: "0.14em",
+  color: "#f6e6c0",
+  textShadow: "0 2px 4px rgba(0, 0, 0, 0.9)",
+};
+
+const duelBuildStyle: CSSProperties = {
+  justifySelf: "end",
+  fontSize: "0.7rem",
+  opacity: 0.45,
+  color: "#f5e6c8",
+};
+
+const duelCenterStyle: CSSProperties = {
+  position: "relative",
+  zIndex: 2,
+  flex: "1 1 auto",
+  display: "flex",
+  flexDirection: "column",
+  justifyContent: "center",
+  alignItems: "center",
+  minHeight: 0,
+};
+
+const duelStackStyle: CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  gap: "10px",
+  width: "250px",
+  maxWidth: "72vw",
+  marginTop: "-45px",
+  background: "none",
+  backdropFilter: "none",
+  WebkitBackdropFilter: "none",
+  boxShadow: "none",
+  border: "none",
+  borderRadius: 0,
+  padding: 0,
+};
+
+const duelInkBase: CSSProperties = {
+  width: "100%",
+  boxSizing: "border-box",
+  fontFamily: "Georgia, 'Times New Roman', Times, serif",
+  fontWeight: 700,
+  borderRadius: "2px",
+  boxShadow: "none",
+  outline: "none",
+  cursor: "pointer",
+  textShadow: "0 1px 0 rgba(245, 228, 195, 0.75)",
+  color: "#231409",
+};
+
+const duelFindStyle: CSSProperties = {
+  ...duelInkBase,
+  minHeight: "2.85rem",
+  padding: "0.55rem 0.4rem",
+  fontSize: "18px",
+  letterSpacing: "0.04em",
+  background: "rgba(115, 34, 24, 0.16)",
+  borderTop: "1.5px solid #5c1e16",
+  borderBottom: "1.5px solid #5c1e16",
+  borderLeft: "none",
+  borderRight: "none",
+};
+
+const duelBotStyle: CSSProperties = {
+  ...duelInkBase,
+  minHeight: "2.55rem",
+  padding: "0.45rem 0.35rem",
+  fontSize: "15px",
+  background: "rgba(60, 42, 22, 0.08)",
+  borderTop: "1px solid rgba(45, 30, 16, 0.45)",
+  borderBottom: "1px solid rgba(45, 30, 16, 0.45)",
+  borderLeft: "none",
+  borderRight: "none",
+};
+
+const duelCreateStyle: CSSProperties = {
+  ...duelInkBase,
+  minHeight: "2.45rem",
+  padding: "0.4rem 0.35rem",
+  fontSize: "15px",
+  background: "rgba(60, 42, 22, 0.05)",
+  border: "1px solid rgba(45, 30, 16, 0.35)",
+};
+
+const duelCodeRowStyle: CSSProperties = {
+  display: "grid",
+  gridTemplateColumns: "1fr auto",
+  gap: "0.5rem",
+  alignItems: "end",
+};
+
+const duelCodeInputStyle: CSSProperties = {
+  minWidth: 0,
+  minHeight: "2.35rem",
+  boxSizing: "border-box",
+  padding: "0.35rem 0.25rem 0.4rem",
+  fontFamily: "Georgia, 'Times New Roman', Times, serif",
+  fontSize: "16px",
+  fontWeight: 600,
+  letterSpacing: "0.12em",
+  textTransform: "uppercase",
+  color: "#1f140a",
+  background: "rgba(245, 232, 204, 0.35)",
+  border: "none",
+  borderRadius: 0,
+  borderBottom: "1.5px solid rgba(45, 30, 16, 0.65)",
+  boxShadow: "none",
+  outline: "none",
+  textShadow: "0 1px 0 rgba(245, 228, 195, 0.75)",
+};
+
+const duelSealStyle: CSSProperties = {
+  width: "2.85rem",
+  height: "2.85rem",
+  minWidth: "2.85rem",
+  minHeight: "2.85rem",
+  padding: 0,
+  borderRadius: "50%",
+  border: "1.5px solid #6b1d14",
+  background: "rgba(115, 34, 24, 0.12)",
+  color: "#6b1d14",
+  fontFamily: "Georgia, 'Times New Roman', Times, serif",
+  fontSize: "0.68rem",
+  fontWeight: 700,
+  letterSpacing: "0.02em",
+  lineHeight: 1,
+  boxShadow: "none",
+  cursor: "pointer",
+  textShadow: "0 1px 0 rgba(245, 228, 195, 0.75)",
+};
 
 function saveLobbyCode(code: string | null) {
   try {
@@ -637,39 +820,78 @@ export function MultiMenu({
   const buildId = import.meta.env.VITE_ORAKUL_BUILD || "?";
 
   return (
-    <div className="multi-screen multi-screen-arena" aria-label="Дуэль">
-      <div className="multi-vignette" aria-hidden />
-      <header className="page-bar multi-arena-bar">
-        <button type="button" className="ghost" onClick={onBack}>
+    <div className="duel-menu-root" style={duelRootStyle} aria-label="Дуэль">
+      <style>{`
+        .duel-menu-code::placeholder {
+          color: rgba(31, 20, 10, 0.5);
+          letter-spacing: 0.06em;
+          text-transform: uppercase;
+        }
+        .duel-menu-find:disabled,
+        .duel-menu-create:disabled,
+        .duel-menu-seal:disabled {
+          opacity: 0.4;
+          cursor: not-allowed;
+        }
+        .duel-menu-find:active:not(:disabled) {
+          background: rgba(92, 30, 22, 0.25) !important;
+        }
+        .duel-menu-bot:active:not(:disabled) {
+          background: rgba(60, 42, 22, 0.16) !important;
+        }
+        .duel-menu-create:active:not(:disabled) {
+          background: rgba(60, 42, 22, 0.12) !important;
+        }
+        .duel-menu-seal:active:not(:disabled) {
+          background: rgba(115, 34, 24, 0.22) !important;
+        }
+      `}</style>
+      <header className="duel-menu-bar" style={duelBarStyle}>
+        <button
+          type="button"
+          className="duel-menu-back"
+          style={duelBackBtnStyle}
+          onClick={onBack}
+        >
           ← Меню
         </button>
-        <h1>Дуэль</h1>
+        <h1 className="duel-menu-title" style={duelTitleStyle}>
+          Дуэль
+        </h1>
         <span
-          className="build-stamp"
+          className="duel-menu-build"
+          style={duelBuildStyle}
           title="Код версии. Если пусто или старый — Ctrl+F5"
         >
           билд {buildId}
         </span>
       </header>
 
-      <div className="multi-arena-center">
-        <div className="multi-panel multi-panel-parchment">
+      <div className="duel-menu-center" style={duelCenterStyle}>
+        <div className="duel-menu-stack" style={duelStackStyle}>
           <button
             type="button"
-            className="cta-live large"
+            className="duel-menu-find"
+            style={duelFindStyle}
             disabled={busy}
             onClick={() => void findOpponent()}
           >
-            <span className="cta-live-title">Найти соперника</span>
+            Найти соперника
           </button>
 
-          <button type="button" className="primary large" onClick={onFightBot}>
+          <button
+            type="button"
+            className="duel-menu-bot"
+            style={duelBotStyle}
+            onClick={onFightBot}
+          >
             С ботом
           </button>
 
           <button
             type="button"
-            className="ghost large"
+            className="duel-menu-create"
+            style={duelCreateStyle}
             disabled={busy}
             onClick={() => void enterRoom("create")}
           >
@@ -678,8 +900,10 @@ export function MultiMenu({
               : "Создать комнату"}
           </button>
 
-          <div className="multi-code-row">
+          <div className="duel-menu-code-row" style={duelCodeRowStyle}>
             <input
+              className="duel-menu-code"
+              style={duelCodeInputStyle}
               value={code}
               onChange={(e) => setCode(e.target.value.toUpperCase())}
               maxLength={8}
@@ -691,7 +915,11 @@ export function MultiMenu({
             />
             <button
               type="button"
-              className="multi-seal-btn"
+              className="duel-menu-seal"
+              style={{
+                ...duelSealStyle,
+                opacity: busy || code.trim().length < 3 ? 0.4 : 1,
+              }}
               disabled={busy || code.trim().length < 3}
               onClick={() => void enterRoom("join", code.trim())}
             >
@@ -699,8 +927,37 @@ export function MultiMenu({
             </button>
           </div>
 
-          {busyHint && <p className="multi-busy-hint">{busyHint}</p>}
-          {message && <p className="auth-error">{message}</p>}
+          {busyHint && (
+            <p
+              className="duel-menu-busy"
+              style={{
+                margin: 0,
+                textAlign: "center",
+                fontFamily: "Georgia, 'Times New Roman', Times, serif",
+                fontSize: "0.9rem",
+                fontWeight: 600,
+                color: "#5c1e16",
+                textShadow: "0 1px 0 rgba(245, 228, 195, 0.75)",
+              }}
+            >
+              {busyHint}
+            </p>
+          )}
+          {message && (
+            <p
+              className="duel-menu-error"
+              style={{
+                margin: 0,
+                textAlign: "center",
+                fontFamily: "Georgia, 'Times New Roman', Times, serif",
+                fontSize: "0.9rem",
+                color: "#8a2a1a",
+                textShadow: "0 1px 0 rgba(245, 228, 195, 0.75)",
+              }}
+            >
+              {message}
+            </p>
+          )}
         </div>
       </div>
     </div>
