@@ -9638,6 +9638,47 @@ html.is-hand-dragging .oracle-folio {
     inset 0 1px 0 rgba(255, 230, 170, 0.08);
 }
 
+/* Только кнопки: без коричневой рамки и подложки */
+.multi-panel-bare {
+  margin-top: 1.5rem;
+  padding: 0.35rem 0.15rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  backdrop-filter: none;
+  box-shadow: none;
+  width: min(100%, 22rem);
+  max-width: calc(100vw - 1.5rem);
+}
+
+.multi-panel-bare .cta-live {
+  width: 100%;
+  min-height: 3.6rem;
+  place-items: center;
+}
+
+.multi-code-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.5rem;
+  align-items: stretch;
+}
+
+.multi-code-row input {
+  min-width: 0;
+  min-height: 2.85rem;
+  font-size: 16px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.multi-code-row .ghost.large {
+  min-height: 2.85rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
+  white-space: nowrap;
+}
+
 .multi-divider {
   display: grid;
   grid-template-columns: 1fr auto 1fr;

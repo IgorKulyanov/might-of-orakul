@@ -3,7 +3,6 @@ import { apiMe } from "../game/api";
 import { getCard } from "../game/cards";
 import { PvpSocket } from "../game/pvpClient";
 import {
-  PVP_MATCH_LEVEL_DELTA,
   pvpQueueBand,
   type PvpSeat,
   type PvpServerMsg,
@@ -492,8 +491,6 @@ export function MultiMenu({
     }
   };
 
-  const levelLo = Math.max(1, playerLevel - PVP_MATCH_LEVEL_DELTA);
-  const levelHi = Math.min(50, playerLevel + PVP_MATCH_LEVEL_DELTA);
   const dots = ".".repeat((searchPulse.current % 3) + 1);
 
   if (lobby) {
@@ -654,33 +651,19 @@ export function MultiMenu({
         </span>
       </header>
 
-      <div className="multi-panel">
-        <p className="hint">
-          Главное — дуэль с живым игроком. Сначала ищем рядом по силе (ур.{" "}
-          {levelLo}–{levelHi}), если пусто — диапазон расширяется до любого в
-          поиске. Бот и комнаты по коду — запасные пути.
-        </p>
-
+      <div className="multi-panel multi-panel-bare">
         <button
           type="button"
           className="cta-live large"
           disabled={busy}
           onClick={() => void findOpponent()}
         >
-          <span className="cta-live-kicker">Онлайн</span>
           <span className="cta-live-title">Найти соперника</span>
-          <span className="cta-live-sub">
-            слепой матч · сначала ±{PVP_MATCH_LEVEL_DELTA}
-          </span>
         </button>
 
         <button type="button" className="primary large" onClick={onFightBot}>
-          Бой с ботом (ур. ~{Math.min(50, playerLevel + 1)})
+          С ботом
         </button>
-
-        <div className="multi-divider" aria-hidden>
-          <span>или с другом</span>
-        </div>
 
         <button
           type="button"
@@ -690,28 +673,29 @@ export function MultiMenu({
         >
           {busy && busyHint?.includes("Создаём")
             ? busyHint
-            : "Создать комнату (PvP)"}
+            : "Создать комнату"}
         </button>
 
-        <label>
-          Код комнаты
+        <div className="multi-code-row">
           <input
             value={code}
             onChange={(e) => setCode(e.target.value.toUpperCase())}
             maxLength={8}
-            placeholder="ABC123"
+            placeholder="Код комнаты"
+            aria-label="Код комнаты"
+            autoCapitalize="characters"
+            autoCorrect="off"
+            spellCheck={false}
           />
-        </label>
-        <button
-          type="button"
-          className="ghost large"
-          disabled={busy || code.trim().length < 3}
-          onClick={() => void enterRoom("join", code.trim())}
-        >
-          {busy && busyHint?.includes("Входим")
-            ? busyHint
-            : "Войти по коду"}
-        </button>
+          <button
+            type="button"
+            className="ghost large"
+            disabled={busy || code.trim().length < 3}
+            onClick={() => void enterRoom("join", code.trim())}
+          >
+            {busy && busyHint?.includes("Входим") ? "…" : "Войти"}
+          </button>
+        </div>
 
         {busyHint && <p className="multi-busy-hint">{busyHint}</p>}
         {message && <p className="auth-error">{message}</p>}
