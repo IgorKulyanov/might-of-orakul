@@ -5146,20 +5146,21 @@ html.is-hand-dragging .oracle-folio {
   min-width: 0;
   height: 100%;
   display: grid;
-  grid-template-rows: 0.95em var(--hand-card-h);
-  gap: 0.15rem;
+  grid-template-rows: 1.15em var(--hand-card-h);
+  gap: 0.22rem;
   align-content: end;
   justify-items: start;
 }
 
 .grave-label {
-  font-size: 0.65rem;
-  letter-spacing: 0.06em;
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: #8a919c;
+  color: #9aa3ae;
   line-height: 1;
-  height: 0.95em;
-  margin: 0;
+  height: 1.15em;
+  margin: 0 0 0.12rem;
+  transform: translateY(-0.18rem);
 }
 
 .grave-row {
@@ -5683,9 +5684,12 @@ html.is-hand-dragging .oracle-folio {
     font-size: 0.62rem;
   }
 
-  .row-label,
-  .grave-label {
+  .row-label {
     font-size: 0.58rem;
+  }
+
+  .grave-label {
+    font-size: 0.72rem;
   }
 
   .battle-footer {
@@ -5748,7 +5752,7 @@ html.is-hand-dragging .oracle-folio {
     justify-items: stretch;
     align-items: end;
     gap: 0.2rem 0.35rem;
-    /* карты слева, «Грейв» справа — без своего скролла */
+    /* карты слева, «Кладбище» справа — без своего скролла */
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: calc(var(--hand-card-h) * 0.62);
     touch-action: manipulation;
@@ -5758,12 +5762,15 @@ html.is-hand-dragging .oracle-folio {
     grid-column: 2;
     grid-row: 1;
     writing-mode: horizontal-tb;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.04em;
     height: auto;
     align-self: end;
-    padding: 0 0.15rem 0.15rem;
+    padding: 0 0.15rem 0.28rem;
+    margin-bottom: 0.2rem;
+    transform: translateY(-0.28rem);
     white-space: nowrap;
-    color: #9aa3ae;
+    color: #a8b0bb;
+    font-size: 0.74rem;
   }
 
   .grave-zone .grave-row {

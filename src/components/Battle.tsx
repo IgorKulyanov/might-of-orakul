@@ -4941,7 +4941,7 @@ export function Battle({
       </div>
 
       <div className="battle-footer">
-        <div className="grave-zone" aria-label="Грейв">
+        <div className="grave-zone" aria-label="Кладбище">
           <div
             className="grave-label"
             title={
@@ -4950,7 +4950,7 @@ export function Battle({
                 : "Сброс существ. Пусто — либо никто не умер, либо сброс уже ушёл в колоду."
             }
           >
-            Грейв{graveCreatureTotal > 0 ? ` · ${graveCreatureTotal}` : ""}
+            Кладбище{graveCreatureTotal > 0 ? ` · ${graveCreatureTotal}` : ""}
           </div>
           <div className={`grave-row ${gravediggerReady ? "is-active" : ""}`}>
             {graveEntries.map((entry) => {
