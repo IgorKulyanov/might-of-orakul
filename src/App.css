@@ -5158,63 +5158,30 @@ html.is-hand-dragging .oracle-folio {
   width: calc(var(--hand-card-w) * 0.72);
   height: calc(var(--hand-card-h) * 0.72);
   border-radius: 8px;
-  border: 1px solid rgba(90, 78, 68, 0.45);
+  border: 1px solid rgba(90, 78, 68, 0.4);
   background:
     radial-gradient(
-      ellipse at 50% 42%,
-      rgba(55, 48, 42, 0.55) 0%,
-      rgba(22, 18, 16, 0.72) 70%
+      ellipse at 50% 45%,
+      rgba(48, 40, 34, 0.5) 0%,
+      rgba(18, 14, 12, 0.7) 75%
     ),
-    rgba(28, 24, 22, 0.55);
-  box-shadow: inset 0 1px 0 rgba(255, 230, 190, 0.06);
+    rgba(24, 20, 18, 0.5);
+  box-shadow: inset 0 1px 0 rgba(255, 230, 190, 0.05);
   box-sizing: border-box;
   display: grid;
   place-items: center;
   overflow: hidden;
 }
 
-/* Пустой слот могилы: череп + кости (чистый CSS, без картинок) */
+/* Пустой слот могилы: арт черепа с костями */
 .grave-skull {
-  position: relative;
-  width: 42%;
-  aspect-ratio: 0.85;
-  margin-bottom: 8%;
-  border-radius: 48% 48% 42% 42% / 55% 55% 40% 40%;
-  background: linear-gradient(180deg, #c9b8a0 0%, #8a7a66 55%, #5c5044 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 240, 210, 0.35),
-    0 2px 4px rgba(0, 0, 0, 0.45);
-  opacity: 0.78;
-}
-
-.grave-skull::before {
-  content: "";
-  position: absolute;
-  left: 14%;
-  right: 14%;
-  top: 34%;
-  height: 28%;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 22% 50%, #1a1410 0 38%, transparent 40%),
-    radial-gradient(circle at 78% 50%, #1a1410 0 38%, transparent 40%);
-}
-
-.grave-skull::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: -22%;
-  width: 118%;
-  height: 28%;
-  transform: translateX(-50%);
-  background:
-    linear-gradient(90deg, transparent 6%, #9a8874 8% 18%, transparent 20%),
-    linear-gradient(90deg, transparent 28%, #9a8874 30% 42%, transparent 44%),
-    linear-gradient(90deg, transparent 52%, #9a8874 54% 66%, transparent 68%),
-    linear-gradient(90deg, transparent 76%, #9a8874 78% 90%, transparent 92%);
-  opacity: 0.85;
-  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+  display: block;
+  width: 78%;
+  height: 78%;
+  background: url("/ui/grave-skull.webp") center center / contain no-repeat;
+  opacity: 0.9;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45));
+  pointer-events: none;
 }
 
 .grave-card-wrap {
