@@ -4500,8 +4500,10 @@ export function Battle({
         ) : null}
 
         <div className="board-lane enemy-lane">
-          <div className="row-label enemy-label">
-            Противник
+          <div
+            className={`row-label enemy-label ${phase === "enemy" ? "has-phase" : ""}`}
+            aria-live="polite"
+          >
             {phase === "enemy" ? (
               <span className="phase-tag">
                 {enemyActionLabel ?? "ходит…"}
@@ -4648,11 +4650,15 @@ export function Battle({
         {renderMidSpellStrip()}
 
         <div className="board-lane your-lane">
-          <div className="row-label your-label">
-            Твои карты
-            {phase === "you" && !actionBlocked && (
+          <div
+            className={`row-label your-label ${
+              phase === "you" && !actionBlocked ? "has-phase" : ""
+            }`}
+            aria-live="polite"
+          >
+            {phase === "you" && !actionBlocked ? (
               <span className="phase-tag you">твой ход</span>
-            )}
+            ) : null}
           </div>
           <div className="board-lane-main">
             <div className="board-lane-side left" aria-hidden />

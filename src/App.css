@@ -4709,6 +4709,28 @@ button {
   margin: 0;
 }
 
+/* Вместо «Противник / Твои карты» — только статус хода, в полоске над рядом */
+.board-lane > .row-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 1.15em;
+  height: auto;
+  text-align: center;
+}
+
+.board-lane > .row-label .phase-tag {
+  margin-left: 0;
+  max-width: min(92vw, 26rem);
+  font-size: 0.78rem;
+  font-weight: 650;
+  padding: 0.18rem 0.55rem;
+}
+
+.board-lane > .row-label:not(.has-phase) {
+  visibility: hidden;
+}
+
 /* Трей умений врага — в enemy-oracle-bar, рядом с лицом (как у игрока). */
 .enemy-oracle-bar > .oracle-skill-tray.is-enemy {
   display: grid;
