@@ -4947,35 +4947,42 @@ export function Battle({
             Грейв{graveCreatureTotal > 0 ? ` · ${graveCreatureTotal}` : ""}
           </div>
           <div className={`grave-row ${gravediggerReady ? "is-active" : ""}`}>
-            {graveEntries.length === 0
-              ? Array.from({ length: 5 }, (_, i) => (
-                  <div key={`grave-empty-${i}`} className="grave-slot-empty" />
-                ))
-              : graveEntries.map((entry) => {
-                  const pickable = !busy && gravediggerReady;
-                  const selected = gravePickIdx === entry.index;
-                  return (
-                    <div
-                      key={`grave-${entry.index}-${entry.cardId}`}
-                      className={`grave-card-wrap ${selected ? "is-selected" : ""} ${pickable ? "is-pickable" : ""}`}
-                    >
-                      <CardView
-                        cardId={entry.cardId}
-                        compact
-                        flippable={!pickable}
-                        selected={selected}
-                        onClick={
-                          pickable
-                            ? () =>
-                                setGravePickIdx(
-                                  selected ? null : entry.index,
-                                )
-                            : undefined
-                        }
-                      />
-                    </div>
-                  );
-                })}
+            {graveEntries.map((entry) => {
+              const pickable = !busy && gravediggerReady;
+              const selected = gravePickIdx === entry.index;
+              return (
+                <div
+                  key={`grave-${entry.index}-${entry.cardId}`}
+                  className={`grave-card-wrap ${selected ? "is-selected" : ""} ${pickable ? "is-pickable" : ""}`}
+                >
+                  <CardView
+                    cardId={entry.cardId}
+                    compact
+                    flippable={!pickable}
+                    selected={selected}
+                    onClick={
+                      pickable
+                        ? () =>
+                            setGravePickIdx(selected ? null : entry.index)
+                        : undefined
+                    }
+                  />
+                </div>
+              );
+            })}
+            {Array.from(
+              { length: Math.max(0, 5 - graveEntries.length) },
+              (_, i) => (
+                <div
+                  key={`grave-empty-${i}`}
+                  className="grave-slot-empty"
+                  aria-hidden
+                  title="Пустое место в грейве"
+                >
+                  <span className="grave-skull" />
+                </div>
+              ),
+            )}
           </div>
         </div>
         <div className="hand-zone" data-tut="hand" ref={handZoneRef}>
