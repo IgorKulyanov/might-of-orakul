@@ -5173,14 +5173,14 @@ html.is-hand-dragging .oracle-folio {
   overflow: hidden;
 }
 
-/* Пустой слот могилы: арт черепа с костями */
+/* Пустой слот могилы: арт черепа с костями (без фона/сетки) */
 .grave-skull {
   display: block;
-  width: 78%;
-  height: 78%;
+  width: 82%;
+  height: 82%;
   background: url("/ui/grave-skull.webp") center center / contain no-repeat;
-  opacity: 0.9;
-  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45));
+  opacity: 1;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.55));
   pointer-events: none;
 }
 
