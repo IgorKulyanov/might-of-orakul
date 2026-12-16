@@ -197,7 +197,7 @@ function botForbiddenCard(
 
 /**
  * Прокачка карт бота по уровню оракула.
- * До ~8 всё L1; дальше часть колоды L2, на высоких — иногда L3.
+ * С ~6 появляется L2, с ~14 — L3. На mid/high бот держит прокачку ближе к игроку.
  */
 export function botCardUpgradesFor(
   level: number,
@@ -209,8 +209,8 @@ export function botCardUpgradesFor(
   const uniq = [...new Set(deck)];
   for (const id of uniq) {
     let up = 1;
-    if (lv >= 10 && rng() < Math.min(0.55, 0.18 + lv * 0.012)) up = 2;
-    if (lv >= 22 && up >= 2 && rng() < Math.min(0.35, 0.08 + (lv - 22) * 0.01)) {
+    if (lv >= 6 && rng() < Math.min(0.72, 0.28 + lv * 0.016)) up = 2;
+    if (lv >= 14 && up >= 2 && rng() < Math.min(0.48, 0.14 + (lv - 14) * 0.018)) {
       up = 3;
     }
     if (up > 1) out[id] = up;
@@ -710,16 +710,16 @@ function fillDeckAggressive(
 }
 
 /**
- * Уровень бота: с самого начала чуть выше, потом заметный зазор —
- * иначе прокачанная колода игрока всегда давит «равного» бота.
+ * Уровень бота: с mid-game заметный зазор, чтобы ~1 из 5 тренировок
+ * бот реально давил (без читов — только тир/колода/ИИ).
  */
 export function botLevelNear(playerLevel: number): number {
   const lv = Math.max(1, Math.min(50, playerLevel));
   if (lv <= 3) return lv;
-  if (lv <= 7) return Math.min(50, lv + 1);
-  if (lv <= 14) return Math.min(50, lv + 2);
-  if (lv <= 24) return Math.min(50, lv + 2);
-  return Math.min(50, lv + 3);
+  if (lv <= 7) return Math.min(50, lv + 2);
+  if (lv <= 14) return Math.min(50, lv + 3);
+  if (lv <= 24) return Math.min(50, lv + 4);
+  return Math.min(50, lv + 5);
 }
 
 /**

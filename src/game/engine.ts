@@ -6618,28 +6618,28 @@ function aiSkill(
   const lv = Math.max(1, Math.min(50, level || 1));
   // Раньше бот «учился» слишком медленно — из‑за этого не давил.
   let developUntil = lv <= 2 ? 2 : lv <= 5 ? 3 : 4;
-  let multiDrop = lv <= 3 ? 28 : lv <= 8 ? 40 : 52;
-  let tradeMul = lv <= 3 ? 0.95 : lv <= 7 ? 1.15 : lv <= 14 ? 1.35 : 1.5;
-  let flexMul = lv <= 3 ? 0.55 : lv <= 6 ? 0.85 : lv <= 11 ? 1.1 : 1.3;
-  let faceBias = 4;
+  let multiDrop = lv <= 3 ? 32 : lv <= 8 ? 46 : 58;
+  let tradeMul = lv <= 3 ? 1.05 : lv <= 7 ? 1.28 : lv <= 14 ? 1.48 : 1.65;
+  let flexMul = lv <= 3 ? 0.65 : lv <= 6 ? 0.95 : lv <= 11 ? 1.25 : 1.45;
+  let faceBias = 6;
   let rampBias = 4;
-  let spellBias = 6;
+  let spellBias = 8;
   if (persona === "aggro") {
     developUntil = Math.min(developUntil, 3);
-    multiDrop += 12;
-    tradeMul *= 0.9;
-    faceBias = 22;
+    multiDrop += 14;
+    tradeMul *= 0.92;
+    faceBias = 26;
   } else if (persona === "swarm") {
     developUntil = 4;
-    multiDrop += 18;
-    faceBias = 10;
+    multiDrop += 20;
+    faceBias = 12;
   } else if (persona === "control") {
-    tradeMul *= 1.25;
-    flexMul *= 1.15;
-    spellBias = 20;
+    tradeMul *= 1.3;
+    flexMul *= 1.2;
+    spellBias = 24;
     faceBias = -2;
   } else if (persona === "ramp") {
-    rampBias = 22;
+    rampBias = 24;
     developUntil = Math.max(2, developUntil - 1);
     multiDrop -= 4;
   }
@@ -6654,14 +6654,14 @@ function aiSkill(
     spellBias,
     /** Сложные флексы раньше — бот пользуется умениями (тропы оракула с lv≈8). */
     advancedFlex: lv >= 2,
-    verdictOk: lv >= 6,
+    verdictOk: lv >= 5,
     /**
      * Узкий разброс: разнообразие без тупых ходов.
      * Раньше slack 14–22 делал бота «безопасным».
      */
-    choiceSlack: lv <= 3 ? 6 : lv <= 8 ? 4 : lv <= 16 ? 2 : 1,
+    choiceSlack: lv <= 3 ? 5 : lv <= 8 ? 3 : lv <= 16 ? 1 : 0,
     /** Softmax-температура: ниже = чаще лучший ход. */
-    choiceTemp: lv <= 3 ? 4.2 : lv <= 10 ? 2.6 : 1.8,
+    choiceTemp: lv <= 3 ? 3.6 : lv <= 10 ? 2.0 : 1.25,
   };
 }
 
@@ -6756,11 +6756,13 @@ function aiScoreCreatureSlot(
   cardId: string,
   slot: number,
   mission: AiMission,
+  upgradeLevel: CardUpgradeLevel = 1,
 ): number {
   if (me.slots[slot]) return -1e9;
   const card = getCard(cardId);
-  const myAtk = card.attack ?? 0;
-  const myHp = card.health ?? 0;
+  const bonus = upgradeStatBonus(cardId, upgradeLevel);
+  const myAtk = (card.attack ?? 0) + bonus.atk;
+  const myHp = (card.health ?? 0) + bonus.hp;
   const pat = patternOf(cardId);
   const enemy = foe.slots[slot];
   let score = 0;
@@ -7033,11 +7035,14 @@ export function takeAiStep(
       const cost = costOf(id);
       if (!canPay(me.mana, cost)) continue;
       const costN = Object.values(cost).reduce((s, n) => s + (n ?? 0), 0);
+      const upLv = battleUpgradeLevel(next, "enemy", id);
+      const upBonus = upgradeStatBonus(id, upLv);
       const power =
-        (card.attack ?? 0) * 3 +
-        (card.health ?? 0) * 2 +
+        ((card.attack ?? 0) + upBonus.atk) * 3 +
+        ((card.health ?? 0) + upBonus.hp) * 2 +
         (card.unitLevel ?? 1) * 4 +
-        (card.onPlayHealHero ?? 0);
+        (card.onPlayHealHero ?? 0) +
+        (upLv - 1) * 6;
       let leftAfford = 0;
       const trial: Record<Faction, number> = { ...me.mana };
       for (const f of ["water", "hell", "death", "life", "nature"] as const) {
@@ -7064,7 +7069,14 @@ export function takeAiStep(
         : power - costN + 10 + multi * 0.55 + thinBonus * 0.5;
       for (let slot = 0; slot < 5; slot++) {
         if (me.slots[slot]) continue;
-        const pos = aiScoreCreatureSlot(me, foe, me.hand[hi]!, slot, mission);
+        const pos = aiScoreCreatureSlot(
+          me,
+          foe,
+          me.hand[hi]!,
+          slot,
+          mission,
+          upLv,
+        );
         let sc = base + pos * (develop ? 0.85 : 1.25);
         if (mission.mustDefend && mission.openLanes.includes(slot)) sc += 55;
         if (mission.canLethal) sc -= 100;

@@ -852,7 +852,13 @@ export function prepareSchoolTrailBattle(
   const step = schoolTrailStep(faction, stepIndex);
   if (!step) return state;
   const next = structuredClone(state) as BattleState;
-  const up: CardUpgradeLevel = step.upgradeLevel ?? 1;
+  // Поздние флаги — чуть выше прокачка (каждые шаги школы усложняются).
+  const floorUp: CardUpgradeLevel =
+    stepIndex >= 4 ? 2 : stepIndex >= 2 ? 2 : 1;
+  const up: CardUpgradeLevel = Math.max(
+    step.upgradeLevel ?? 1,
+    floorUp,
+  ) as CardUpgradeLevel;
   const unitUp = (cardId: string): CardUpgradeLevel =>
     (step.upgradeOverrides?.[cardId] ?? up) as CardUpgradeLevel;
 
@@ -864,7 +870,8 @@ export function prepareSchoolTrailBattle(
   next.enemy.deck = [...foeDeck];
   // Умения врага тропы — по уровню шага (раньше [] стирало трей и касты ИИ).
   {
-    const foeLv = Math.max(3, 4 + stepIndex * 3);
+    // Каждые ~5 флагов (шаг школы) — чуть выше тир умений.
+    const foeLv = Math.max(3, 5 + stepIndex * 4);
     next.enemy.oracleSkillLoadout = botSkillsFor(
       faction,
       foeLv,
@@ -884,7 +891,8 @@ export function prepareSchoolTrailBattle(
   next.enemy.faction = faction;
   // Стартовая мана оракула тропы — обычный пул своей школы (createBattle), не режем.
   // Ранние флаги — коротко. С витрины HP выше: гонка «только в оракула» наказывается.
-  const hpByStep = [16, 20, 24, 26, 30] as const;
+  // Чуть растём по шагам; 5-й флаг ощутимее — тропу не «на автомате».
+  const hpByStep = [16, 21, 25, 28, 33] as const;
   const cap = hpByStep[Math.max(0, Math.min(4, stepIndex))] ?? 22;
   next.enemy.maxHp = Math.min(next.enemy.maxHp, cap);
   next.enemy.hp = next.enemy.maxHp;
@@ -955,7 +963,8 @@ export function prepareSchoolTrailBattle(
     }
   }
 
-  next.aiLevel = Math.max(next.aiLevel ?? 1, 8);
+  // ИИ растёт по флагу: 8 → 11 → 14 → 17 → 20 (каждые шаги школы).
+  next.aiLevel = Math.max(next.aiLevel ?? 1, 8 + stepIndex * 3);
   next.log = [
     step.lesson,
     extras.length
@@ -973,7 +982,9 @@ export function schoolTrailEnemyUpgrades(
 ): Record<string, number> {
   const step = schoolTrailStep(faction, stepIndex);
   if (!step) return {};
-  const up = step.upgradeLevel ?? 1;
+  const floorUp: CardUpgradeLevel =
+    stepIndex >= 4 ? 2 : stepIndex >= 2 ? 2 : 1;
+  const up = Math.max(step.upgradeLevel ?? 1, floorUp) as CardUpgradeLevel;
   const out: Record<string, number> = {};
   for (const id of [
     ...step.slots,

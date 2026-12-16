@@ -162,10 +162,12 @@ export function campaignFoeLevel(playerLevel: number, node: number): number {
   const offset = [
     -5, -4, -3, -2, -1, 0, 1, 1, 2, 2, 3, 4, 5, 6, 7,
   ][n - 1]!;
-  const spike = n === 5 ? 0 : n === 10 ? 1 : n === 15 ? 2 : 0;
+  // Каждые 5 этапов — чуть жёстче (не ломая раннюю разминку 1–3).
+  const milestone = Math.floor(n / 5);
+  const spike = milestone === 1 ? 1 : milestone === 2 ? 2 : milestone === 3 ? 3 : 0;
   let foe = Math.max(1, Math.min(MAX_PLAYER_LEVEL, lv + offset + spike));
   if (n <= 3) foe = Math.min(foe, 5);
-  else if (n <= 5) foe = Math.min(foe, Math.max(1, lv - 1), 8);
+  else if (n <= 5) foe = Math.min(foe, Math.max(1, lv), 9);
   return Math.max(1, foe);
 }
 
