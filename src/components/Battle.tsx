@@ -407,41 +407,24 @@ type DyingGhost = {
   side: "you" | "enemy";
   slot: number;
   cardId: string;
+  /** Снимок юнита до смерти — иначе призрак рисует каталожные статы L1. */
+  creature: CreatureInstance;
 };
 
-function ghostCreature(cardId: string): CreatureInstance {
-  try {
-    const c = getCard(cardId);
-    const atk = c.attack ?? 0;
-    const hp = c.health ?? 1;
-    return {
-      uid: `dying-${cardId}`,
-      cardId,
-      baseAttack: atk,
-      baseHealth: hp,
-      permAttack: 0,
-      permHealth: 0,
-      packBonus: 0,
-      attack: atk,
-      health: Math.max(1, hp),
-      canAttack: false,
-      statuses: [],
-    };
-  } catch {
-    return {
-      uid: `dying-${cardId}`,
-      cardId,
-      baseAttack: 0,
-      baseHealth: 1,
-      permAttack: 0,
-      permHealth: 0,
-      packBonus: 0,
-      attack: 0,
-      health: 1,
-      canAttack: false,
-      statuses: [],
-    };
-  }
+function ghostFromSnapshot(was: CreatureInstance): CreatureInstance {
+  const maxHp =
+    was.baseHealth +
+    was.permHealth +
+    (was.packBonus ?? 0) +
+    (was.auraHp ?? 0);
+  return {
+    ...was,
+    uid: `dying-${was.uid}`,
+    // На лице — боевые статы апгрейда; HP не ниже 1, чтобы не мигало «0».
+    attack: was.attack,
+    health: Math.max(1, was.health > 0 ? was.health : maxHp),
+    canAttack: false,
+  };
 }
 
 /** Снаряд по DOM-точкам — WAAPI (iOS не любит var() в keyframes). */
@@ -1935,6 +1918,7 @@ export function Battle({
             side,
             slot: i,
             cardId: was.cardId,
+            creature: ghostFromSnapshot(was),
           });
         }
       }
@@ -2484,8 +2468,8 @@ export function Battle({
         if (courierPlayNeedsOrder(state, cardId)) {
           setCourierPend({ hand, slot: i });
           pushHint("Гонец: кликни союзника без удара — отдать приказ");
-          return;
-        }
+        return;
+      }
         void runLocked(async () => {
           await playFx(
             { side: "you", kind: "play", toSlot: i, cardId },
@@ -2937,7 +2921,7 @@ export function Battle({
     if (skillAim?.mode === "enemy") {
       if (!state.enemy.slots[i]) {
         pushHint("Нужно существо врага");
-        return;
+      return;
       }
       fireOracleSkill(skillAim.skillId, i);
       return;
@@ -4081,7 +4065,7 @@ export function Battle({
   ];
   const renderMidSpellStrip = () => {
     if (midSpells.length === 0) return null;
-    return (
+  return (
       <div className="spell-mid-strip" aria-label="Магия на поле">
         <div className="spell-mid-track">
           {midSpells.map(({ sp, board }, i) => {
@@ -4189,7 +4173,7 @@ export function Battle({
               title="Твоя связь с сервером"
             >
               {network.selfOnline === false ? "ты: нет связи" : "ты: онлайн"}
-            </div>
+        </div>
           ) : null}
           {network && !state.winner ? (
             <div
@@ -4359,8 +4343,8 @@ export function Battle({
 
       <div className="board-shell" ref={boardRef}>
         <div className="oracle-bar enemy-oracle-bar" data-tut="enemy-oracle">
-          <button
-            type="button"
+            <button
+              type="button"
             data-hero-drop="enemy"
             className={`oracle-block ${
               attackTargets.has("hero") ||
@@ -4371,8 +4355,8 @@ export function Battle({
                 marionetteTargetOk(state, marionettePuppet, {
                   kind: "enemy_hero",
                 }))
-                ? "targetable"
-                : ""
+                  ? "targetable"
+                  : ""
             } ${enemyHeroHit ? "is-hit" : ""} ${
               enemyHeroHeal ? "is-heal" : ""
             } ${
@@ -4411,7 +4395,7 @@ export function Battle({
                   <i />
                 </span>
               ) : null}
-            </div>
+                  </div>
             <div className="hero enemy-hero">
               <strong>
                 {enemyHero.name}{" "}
@@ -4427,7 +4411,7 @@ export function Battle({
                 highlight={state.enemy.faction}
                 compact
               />
-            </div>
+                  </div>
           </button>
           <div
             className="oracle-skill-tray is-enemy"
@@ -4488,8 +4472,8 @@ export function Battle({
               <span>
                 ещё {state.you.revealEnemyHandTurns} ход
                 {state.you.revealEnemyHandTurns === 1 ? "" : "а"}
-              </span>
-            </div>
+                    </span>
+                  </div>
             <div className="enemy-hand-reveal-row">
               {state.enemy.hand.length === 0 ? (
                 <span className="enemy-hand-reveal-empty">пусто</span>
@@ -4511,7 +4495,7 @@ export function Battle({
                   ),
                 )
               )}
-            </div>
+        </div>
           </div>
         ) : null}
 
@@ -4628,7 +4612,7 @@ export function Battle({
                       ) : ghost ? (
                         <BoardCard
                           key={ghost.key}
-                          creature={ghostCreature(ghost.cardId)}
+                          creature={ghost.creature}
                           dying
                           impact={anim.impact}
                           onClick={() => {}}
@@ -4729,8 +4713,8 @@ export function Battle({
                           : undefined
                       }
                       data-board-drop={`you:${i}`}
-                    >
-                      {s ? (
+            >
+              {s ? (
                         <BoardCard
                           key={s.uid}
                           creature={s}
@@ -4788,7 +4772,7 @@ export function Battle({
                       ) : ghost ? (
                         <BoardCard
                           key={ghost.key}
-                          creature={ghostCreature(ghost.cardId)}
+                          creature={ghost.creature}
                           dying
                           impact={anim.impact}
                           onClick={() => {}}
@@ -4813,7 +4797,7 @@ export function Battle({
                           onClick={() => onYourSlot(i)}
                         />
                       )}
-                    </div>
+                  </div>
                   );
                 })}
                   </div>
@@ -4878,9 +4862,9 @@ export function Battle({
                   <i />
                   <i />
                   <i />
-                </span>
+                    </span>
               ) : null}
-            </div>
+                  </div>
             <div className="hero you-hero">
               <strong>
                 {yourHero.name}{" "}
@@ -4901,7 +4885,7 @@ export function Battle({
                 />
               </div>
             </div>
-        </button>
+            </button>
           <div className="oracle-skill-tray" aria-label="Умения оракула">
             {Array.from({ length: 4 }, (_, i) => {
               const id = (state.you.oracleSkillLoadout ?? [])[i] ?? null;
@@ -5315,14 +5299,14 @@ export function Battle({
               <span className="skill-inspect-tag">
                 {skillInspect.side === "enemy" ? "враг · " : ""}
                 {skillInspect.kind === "passive" ? "пассив" : "актив"}
-              </span>
+        </span>
             </div>
             <p className="skill-inspect-text">{skillInspect.text}</p>
             <div className="skill-inspect-actions">
               {skillInspect.canCast ? (
-                <button
-                  type="button"
-                  className="primary"
+        <button
+          type="button"
+          className="primary"
                   onClick={() => {
                     const id = skillInspect.id;
                     setSkillInspect(null);
@@ -5338,8 +5322,8 @@ export function Battle({
                 onClick={() => setSkillInspect(null)}
               >
                 Закрыть
-              </button>
-            </div>
+        </button>
+      </div>
           </div>
         </div>
       ) : null}
@@ -5379,10 +5363,11 @@ export function Battle({
             compact
             flippable={false}
             hideUpgradePlan
+            upgradeLevel={upgradeLvFor(state, "you", handDrag.cardId)}
             facedown={(state.you.handBlindTurns ?? 0) > 0}
             facedownArtCardId="reveal_hand"
           />
-        </div>
+      </div>
       ) : null}
 
       {fx?.cardId && fx.kind === "spell" && tryGetCard(fx.cardId) && (
@@ -5540,10 +5525,10 @@ export function Battle({
                   }}
                 >
                   {rematchLabel}
-                </button>
+            </button>
               ) : null}
-              <button
-                type="button"
+            <button
+              type="button"
                 className={allowRematch ? "ghost large" : "primary large"}
                 onClick={onExit}
               >
@@ -5555,7 +5540,7 @@ export function Battle({
                   if (resultExitLabel) return resultExitLabel;
                   return "В меню";
                 })()}
-              </button>
+            </button>
             </div>
           </div>
         </div>
