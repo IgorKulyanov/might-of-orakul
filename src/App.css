@@ -5146,10 +5146,11 @@ html.is-hand-dragging .oracle-folio {
   min-width: 0;
   height: 100%;
   display: grid;
-  grid-template-rows: 1.15em var(--hand-card-h);
-  gap: 0.22rem;
+  grid-template-rows: auto var(--hand-card-h);
+  gap: 0.12rem;
   align-content: end;
   justify-items: start;
+  background: transparent;
 }
 
 .grave-label {
@@ -5158,9 +5159,13 @@ html.is-hand-dragging .oracle-folio {
   text-transform: uppercase;
   color: #9aa3ae;
   line-height: 1;
-  height: 1.15em;
-  margin: 0 0 0.12rem;
-  transform: translateY(-0.18rem);
+  height: auto;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  transform: none;
 }
 
 .grave-row {
@@ -5710,37 +5715,15 @@ html.is-hand-dragging .oracle-folio {
     overflow-x: auto;
     overflow-y: hidden;
     justify-items: stretch;
-    grid-template-rows: var(--hand-card-h) 1.45rem;
+    grid-template-rows: var(--hand-card-h);
     -webkit-overflow-scrolling: touch;
     overscroll-behavior-x: contain;
     padding-bottom: 0.1rem;
   }
 
+  /* Полоса-скролл между рукой и кладбищем — скрыта (скролл пальцем по руке). */
   .hand-scroll-rail {
-    display: block;
-    grid-row: 2;
-    height: 1.35rem;
-    margin: 0 0.15rem;
-    border-radius: 8px;
-    touch-action: none;
-    cursor: grab;
-    background: linear-gradient(
-      90deg,
-      rgba(232, 196, 120, 0.1),
-      rgba(232, 196, 120, 0.28),
-      rgba(232, 196, 120, 0.1)
-    );
-    border: 1px dashed rgba(232, 196, 120, 0.45);
-  }
-
-  .hand-scroll-rail:active {
-    cursor: grabbing;
-    background: linear-gradient(
-      90deg,
-      rgba(232, 196, 120, 0.16),
-      rgba(232, 196, 120, 0.4),
-      rgba(232, 196, 120, 0.16)
-    );
+    display: none !important;
   }
 
   .grave-zone {
@@ -5749,33 +5732,34 @@ html.is-hand-dragging .oracle-folio {
     height: auto;
     width: 100%;
     overflow: hidden;
-    justify-items: stretch;
+    justify-items: start;
     align-items: end;
-    gap: 0.2rem 0.35rem;
-    /* карты слева, «Кладбище» справа — без своего скролла */
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: calc(var(--hand-card-h) * 0.62);
+    gap: 0.12rem;
+    background: transparent;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto calc(var(--hand-card-h) * 0.62);
     touch-action: manipulation;
   }
 
   .grave-zone .grave-label {
-    grid-column: 2;
+    grid-column: 1;
     grid-row: 1;
     writing-mode: horizontal-tb;
     letter-spacing: 0.04em;
     height: auto;
-    align-self: end;
-    padding: 0 0.15rem 0.28rem;
-    margin-bottom: 0.2rem;
-    transform: translateY(-0.28rem);
+    align-self: start;
+    padding: 0 0.1rem;
+    margin: 0;
+    transform: none;
     white-space: nowrap;
     color: #a8b0bb;
     font-size: 0.74rem;
+    background: transparent;
   }
 
   .grave-zone .grave-row {
     grid-column: 1;
-    grid-row: 1;
+    grid-row: 2;
     width: 100%;
     max-width: 100%;
     overflow-x: auto;
