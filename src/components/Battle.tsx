@@ -463,7 +463,7 @@ function BattleMissile({
     const id = window.setInterval(() => {
       i = (i + 1) % MAGIC_ARC_FRAMES.length;
       setArcFrame(i);
-    }, 70);
+    }, 60);
     return () => window.clearInterval(id);
   }, [kind]);
 
@@ -659,27 +659,27 @@ function BattleMissile({
         return;
       }
 
-      // PNG-дуга (жрец тризны): медленнее обычного болта, чтобы дугу было видно.
+      // Аркана B (жрец тризны): спрайт без поворота — вспышка, не «палка».
       if (kind === "arc") {
         const duration = reduce ? 200 : 720;
         other = el.animate(
           [
             {
-              transform: `translate(${from.x}px, ${from.y}px) rotate(${angle}deg) scale(0.55)`,
-              opacity: 0.4,
+              transform: `translate(${from.x}px, ${from.y}px) scale(0.45)`,
+              opacity: 0.35,
             },
             {
-              transform: `translate(${from.x}px, ${from.y}px) rotate(${angle}deg) scale(1)`,
+              transform: `translate(${from.x}px, ${from.y}px) scale(0.95)`,
               opacity: 1,
               offset: 0.1,
             },
             {
-              transform: `translate(${to.x}px, ${to.y}px) rotate(${angle}deg) scale(1.15)`,
+              transform: `translate(${to.x}px, ${to.y}px) scale(1.2)`,
               opacity: 1,
               offset: 0.9,
             },
             {
-              transform: `translate(${to.x}px, ${to.y}px) rotate(${angle}deg) scale(0.7)`,
+              transform: `translate(${to.x}px, ${to.y}px) scale(0.55)`,
               opacity: 0,
             },
           ],

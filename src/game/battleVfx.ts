@@ -88,17 +88,10 @@ const SEQ: Record<FxSpriteKind, string[]> = {
   heal: [0, 1, 2, 3, 4].map((i) => `${FX_BASE}/heal/cross_${i}.png`),
 };
 
-/** Короткая дуга-молния (полёт жреца тризны и т.п.). */
-export const MAGIC_ARC_FRAMES = [
-  `${FX_BASE}/lightning_arc/lightning.png`,
-  `${FX_BASE}/lightning_arc/lightning_1.png`,
-  `${FX_BASE}/lightning_arc/lightning_2.png`,
-  `${FX_BASE}/lightning_arc/lightning1_b.png`,
-  `${FX_BASE}/lightning_arc/lightning2_b.png`,
-  `${FX_BASE}/lightning_arc/lightning3.png`,
-  `${FX_BASE}/lightning_arc/lightning3_b.png`,
-  `${FX_BASE}/lightning_arc/lightning_b.png`,
-] as const;
+/** Полёт жреца тризны — «Аркана B» (arcane/06). */
+export const MAGIC_ARC_FRAMES = [1, 2, 3, 4, 5, 6, 7].map(
+  (i) => `${FX_BASE}/arcane/06_Arcane_Effect_${i}.png`,
+);
 
 /** Слои попадания огнём: взрыв → вспышка → дым. Языки — только мягкий CSS-хвост. */
 export function burnImpactLayers(): Array<{
