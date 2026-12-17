@@ -205,6 +205,9 @@ export function AuthScreen({
     }
   };
 
+  const modeTitle =
+    mode === "login" ? "Вход" : mode === "verify" ? "Код" : "Регистрация";
+
   return (
     <div
       className="auth-screen"
@@ -212,17 +215,12 @@ export function AuthScreen({
         unlockSfx();
       }}
     >
+      <div className="auth-portal-title" aria-hidden>
+        <p className="auth-portal-brand">Might of Orakul</p>
+        <p className="auth-portal-mode">{modeTitle}</p>
+      </div>
       <div className="auth-card">
-        <p className="splash-eyebrow">
-          <span>Might of Orakul</span>
-        </p>
-        <h1>
-          {mode === "login"
-            ? "Вход"
-            : mode === "verify"
-              ? "Код с почты"
-              : "Регистрация"}
-        </h1>
+        <h1 className="sr-only">{modeTitle}</h1>
         <form className="auth-form" onSubmit={submit}>
           {mode !== "verify" && (
             <label>
@@ -307,6 +305,19 @@ export function AuthScreen({
                 </a>
               </span>
             </label>
+          )}
+          {mode === "login" && (
+            <p className="hint auth-terms-hint">
+              Входя, вы принимаете{" "}
+              <a
+                href={USER_AGREEMENT_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                соглашение
+              </a>
+              .
+            </p>
           )}
           {hint && <p className="hint">{hint}</p>}
           {error && <p className="auth-error">{error}</p>}
