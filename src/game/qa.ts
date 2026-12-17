@@ -893,13 +893,13 @@ function spellsAll(fails: QaFail[], ok: string[]): void {
         }
         case "last_stand": {
           const u = s.you.slots[0]!;
-          if (!u.noRestore || u.baseAttack < 2) {
-            bad = `last_stand atk=${u.baseAttack} noRestore=${u.noRestore}`;
+          if (!u.noRestore || u.attack < 2) {
+            bad = `last_stand atk=${u.attack} noRestore=${u.noRestore}`;
             break;
           }
           const gasp = u.statuses.find((st) => st.type === "last_gasp");
-          if (!gasp?.skipOnce) {
-            bad = "last_stand без skipOnce — умрёт без удара";
+          if (!gasp?.skipOnce || (gasp.attacksLeft ?? 0) < 1) {
+            bad = "last_stand без skipOnce/ударов — умрёт без окна";
             break;
           }
           // Ход врага → наш beginTurn: skipOnce сгорает, юнит жив
@@ -910,8 +910,15 @@ function spellsAll(fails: QaFail[], ok: string[]): void {
             bad = "пал на первом beginTurn после каста";
             break;
           }
-          if (u2.statuses.find((st) => st.type === "last_gasp")?.skipOnce) {
+          const g2 = u2.statuses.find((st) => st.type === "last_gasp");
+          if (g2?.skipOnce) {
             bad = "skipOnce не снялся";
+            break;
+          }
+          // L1: один удар → смерть
+          if ((g2?.attacksLeft ?? 0) === 1 && u2.canAttack) {
+            s = attackWith(s, 0, "hero");
+            if (s.you.slots[0]) bad = "после последнего удара должен пасть";
           }
           break;
         }

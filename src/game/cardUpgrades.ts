@@ -118,6 +118,7 @@ export const DEATH_UPGRADE_IDS = [
   "skeleton",
   "vampire",
   "gravedigger",
+  "funeral_priest",
   "zombie",
   "hell_rider",
   "banshee",
@@ -251,6 +252,13 @@ export const CARD_UPGRADE_DEFS: Record<string, CardUpgradeDef> = {
     bonusAtk: [0, 0, 0],
     bonusHp: [0, 0, 0],
     abilityFrom: { gravedigger_flex: 2 },
+    defaultLevel: 1,
+  },
+  funeral_priest: {
+    // JSON ≈ ур.2 (4/13); L1 3/11, L3 5/15
+    bonusAtk: [-1, 0, 1],
+    bonusHp: [-2, 0, 2],
+    abilityFrom: { funeral_priest: 2 },
     defaultLevel: 1,
   },
   zombie: {
@@ -888,6 +896,7 @@ function spellEffectsForLevel(
         },
       ];
     case "last_stand":
+      // L1=1 / L2=2 / L3=3 своих хода до смерти.
       return [{ type: "last_stand", dieAfterTurns: lv }];
     case "nothingness":
       return [
@@ -1248,6 +1257,18 @@ export function gravediggerReviveLimit(
 }
 
 export function gravediggerReviveBuff(level: CardUpgradeLevel): boolean {
+  return level >= 3;
+}
+
+/** Жрец тризны: потолок бонуса атаки от кладбища (0 = умение закрыто). */
+export function funeralPriestGraveAtkCap(level: CardUpgradeLevel): number {
+  if (level <= 1) return 0;
+  if (level === 2) return 4;
+  return 5;
+}
+
+/** Жрец тризны ур.3: подпитка от неизрасходованной маны смерти. */
+export function funeralPriestManaHeal(level: CardUpgradeLevel): boolean {
   return level >= 3;
 }
 

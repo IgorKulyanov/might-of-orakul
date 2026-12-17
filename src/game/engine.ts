@@ -68,6 +68,8 @@ import {
   entUsesBoardHp,
   entUsesNatureBoardHp,
   fireGolemSplashBurn,
+  funeralPriestGraveAtkCap,
+  funeralPriestManaHeal,
   goblinStealOnPlay,
   hornetTempPoison,
   ifritMeleeRetaliate,
@@ -280,7 +282,8 @@ function effectiveBase(c: CreatureInstance): { atk: number; hp: number } {
       c.permAttack +
       (c.packBonus ?? 0) +
       (c.swarmBonus ?? 0) +
-      (c.bannerBonus ?? 0),
+      (c.bannerBonus ?? 0) +
+      (c.graveAtkBonus ?? 0),
     hp:
       c.baseHealth +
       c.permHealth +
@@ -438,12 +441,35 @@ function syncBannerAura(p: PlayerState, log: string[]): void {
   }
 }
 
+/** Жрец тризны: +ATK от карт на своём кладбище (ур.2+). */
+function syncFuneralPriestGraveAtk(p: PlayerState, log: string[]): void {
+  const graves = p.graveyard?.length ?? 0;
+  for (const s of p.slots) {
+    if (!s) continue;
+    const cap = hasAbility(s.cardId, "funeral_priest", s)
+      ? funeralPriestGraveAtkCap(hostUpgradeLevel(s, s.cardId))
+      : 0;
+    const want = cap > 0 ? Math.min(cap, graves) : 0;
+    const prev = s.graveAtkBonus ?? 0;
+    if (prev === want) continue;
+    s.graveAtkBonus = want;
+    s.attack += want - prev;
+    if (s.attack < 0) s.attack = 0;
+    if (want > prev) {
+      log.unshift(
+        `${getCard(s.cardId).name}: кладбище +${want} к удару`,
+      );
+    }
+  }
+}
+
 function syncBoardAuras(p: PlayerState, log: string[]): void {
   syncSkeletonPack(p, log);
   syncHornetPack(p, log);
   syncWaterTide(p, log);
   syncAquiliteAura(p, log);
   syncBannerAura(p, log);
+  syncFuneralPriestGraveAtk(p, log);
   syncEntRoots(p.slots, log);
 }
 
@@ -1958,6 +1984,23 @@ function tickEndTurnHeals(p: PlayerState, log: string[]): void {
       log.unshift(`Знамя: союзники +${bannerHeal} HP (${n})`);
     }
   }
+  // Жрец тризны ур.3: +1 HP за каждую неизрасходованную ману смерти.
+  const spareDeath = Math.max(0, Math.floor(Number(p.mana?.death) || 0));
+  if (spareDeath > 0) {
+    for (const u of p.slots) {
+      if (!u || u.health <= 0) continue;
+      if (!hasAbility(u.cardId, "funeral_priest", u)) continue;
+      if (!funeralPriestManaHeal(hostUpgradeLevel(u, u.cardId))) continue;
+      const cap = effectiveBase(u).hp;
+      const before = u.health;
+      u.health = Math.min(cap, u.health + spareDeath);
+      if (u.health > before) {
+        log.unshift(
+          `${getCard(u.cardId).name}: подпитка маны смерти +${u.health - before} HP`,
+        );
+      }
+    }
+  }
 }
 
 /** Слот удильщика, который этот юнит обязан бить (иначе null — приманка не действует). */
@@ -3300,24 +3343,24 @@ function applySpellEffects(
       case "last_stand": {
         if (targetSlot == null || !caster.slots[targetSlot]) return false;
         const u = caster.slots[targetSlot]!;
-        const dieAfter = Math.max(1, eff.dieAfterTurns ?? 1);
-        const addAtk = u.baseAttack;
-        const addHp = u.baseHealth;
-        u.baseAttack *= 2;
-        u.baseHealth *= 2;
-        u.attack += addAtk;
-        u.health += addHp;
+        const n = Math.max(1, eff.dieAfterTurns ?? 1);
+        // ×2 от текущих ATK/HP (бафы, раны, ауры — как есть сейчас).
+        const curAtk = Math.max(0, u.attack);
+        const curHp = Math.max(0, u.health);
+        u.attack = curAtk * 2;
+        u.health = Math.max(1, curHp * 2);
         u.noRestore = true;
         u.statuses = u.statuses.filter((st) => st.type !== "last_gasp");
-        // skipOnce: первый beginTurn владельца не съедает N — иначе L1
-        // умирает на старте следующего хода, так и не ударив с ×2.
+        // N ударов ИЛИ N своих ходов — что раньше; стеной весь бой не стоит.
+        // skipOnce — не сжечь окно на ближайшем beginTurn после каста.
         u.statuses.push({
           type: "last_gasp",
-          amount: dieAfter,
+          amount: n,
+          attacksLeft: n,
           skipOnce: true,
         });
         log.unshift(
-          `${caster.name}: из последних сил — ${getCard(u.cardId).name} ${u.attack}/${u.health}; умрёт через ${dieAfter} ход(а) (после удара)`,
+          `${caster.name}: из последних сил — ${getCard(u.cardId).name} ${u.attack}/${u.health}; ${n} удар(а) или ${n} ход(а)`,
         );
         break;
       }
@@ -5291,11 +5334,42 @@ export function attackWith(
 
   if (lureCtx) finishLure(atk, lureSlot != null || aoeHitsLure, next.log);
   tryElfDoubleShot(me.slots[fromSlot]);
+  tryLastStandAfterAttack(me, fromSlot, next.log, next);
   next.selectedSlot = null;
   pruneLingering(next);
   next.log = next.log.slice(0, 10);
   checkWinner(next);
   return next;
+}
+
+/**
+ * Из последних сил: −1 удар; после последнего — смерть.
+ * Ходы тикают отдельно — нельзя сидеть стеной дольше N.
+ */
+function tryLastStandAfterAttack(
+  owner: PlayerState,
+  fromSlot: number,
+  log: string[],
+  state?: BattleState,
+): void {
+  const u = owner.slots[fromSlot];
+  if (!u || u.health <= 0) return;
+  const gasp = u.statuses.find((st) => st.type === "last_gasp");
+  if (!gasp) return;
+  const left = (gasp.attacksLeft ?? gasp.amount) - 1;
+  gasp.attacksLeft = left;
+  if (left > 0) {
+    log.unshift(
+      `${getCard(u.cardId).name}: из последних сил — ещё ${left} удар(а)`,
+    );
+    return;
+  }
+  log.unshift(
+    `${getCard(u.cardId).name}: из последних сил — пал после удара`,
+  );
+  u.health = 0;
+  u.statuses = u.statuses.filter((st) => st.type !== "last_gasp");
+  removeIfDead(owner, fromSlot, log, state);
 }
 
 /** Эльф ур.3: вторая стрела в том же ходу. */
@@ -5826,6 +5900,8 @@ function beginTurn(
       `${p.name}: доп. карта (+1). Осталось ходов: ${p.bonusDrawTurns}`,
     );
   }
+  // После добора (кладбище могло уйти в колоду) — пересчитать ауры жреца и т.п.
+  syncBoardAuras(p, log);
   if (opts?.calm) {
     p.slots.forEach((s) => {
       if (s) s.canAttack = false;
@@ -8506,6 +8582,7 @@ export function takeAiStep(
     }
 
     if (lureCtx) finishLure(atk, lureSlot != null || aoeHitsLure, next.log);
+    tryLastStandAfterAttack(me, i, next.log, next);
     pruneLingering(next);
     next.log = next.log.slice(0, 10);
     checkWinner(next);

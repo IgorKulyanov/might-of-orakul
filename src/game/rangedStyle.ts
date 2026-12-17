@@ -35,6 +35,7 @@ export const MAGIC_BOLT_IDS = new Set([
   "mage",
   "necro_mage",
   "lich",
+  "funeral_priest",
   "arbiter",
   "valkyrie",
 ]);

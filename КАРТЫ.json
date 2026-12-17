@@ -348,6 +348,27 @@
       "priceDiamonds": 6
     },
     {
+      "id": "funeral_priest",
+      "name": "Жрец тризны",
+      "school": "death",
+      "kind": "creature",
+      "manaCost": {
+        "death": 3
+      },
+      "attack": 4,
+      "health": 13,
+      "attackPattern": "ranged",
+      "text": "Ур.1 — стреляет.\\nУр.2 — +1 к удару за карту на кладбище (макс. +4).\\nУр.3 — то же (макс. +5); в конце хода +1 HP за каждую неизрасходованную ману смерти.",
+      "rarity": "rare",
+      "premium": false,
+      "art": "смерть/жрец_тризны.jpg",
+      "ability": "funeral_priest",
+      "gender": "male",
+      "unitLevel": 2,
+      "priceGold": 160,
+      "priceDiamonds": 6
+    },
+    {
       "id": "zombie",
       "name": "Зомби",
       "school": "death",

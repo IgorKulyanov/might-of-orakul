@@ -108,6 +108,7 @@ const ABILITY_WEIGHT: Partial<Record<CreatureAbility, number>> = {
   leprechaun_aura: 18,
   water_tide: 16,
   lich_drain: 18,
+  funeral_priest: 20,
   basilisk_gaze: 18,
   skeleton_pack: 14,
   hornet_pack: 14,
