@@ -26,16 +26,38 @@ function unlockOrientation(): void {
 }
 
 /**
- * Лор-ролик перед входом: горизонтальный кадр + звук с ролика.
- * Старт по нажатию — иначе мобильный браузер режет звук.
+ * Лор-ролик: автостарт, только мелкая «Пропустить» в углу
+ * (прячется при просмотре, снова по тапу на экран).
  */
 export function PrologueScreen({ displayName, rewatch = false, onDone }: Props) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const hideSkipTimer = useRef<number | null>(null);
   const [failed, setFailed] = useState(false);
-  const [started, setStarted] = useState(false);
+  const [skipVisible, setSkipVisible] = useState(true);
   const who = displayName.trim() || "Искатель";
 
+  const clearHideTimer = () => {
+    if (hideSkipTimer.current != null) {
+      window.clearTimeout(hideSkipTimer.current);
+      hideSkipTimer.current = null;
+    }
+  };
+
+  const scheduleHideSkip = () => {
+    clearHideTimer();
+    hideSkipTimer.current = window.setTimeout(() => {
+      setSkipVisible(false);
+      hideSkipTimer.current = null;
+    }, 2200);
+  };
+
+  const applySound = (v: HTMLVideoElement) => {
+    v.muted = false;
+    v.volume = Math.max(0.35, Math.min(1, getMusicVolume() || 0.7));
+  };
+
   const finish = () => {
+    clearHideTimer();
     unlockOrientation();
     const v = videoRef.current;
     if (v) {
@@ -48,34 +70,46 @@ export function PrologueScreen({ displayName, rewatch = false, onDone }: Props) 
 
   useEffect(() => {
     stopMenuMusic();
-    return () => {
-      unlockOrientation();
-      const v = videoRef.current;
-      if (v) v.pause();
-    };
-  }, []);
-
-  const startPlayback = () => {
-    const v = videoRef.current;
-    if (!v) return;
     unlockSfx();
     lockLandscape();
-    // Лор со своим звуком — не привязываем к mute меню.
-    v.muted = false;
-    v.volume = Math.max(0.35, Math.min(1, getMusicVolume() || 0.7));
-    setStarted(true);
+    const v = videoRef.current;
+    if (!v) return;
+
+    applySound(v);
     void v.play().catch(() => {
-      // Редкий отказ — ещё раз после жеста.
-      v.muted = false;
+      // Мобильный автоплей со звуком часто режут — крутим mute, звук с первого тапа.
+      v.muted = true;
       void v.play().catch(() => setFailed(true));
     });
+    scheduleHideSkip();
+
+    return () => {
+      clearHideTimer();
+      unlockOrientation();
+      v.pause();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount once
+  }, []);
+
+  const onStagePointer = () => {
+    const v = videoRef.current;
+    if (v) {
+      unlockSfx();
+      lockLandscape();
+      if (v.muted || v.paused) {
+        applySound(v);
+        void v.play().catch(() => undefined);
+      }
+    }
+    setSkipVisible(true);
+    scheduleHideSkip();
   };
 
   if (failed) {
     return (
       <div className="prologue-screen prologue-video-screen">
         <div className="prologue-landscape">
-          <div className="prologue-top">
+          <div className="prologue-top is-visible">
             <button
               type="button"
               className="ghost prologue-skip"
@@ -117,17 +151,25 @@ export function PrologueScreen({ displayName, rewatch = false, onDone }: Props) 
   }
 
   return (
-    <div className="prologue-screen prologue-video-screen">
+    <div
+      className="prologue-screen prologue-video-screen"
+      onPointerUp={onStagePointer}
+    >
       <div className="prologue-landscape">
-        <div className="prologue-top">
+        <div
+          className={`prologue-top${skipVisible ? " is-visible" : ""}`}
+          aria-hidden={!skipVisible}
+        >
           <button
             type="button"
             className="ghost prologue-skip"
+            tabIndex={skipVisible ? 0 : -1}
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
               finish();
             }}
+            onPointerUp={(e) => e.stopPropagation()}
           >
             Пропустить
           </button>
@@ -138,27 +180,12 @@ export function PrologueScreen({ displayName, rewatch = false, onDone }: Props) 
           className="prologue-video"
           src={PROLOGUE_VIDEO}
           playsInline
+          autoPlay
           preload="auto"
           onEnded={finish}
           onError={() => setFailed(true)}
+          onPlaying={scheduleHideSkip}
         />
-
-        {!started ? (
-          <button
-            type="button"
-            className="prologue-tap-play"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              startPlayback();
-            }}
-          >
-            <span className="prologue-tap-label">
-              {rewatch ? "Смотреть пролог" : "Смотреть"}
-            </span>
-            <span className="prologue-tap-hint">со звуком · горизонтально</span>
-          </button>
-        ) : null}
       </div>
     </div>
   );

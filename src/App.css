@@ -9008,38 +9008,6 @@ html.is-hand-dragging .oracle-folio {
   background: #05070c;
 }
 
-.prologue-tap-play {
-  position: absolute;
-  inset: 0;
-  z-index: 4;
-  border: 0;
-  margin: 0;
-  padding: 0;
-  background: rgba(5, 7, 12, 0.62);
-  color: #f0e6d4;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.65rem;
-}
-
-.prologue-tap-label {
-  font-size: clamp(1.15rem, 4vw, 1.6rem);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  padding: 0.85rem 1.4rem;
-  border: 1px solid rgba(240, 230, 212, 0.35);
-  background: rgba(12, 14, 20, 0.72);
-}
-
-.prologue-tap-hint {
-  font-size: 0.85rem;
-  opacity: 0.75;
-  letter-spacing: 0.04em;
-}
-
 .prologue-top {
   position: absolute;
   top: 0.75rem;
@@ -9053,6 +9021,31 @@ html.is-hand-dragging .oracle-folio {
 .prologue-skip {
   font-size: 0.9rem;
   opacity: 0.85;
+}
+
+/* Видео-пролог: мелкая «Пропустить», прячется сама */
+.prologue-video-screen .prologue-top {
+  top: 0.35rem;
+  right: 0.35rem;
+  gap: 0.35rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s ease;
+}
+
+.prologue-video-screen .prologue-top.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.prologue-video-screen .prologue-skip {
+  font-size: 0.68rem;
+  line-height: 1;
+  padding: 0.28rem 0.45rem;
+  opacity: 0.72;
+  letter-spacing: 0.02em;
+  border-radius: 4px;
+  background: rgba(8, 10, 14, 0.45);
 }
 
 .trail-intro-stage {
