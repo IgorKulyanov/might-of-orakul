@@ -2071,6 +2071,9 @@ button {
   object-fit: contain;
   image-rendering: auto;
   pointer-events: none;
+  background: transparent;
+  /* на случай остатков тёмного — не рисуем чёрный квадрат */
+  mix-blend-mode: screen;
 }
 .missile-magic-glow {
   position: absolute;
