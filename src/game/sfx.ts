@@ -248,8 +248,9 @@ export const SFX_ATTACK_URL = `/sfx/${encodeURIComponent("атака.wav")}`;
 export const SFX_MAGE_BOLT_URL = "/sfx/mage-bolt.mp3";
 const SFX_MAGE_BOLT_URL_LEGACY = `/sfx/${encodeURIComponent("метнуть огонь.mp3")}`;
 
-/** Жрец тризны — удар. */
-export const SFX_FUNERAL_PRIEST_URL = "/sfx/funeral-priest.mp3";
+/** Жрец тризны — удар (жнец тризны1). */
+export const SFX_FUNERAL_PRIEST_URL = "/sfx/funeral-priest.wav";
+const SFX_FUNERAL_PRIEST_URL_LEGACY = "/sfx/funeral-priest.mp3";
 
 /** Выстрел из лука/арбалета. */
 export const SFX_ARROW_URL = "/sfx/arrow.mp3";
@@ -828,9 +829,20 @@ export function sfxMageBolt(): void {
   });
 }
 
-/** Жрец тризны: тише и медленнее — иначе орёт как базука. */
+/** Жрец тризны: трек «жнец тризны1», без орёжа. */
 export function sfxFuneralPriest(): void {
-  playSampleOrFallback(SFX_FUNERAL_PRIEST_URL, 0.32, () => sfxMageBolt(), 0.55);
+  playSampleOrFallback(
+    SFX_FUNERAL_PRIEST_URL,
+    0.4,
+    () =>
+      playSampleOrFallback(
+        SFX_FUNERAL_PRIEST_URL_LEGACY,
+        0.32,
+        () => sfxMageBolt(),
+        0.55,
+      ),
+    0.7,
+  );
 }
 
 export function isMageBoltCard(cardId: string | undefined): boolean {
