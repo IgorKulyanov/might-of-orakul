@@ -612,11 +612,13 @@ function playSampleOrFallback(
   url: string,
   gain: number,
   fallback: () => void,
+  playbackRate?: number,
 ): void {
   unlockSfx();
+  const opts = { gain, playbackRate };
   const cached = sampleCache.get(url);
   if (cached) {
-    playSample(url, { gain });
+    playSample(url, opts);
     return;
   }
   if (cached === null) {
@@ -624,7 +626,7 @@ function playSampleOrFallback(
     return;
   }
   void loadSample(url).then((buf) => {
-    if (buf) playSample(url, { gain });
+    if (buf) playSample(url, opts);
     else fallback();
   });
 }
@@ -826,9 +828,9 @@ export function sfxMageBolt(): void {
   });
 }
 
-/** Жрец тризны: public/sfx/funeral-priest.mp3 */
+/** Жрец тризны: public/sfx/funeral-priest.mp3 (чуть медленнее оригинал). */
 export function sfxFuneralPriest(): void {
-  playSampleOrFallback(SFX_FUNERAL_PRIEST_URL, 0.9, () => sfxMageBolt());
+  playSampleOrFallback(SFX_FUNERAL_PRIEST_URL, 0.9, () => sfxMageBolt(), 0.72);
 }
 
 export function isMageBoltCard(cardId: string | undefined): boolean {

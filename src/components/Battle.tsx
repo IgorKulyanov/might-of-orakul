@@ -1174,13 +1174,6 @@ function BoardCard({
         glowColor ? { ["--summon" as string]: glowColor } : undefined
       }
     >
-      {impact === "magic" ? (
-        <span className="fx-magic-layer" aria-hidden>
-          <i />
-          <i />
-          <i />
-        </span>
-      ) : null}
       <CardView
         cardId={creature.cardId}
         board
@@ -3740,6 +3733,8 @@ export function Battle({
       return null;
     }
     if (fx.kind === "spell" && fx.vfx === "arrow") return null;
+    // Жрец тризны: только дуга в полёте, без «пузырей» магии на цели.
+    if (fx.kind === "lunge" && fx.cardId === "funeral_priest") return null;
 
     const kind = resolveImpactKind(fx);
     if (kind === "arrow") return null;
