@@ -1241,7 +1241,7 @@ function BoardCard({
           <i className="dot" />
           <i className="dot" />
         </span>
-      ) : spriteKind && impact !== "poison" ? (
+      ) : impact === "magic" ? null : spriteKind && impact !== "poison" ? (
         <FxSpriteBurst
           key={`${creature.uid}-${impact}-${spriteKind}`}
           kind={spriteKind}
@@ -3733,8 +3733,6 @@ export function Battle({
       return null;
     }
     if (fx.kind === "spell" && fx.vfx === "arrow") return null;
-    // Жрец тризны: только дуга в полёте, без «пузырей» магии на цели.
-    if (fx.kind === "lunge" && fx.cardId === "funeral_priest") return null;
 
     const kind = resolveImpactKind(fx);
     if (kind === "arrow") return null;
