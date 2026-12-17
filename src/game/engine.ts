@@ -185,6 +185,16 @@ function consumeOracleWaterDiscount(
     return;
   }
   caster.oracleWaterDiscount = false;
+  // Пассив «Скидка воде» — погасить иконку как у использованной активы.
+  if (!caster.oracleSkillUsed) caster.oracleSkillUsed = {};
+  const discountId = `${caster.faction}_discount`;
+  caster.oracleSkillUsed[discountId] = true;
+  for (const id of caster.oracleSkillLoadout ?? []) {
+    if (!id) continue;
+    if (id === "discount" || id.endsWith("_discount")) {
+      caster.oracleSkillUsed[id] = true;
+    }
+  }
   log.unshift(`${caster.name}: скидка воде (−1 маны воды)`);
 }
 
@@ -1037,7 +1047,9 @@ function tickEndOwnerEffects(p: PlayerState, log: string[]): void {
     }
     // Чистое небо / пыль: тик в конце хода жертвы — иначе 1 ход спадает до её атак.
     if (
-      (sp.kind === "mute_ranged" || sp.kind === "weaken") &&
+      (sp.kind === "mute_ranged" ||
+        sp.kind === "weaken" ||
+        sp.kind === "hand_blind") &&
       sp.turnsLeft != null
     ) {
       sp.turnsLeft -= 1;
@@ -3102,6 +3114,16 @@ function applySpellEffects(
         // «Нагадить в руку»: закрыть и перемешать руку врага на N его ходов.
         foe.hand = shuffle([...foe.hand]);
         foe.handBlindTurns = Math.max(foe.handBlindTurns ?? 0, eff.turns);
+        if (lingerMeta) {
+          pushBoardSpell(foe, {
+            cardId: lingerMeta.cardId,
+            turnsLeft: eff.turns,
+            targetSide: foe.id,
+            casterSide: caster.id,
+            kind: "hand_blind",
+            mode: "active",
+          });
+        }
         log.unshift(
           `${caster.name}: нагадил в руку — закрыта ${eff.turns} ход(а)`,
         );
@@ -3531,7 +3553,11 @@ function clearSpellEffectsOnBoard(
   sp: LingeringSpell,
 ): void {
   // Глобальные проклятия на стороне жертвы (без targetUid)
-  if (sp.kind === "mute_ranged" || sp.kind === "weaken") {
+  if (
+    sp.kind === "mute_ranged" ||
+    sp.kind === "weaken" ||
+    sp.kind === "hand_blind"
+  ) {
     const victim =
       sp.targetSide === "you"
         ? state.you
@@ -3541,6 +3567,7 @@ function clearSpellEffectsOnBoard(
     if (victim) {
       if (sp.kind === "mute_ranged") victim.muteRangedTurns = 0;
       if (sp.kind === "weaken") victim.weakenDamageTurns = 0;
+      if (sp.kind === "hand_blind") victim.handBlindTurns = 0;
     }
     return;
   }

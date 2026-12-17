@@ -1919,6 +1919,9 @@
           "turns": 1
         }
       ],
+      "spellLinger": {
+        "turns": 1
+      },
       "priceGold": 136,
       "unitLevel": 2,
       "priceDiamonds": 5

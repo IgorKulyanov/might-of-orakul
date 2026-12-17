@@ -255,7 +255,8 @@ export type LingeringSpell = {
     | "fear"
     | "weaken"
     | "mute_ranged"
-    | "sniper";
+    | "sniper"
+    | "hand_blind";
   /** active = работает; echo = след удара, снимется в конце хода */
   mode: "active" | "echo";
 };
