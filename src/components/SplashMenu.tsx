@@ -14,15 +14,18 @@ import {
   setSfxMuted,
   setSfxVolume,
   startMenuMusic,
+  stopMenuMusic,
   unlockSfx,
 } from "../game/sfx";
 import type { OwnedState } from "../game/types";
 import { GameIcon } from "./GameIcon";
 
+/** Горизонтальный ролик заставки (звук в файле). */
+export const SPLASH_INTRO_VIDEO = "/splash/splash-intro.mp4?v=1";
+
 /**
- * Заставка + слайды (ASCII в путях).
- * Первый кадр — школы по кругу (оригинал). Новая «колонки» лежит в архиве:
- * /archive/splash-elements-desktop.jpg
+ * Запасные слайды, если видео не загрузилось.
+ * Первый кадр — школы по кругу.
  */
 const SPLASH_SLIDES = [
   "/splash-elements-v2.jpg?v=7",
@@ -103,14 +106,45 @@ export function SplashMenu({
   const [sfxOff, setSfxOff] = useState(() => isSfxMuted());
   const [musicVol, setMusicVol] = useState(() => getMusicVolume());
   const [sfxVol, setSfxVol] = useState(() => getSfxVolume());
+  const [videoOk, setVideoOk] = useState(true);
   const settingsRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  // Видео заставки вместо фоновой музыки меню.
+  useEffect(() => {
+    stopMenuMusic();
+    const v = videoRef.current;
+    if (!v) return;
+    v.muted = musicOff;
+    v.volume = Math.max(0, Math.min(1, musicVol));
+    const tryPlay = () => {
+      void v.play().catch(() => {
+        /* автоплей без жеста — оставим mute и попробуем */
+        v.muted = true;
+        void v.play().catch(() => setVideoOk(false));
+      });
+    };
+    tryPlay();
+    return () => {
+      v.pause();
+    };
+  }, []);
 
   useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.muted = musicOff;
+    v.volume = Math.max(0, Math.min(1, musicVol));
+    if (!musicOff && v.paused) void v.play().catch(() => undefined);
+  }, [musicOff, musicVol]);
+
+  useEffect(() => {
+    if (videoOk) return;
     const id = window.setInterval(() => {
       setIndex((i) => (i + 1) % SPLASH_SLIDES.length);
     }, SLIDE_MS);
     return () => window.clearInterval(id);
-  }, []);
+  }, [videoOk]);
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -155,13 +189,28 @@ export function SplashMenu({
   return (
     <div className="splash">
       <div className="splash-stage" aria-hidden>
-        {SPLASH_SLIDES.map((src, i) => (
-          <div
-            key={src}
-            className={`splash-slide is-portrait ${i === index ? "is-on" : ""}`}
-            style={{ backgroundImage: `url("${src}")` }}
+        {videoOk ? (
+          <video
+            ref={videoRef}
+            className="splash-video"
+            src={SPLASH_INTRO_VIDEO}
+            playsInline
+            loop
+            preload="auto"
+            onError={() => {
+              setVideoOk(false);
+              void startMenuMusic();
+            }}
           />
-        ))}
+        ) : (
+          SPLASH_SLIDES.map((src, i) => (
+            <div
+              key={src}
+              className={`splash-slide is-portrait ${i === index ? "is-on" : ""}`}
+              style={{ backgroundImage: `url("${src}")` }}
+            />
+          ))
+        )}
         <div className="splash-veil" />
         <div className="splash-embers" />
       </div>
@@ -228,7 +277,16 @@ export function SplashMenu({
                     setMusicMuted(next);
                     if (!next) {
                       unlockSfx();
-                      void startMenuMusic();
+                      const vid = videoRef.current;
+                      if (vid && videoOk) {
+                        vid.muted = false;
+                        void vid.play().catch(() => undefined);
+                      } else {
+                        void startMenuMusic();
+                      }
+                    } else {
+                      const vid = videoRef.current;
+                      if (vid) vid.muted = true;
                     }
                   }}
                 >
@@ -253,7 +311,13 @@ export function SplashMenu({
                       setMusicOff(false);
                       setMusicMuted(false);
                       unlockSfx();
-                      void startMenuMusic();
+                      const vid = videoRef.current;
+                      if (vid && videoOk) {
+                        vid.muted = false;
+                        void vid.play().catch(() => undefined);
+                      } else {
+                        void startMenuMusic();
+                      }
                     }
                   }}
                 />

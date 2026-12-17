@@ -224,6 +224,26 @@ button {
     url("/splash-elements-v2.jpg?v=7") center center / contain no-repeat;
 }
 
+/* Горизонтальный ролик заставки */
+.splash-video {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
+  background: #07090f;
+  pointer-events: none;
+}
+
+/* На широком мониторе — ролик целиком, поля тёмные */
+@media (min-aspect-ratio: 16/10) {
+  .splash-video {
+    object-fit: contain;
+  }
+}
+
 .splash-slide {
   position: absolute;
   inset: 0;
