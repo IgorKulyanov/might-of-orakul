@@ -828,9 +828,9 @@ export function sfxMageBolt(): void {
   });
 }
 
-/** Жрец тризны: public/sfx/funeral-priest.mp3 (чуть медленнее оригинал). */
+/** Жрец тризны: тише и медленнее — иначе орёт как базука. */
 export function sfxFuneralPriest(): void {
-  playSampleOrFallback(SFX_FUNERAL_PRIEST_URL, 0.9, () => sfxMageBolt(), 0.72);
+  playSampleOrFallback(SFX_FUNERAL_PRIEST_URL, 0.32, () => sfxMageBolt(), 0.55);
 }
 
 export function isMageBoltCard(cardId: string | undefined): boolean {
