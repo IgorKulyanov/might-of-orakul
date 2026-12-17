@@ -248,6 +248,9 @@ export const SFX_ATTACK_URL = `/sfx/${encodeURIComponent("атака.wav")}`;
 export const SFX_MAGE_BOLT_URL = "/sfx/mage-bolt.mp3";
 const SFX_MAGE_BOLT_URL_LEGACY = `/sfx/${encodeURIComponent("метнуть огонь.mp3")}`;
 
+/** Жрец тризны — удар. */
+export const SFX_FUNERAL_PRIEST_URL = "/sfx/funeral-priest.mp3";
+
 /** Выстрел из лука/арбалета. */
 export const SFX_ARROW_URL = "/sfx/arrow.mp3";
 const SFX_ARROW_URL_LEGACY = `/sfx/${encodeURIComponent("стрела.mp3")}`;
@@ -278,6 +281,7 @@ const OFFENSIVE_SPELL_EFFECTS = new Set<SpellEffect["type"]>([
   "bounce_enemy_hand",
   "discard_enemy_hand",
   "reveal_enemy_hand",
+  "blind_enemy_hand",
   "break_enemy_spell",
   "break_all_enemy_spells",
   "traitor",
@@ -822,8 +826,14 @@ export function sfxMageBolt(): void {
   });
 }
 
+/** Жрец тризны: public/sfx/funeral-priest.mp3 */
+export function sfxFuneralPriest(): void {
+  playSampleOrFallback(SFX_FUNERAL_PRIEST_URL, 0.9, () => sfxMageBolt());
+}
+
 export function isMageBoltCard(cardId: string | undefined): boolean {
   if (!cardId) return false;
+  if (cardId === "funeral_priest") return false;
   const shot = rangedShotStyle(cardId);
   return shot != null && shot !== "arrow" && shot !== "sling";
 }
@@ -1270,7 +1280,8 @@ export function playActionSfx(fx: BattleFx, _before?: BattleState): void {
   }
   if (fx.kind === "lunge") {
     const motion = fx.motion;
-    if (motion === "bolt" || isMageBoltCard(fx.cardId)) sfxMageBolt();
+    if (fx.cardId === "funeral_priest") sfxFuneralPriest();
+    else if (motion === "bolt" || isMageBoltCard(fx.cardId)) sfxMageBolt();
     else if (motion === "ranged" || isArrowCard(fx.cardId)) sfxArrow();
     else sfxAttack();
     if (fx.hitHero) setTimeout(() => sfxHitHero(), 90);
