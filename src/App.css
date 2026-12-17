@@ -224,26 +224,6 @@ button {
     url("/splash-elements-v2.jpg?v=7") center center / contain no-repeat;
 }
 
-/* Горизонтальный ролик заставки */
-.splash-video {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center center;
-  background: #07090f;
-  pointer-events: none;
-}
-
-/* На широком мониторе — ролик целиком, поля тёмные */
-@media (min-aspect-ratio: 16/10) {
-  .splash-video {
-    object-fit: contain;
-  }
-}
-
 .splash-slide {
   position: absolute;
   inset: 0;
@@ -8965,7 +8945,7 @@ html.is-hand-dragging .oracle-folio {
   position: relative;
 }
 
-/* Пролог после ника (логин → ник → пролог → путь). */
+/* Пролог после ника (логин → ник → ролик → путь). */
 .prologue-screen {
   position: relative;
   min-height: 100vh;
@@ -8974,6 +8954,45 @@ html.is-hand-dragging .oracle-folio {
     radial-gradient(ellipse 80% 60% at 50% 20%, #2a2218 0%, transparent 55%),
     linear-gradient(165deg, #0c0e14 0%, #16120e 45%, #0a0c12 100%);
   color: #f0e6d4;
+}
+
+.prologue-video-screen {
+  background: #05070c;
+  overflow: hidden;
+}
+
+.prologue-video {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center center;
+  background: #05070c;
+}
+
+.prologue-tap-play {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  background: rgba(5, 7, 12, 0.55);
+  color: #f0e6d4;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.prologue-tap-label {
+  font-size: clamp(1.15rem, 4vw, 1.6rem);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.85rem 1.4rem;
+  border: 1px solid rgba(240, 230, 212, 0.35);
+  background: rgba(12, 14, 20, 0.72);
 }
 
 .prologue-top {

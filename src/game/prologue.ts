@@ -1,10 +1,14 @@
 /** Пролог после ника: один раз автоматически, пересмотр по желанию. */
 
+/** Лор-ролик перед входом (не фон меню). */
+export const PROLOGUE_VIDEO = "/splash/splash-intro.mp4?v=2";
+
 /** Fallback, если localStorage недоступен / setItem упал. */
 const seenMemory = new Set<string>();
 
+/** v2 — видео-лор; старый текстовый пролог не считается «уже видели». */
 function prologueKey(login: string): string {
-  return `orakul-prologue-seen:${login.trim().toLowerCase()}`;
+  return `orakul-prologue-seen:v2:${login.trim().toLowerCase()}`;
 }
 
 export function hasSeenPrologue(login: string): boolean {
