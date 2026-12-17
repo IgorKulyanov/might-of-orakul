@@ -394,7 +394,7 @@ function missileFlightMs(fx: BattleFx): number {
   if (fx.kind === "spell" && fx.vfx === "burn") return 720;
   if (fx.kind === "lunge") {
     // Жрец тризны: дуга летит заметно медленнее обычного болта.
-    if (fx.cardId === "funeral_priest") return 720;
+    if (fx.cardId === "funeral_priest") return 1100;
     const motion = fx.motion ?? "melee";
     if (motion === "bolt" && (fx.vfx === "burn" || fx.cardId && ["fire_gopnik", "inferno", "flamethrower", "fire_dragon"].includes(fx.cardId))) {
       return 700;
@@ -463,7 +463,7 @@ function BattleMissile({
     const id = window.setInterval(() => {
       i = (i + 1) % MAGIC_ARC_FRAMES.length;
       setArcFrame(i);
-    }, 60);
+    }, 95);
     return () => window.clearInterval(id);
   }, [kind]);
 
@@ -661,7 +661,7 @@ function BattleMissile({
 
       // Аркана B (жрец тризны): спрайт без поворота — вспышка, не «палка».
       if (kind === "arc") {
-        const duration = reduce ? 200 : 720;
+        const duration = reduce ? 280 : 1100;
         other = el.animate(
           [
             {

@@ -2591,7 +2591,7 @@ button {
 /* —— Магия на карте —— */
 .board-card-wrap.is-magic-burn {
   z-index: 8;
-  animation: magic-card-pulse 0.75s ease;
+  animation: magic-card-pulse 1.45s ease;
 }
 .fx-magic-layer {
   position: absolute;
