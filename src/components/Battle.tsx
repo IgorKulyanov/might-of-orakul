@@ -393,6 +393,8 @@ function missileFlightMs(fx: BattleFx): number {
   }
   if (fx.kind === "spell" && fx.vfx === "burn") return 720;
   if (fx.kind === "lunge") {
+    // Жрец тризны: дуга летит заметно медленнее обычного болта.
+    if (fx.cardId === "funeral_priest") return 720;
     const motion = fx.motion ?? "melee";
     if (motion === "bolt" && (fx.vfx === "burn" || fx.cardId && ["fire_gopnik", "inferno", "flamethrower", "fire_dragon"].includes(fx.cardId))) {
       return 700;
@@ -461,7 +463,7 @@ function BattleMissile({
     const id = window.setInterval(() => {
       i = (i + 1) % MAGIC_ARC_FRAMES.length;
       setArcFrame(i);
-    }, 45);
+    }, 70);
     return () => window.clearInterval(id);
   }, [kind]);
 
@@ -657,9 +659,9 @@ function BattleMissile({
         return;
       }
 
-      // PNG-дуга (жрец тризны): короткая вспышка вдоль линии удара.
+      // PNG-дуга (жрец тризны): медленнее обычного болта, чтобы дугу было видно.
       if (kind === "arc") {
-        const duration = reduce ? 160 : 380;
+        const duration = reduce ? 200 : 720;
         other = el.animate(
           [
             {
@@ -669,12 +671,12 @@ function BattleMissile({
             {
               transform: `translate(${from.x}px, ${from.y}px) rotate(${angle}deg) scale(1)`,
               opacity: 1,
-              offset: 0.08,
+              offset: 0.1,
             },
             {
               transform: `translate(${to.x}px, ${to.y}px) rotate(${angle}deg) scale(1.15)`,
               opacity: 1,
-              offset: 0.88,
+              offset: 0.9,
             },
             {
               transform: `translate(${to.x}px, ${to.y}px) rotate(${angle}deg) scale(0.7)`,
@@ -683,7 +685,7 @@ function BattleMissile({
           ],
           {
             duration,
-            easing: "cubic-bezier(0.15, 0.7, 0.2, 1)",
+            easing: "cubic-bezier(0.22, 0.55, 0.28, 1)",
             fill: "forwards",
           },
         );
