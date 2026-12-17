@@ -7418,7 +7418,7 @@ html.is-hand-dragging .oracle-folio {
 .auth-portal-title {
   position: absolute;
   left: 50%;
-  top: 34%;
+  top: calc(34% + 2.2cm);
   transform: translate(-50%, -50%);
   z-index: 1;
   width: min(92vw, 28rem);
