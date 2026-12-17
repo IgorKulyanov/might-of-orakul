@@ -223,13 +223,6 @@ export function AuthScreen({
               ? "Код с почты"
               : "Регистрация"}
         </h1>
-        <p className="hint">
-          {mode === "verify"
-            ? `Введи 6 цифр из письма${maskedEmail ? ` (${maskedEmail})` : ""}.`
-            : mode === "register"
-              ? "Почта и пароль. Ник оракула выберешь после входа. Два человека на одном ПК — у каждого своя почта."
-              : "Вход по почте. Старые аккаунты без почты — прежним логином. Ник оракула — не здесь."}
-        </p>
         <form className="auth-form" onSubmit={submit}>
           {mode !== "verify" && (
             <label>
@@ -314,19 +307,6 @@ export function AuthScreen({
                 </a>
               </span>
             </label>
-          )}
-          {mode === "login" && (
-            <p className="hint auth-terms-hint">
-              Входя, вы принимаете{" "}
-              <a
-                href={USER_AGREEMENT_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                соглашение
-              </a>
-              .
-            </p>
           )}
           {hint && <p className="hint">{hint}</p>}
           {error && <p className="auth-error">{error}</p>}
