@@ -21,7 +21,7 @@ import type { OwnedState } from "../game/types";
 import { GameIcon } from "./GameIcon";
 
 /** Горизонтальный ролик заставки (звук в файле). */
-export const SPLASH_INTRO_VIDEO = "/splash/splash-intro.mp4?v=1";
+export const SPLASH_INTRO_VIDEO = "/splash/splash-intro.mp4?v=2";
 
 /**
  * Запасные слайды, если видео не загрузилось.
