@@ -995,9 +995,9 @@ export function Collection({
             <section className="currency-panel shop-box-panel">
               <h2 className="currency-heading">Спецпредложения</h2>
               <p className="hint">
-                Покупка бокса: золото и алмазы — навсегда. Юнит —{" "}
-                <strong>аренда на срок</strong>. Срок вышел → аренда
-                кончилась (из колоды уходит). Осколки по карте не сгорают.
+                Юнит <strong>навсегда</strong> заявленного уровня + золото и
+                алмазы. Осколки и прокачка не сгорают. Если карта уже есть — в
+                колоде двух одинаковых быть не может, придут только валюта.
               </p>
               <div className="pack-grid shop-box-grid">
                 {shopBoxes.map((box) => {
@@ -1014,8 +1014,9 @@ export function Collection({
                   }
                   const lootTier = shopLootTierByRub(box.priceRub);
                   const lootArt = shopLootArtUrl(lootTier);
-                  const exp = rentalExpiresAt(owned, box.cardId);
-                  const renting = hasActiveRental(owned, box.cardId);
+                  const alreadyOwn =
+                    (owned.collection?.[box.cardId] ?? 0) > 0 ||
+                    (owned.unlocked ?? []).includes(box.cardId);
                   return (
                     <button
                       key={box.id}
@@ -1034,7 +1035,7 @@ export function Collection({
                         );
                         if (warn && !window.confirm(warn)) return;
                         const ok = window.confirm(
-                          `Купить «${box.title}»?\n\nАренда: ${cardName} на ${box.rentalDays} дн.\n+${goldText(box.gold)} +${diamondText(box.diamonds)}\nЦена: ₽${box.priceRub}\n\nОткроется ЮKassa.`,
+                          `Купить «${box.title}»?\n\nКарта: ${cardName} · ${unitLevel} ур. навсегда\n+${goldText(box.gold)} +${diamondText(box.diamonds)}\nЦена: ₽${box.priceRub}\n\nОткроется ЮKassa.`,
                         );
                         if (!ok) return;
                         setPayBusy(box.id);
@@ -1086,7 +1087,8 @@ export function Collection({
                       </span>
                       <strong className="shop-box-title">{box.title}</strong>
                       <span className="shop-box-rent">
-                        Аренда {box.rentalDays} дн. · {cardName}
+                        {cardName} · {unitLevel} ур.
+                        {alreadyOwn ? " · уже есть" : " · навсегда"}
                       </span>
                       <span className="shop-box-loot-line inline-icos">
                         +{box.gold} <GameIcon name="gold" size={16} />{" "}
@@ -1094,11 +1096,6 @@ export function Collection({
                         <GameIcon name="diamond" size={16} />
                       </span>
                       <em className="shop-box-price">₽{box.priceRub}</em>
-                      {renting && exp != null && (
-                        <span className="shop-box-left">
-                          Аренда ещё {formatRentalLeft(exp)}
-                        </span>
-                      )}
                     </button>
                   );
                 })}

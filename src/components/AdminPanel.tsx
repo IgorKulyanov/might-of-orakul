@@ -94,10 +94,9 @@ const emptyBoxForm = (): Partial<ShopBoxDto> & {
   id: "",
   title: "",
   cardId: "orc",
-  gold: 800,
-  diamonds: 30,
-  priceRub: 99,
-  rentalDays: 7,
+  gold: 700,
+  diamonds: 35,
+  priceRub: 149,
   enabled: true,
   sort: 10,
 });
@@ -597,10 +596,11 @@ export function AdminPanel({ open, onClose }: Props) {
             </section>
 
             <section className="admin-section">
-              <h3>Спец-боксы магазина (аренда)</h3>
+              <h3>Спец-боксы магазина</h3>
               <p className="community-hint">
-                Покупка бокса: золото и алмазы навсегда, юнит — аренда на срок.
-                Срок вышел → аренда кончилась, осколки игрока не трогаем.
+                Юнит навсегда (ур. из каталога) + золото и алмазы. Осколки и
+                прокачка не сбрасываются. Если карта уже есть — только валюта
+                (в колоде двух одинаковых быть не может).
               </p>
               <div className="admin-box-list">
                 {shopBoxes.map((b) => (
@@ -611,8 +611,7 @@ export function AdminPanel({ open, onClose }: Props) {
                         {b.title}
                       </strong>
                       <span>
-                        {b.cardId} · {b.rentalDays}д · {b.gold}🪙 · {b.diamonds}💎
-                        · ₽{b.priceRub}
+                        {b.cardId} · {b.gold}🪙 · {b.diamonds}💎 · ₽{b.priceRub}
                       </span>
                     </div>
                     <div className="admin-row">
@@ -628,7 +627,6 @@ export function AdminPanel({ open, onClose }: Props) {
                             gold: b.gold,
                             diamonds: b.diamonds,
                             priceRub: b.priceRub,
-                            rentalDays: b.rentalDays,
                             enabled: b.enabled,
                             sort: b.sort,
                           })
@@ -731,24 +729,11 @@ export function AdminPanel({ open, onClose }: Props) {
                   Цена ₽
                   <input
                     type="number"
-                    value={boxForm.priceRub ?? 99}
+                    value={boxForm.priceRub ?? 149}
                     onChange={(e) =>
                       setBoxForm((f) => ({
                         ...f,
                         priceRub: Math.floor(Number(e.target.value) || 0),
-                      }))
-                    }
-                  />
-                </label>
-                <label>
-                  Аренда, дней
-                  <input
-                    type="number"
-                    value={boxForm.rentalDays ?? 7}
-                    onChange={(e) =>
-                      setBoxForm((f) => ({
-                        ...f,
-                        rentalDays: Math.floor(Number(e.target.value) || 1),
                       }))
                     }
                   />

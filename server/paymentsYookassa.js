@@ -186,7 +186,7 @@ export function mountPaymentRoutes(app, deps) {
         const packId = String(req.body?.packId || "").trim();
         const boxId = String(req.body?.boxId || "").trim();
 
-        /** @type {{ kind: 'pack'|'box', id: string, title: string, diamonds: number, gold: number, amountRub: number, cardId?: string, rentalDays?: number }} */
+        /** @type {{ kind: 'pack'|'box', id: string, title: string, diamonds: number, gold: number, amountRub: number, cardId?: string }} */
         let offer = null;
         if (boxId) {
           const box = await withDb((db) => getShopBox(db, boxId));
@@ -202,7 +202,6 @@ export function mountPaymentRoutes(app, deps) {
             gold: box.gold,
             amountRub: box.priceRub,
             cardId: box.cardId,
-            rentalDays: box.rentalDays,
           };
         } else {
           const pack = DIAMOND_PACKS_SERVER[packId];
@@ -224,7 +223,7 @@ export function mountPaymentRoutes(app, deps) {
         const value = offer.amountRub.toFixed(2);
         const desc =
           offer.kind === "box"
-            ? `Might of Orakul: бокс «${offer.title}» (аренда ${offer.rentalDays}д)`
+            ? `Might of Orakul: бокс «${offer.title}» (карта навсегда)`
             : `Might of Orakul: ${offer.title} (${offer.diamonds}💎)`;
         const payload = {
           amount: { value, currency: "RUB" },
@@ -299,7 +298,6 @@ export function mountPaymentRoutes(app, deps) {
           diamonds: offer.diamonds,
           gold: offer.gold,
           cardId: offer.cardId || "",
-          rentalDays: offer.rentalDays || 0,
           amountRub: offer.amountRub,
           status: "pending",
           createdAt: new Date().toISOString(),
@@ -521,7 +519,7 @@ async function fulfillOrder(orderId, payment, deps) {
       const out = grantShopBoxPurchase(user.owned, box);
       user.owned = out.owned;
       console.log(
-        `[pay] BOX ${orderId} ${row.login} +${box.gold}🪙 +${box.diamonds}💎 rental=${out.rented} ${box.cardId}`,
+        `[pay] BOX ${orderId} ${row.login} +${box.gold}🪙 +${box.diamonds}💎 card=${out.granted ? "granted" : out.reason} ${box.cardId}`,
       );
     } else {
       const pending = user.pendingGrants || {

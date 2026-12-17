@@ -681,7 +681,8 @@ export type ShopBoxDto = {
   gold: number;
   diamonds: number;
   priceRub: number;
-  rentalDays: number;
+  /** Устарело: аренды нет, всегда 0. */
+  rentalDays?: number;
   enabled: boolean;
   sort: number;
 };

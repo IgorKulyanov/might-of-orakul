@@ -83,22 +83,14 @@ export function formatRentalLeft(expiresAt: number, now = Date.now()): string {
 export function shopBoxOwnWarn(
   owned: OwnedState,
   cardId: string,
-  boxUnitLevelHint?: number,
+  _boxUnitLevelHint?: number,
 ): string | null {
   const have = permanentCopies(owned, cardId);
   if (have <= 0) {
     if (hasActiveRental(owned, cardId)) {
-      return "Этот юнит уже в аренде. Покупка продлит срок и даст золото с алмазами. Купить?";
+      return "Этот юнит сейчас в старой аренде. Покупка сделает его вашим навсегда (осколки и прокачка сохранятся) и даст золото с алмазами. Купить?";
     }
     return null;
   }
-  const myLv = Math.floor(Number(owned.cardUpgrades?.[cardId]) || 1);
-  const boxLv = Math.max(1, Math.floor(Number(boxUnitLevelHint) || 1));
-  if (myLv > boxLv) {
-    return "У вас этот юнит выше уровнем. Аренда не даст вторую карту в бой и не даст осколки — только золото и алмазы. Купить?";
-  }
-  if (myLv < boxLv) {
-    return "У вас этот юнит ниже уровнем. Аренда не поднимет уровень, второй в бой не встанет и осколков не даст — только золото и алмазы. Купить?";
-  }
-  return "У вас уже есть этот юнит. Вторая копия в бой не встанет — только золото и алмазы из бокса. Купить?";
+  return "У вас уже есть эта карта. В колоде не может быть двух одинаковых — вторая копия не встанет. Осколки и прокачка сохранятся, из бокса придут только золото и алмазы. Купить?";
 }

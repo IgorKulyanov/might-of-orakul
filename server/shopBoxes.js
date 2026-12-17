@@ -1,19 +1,21 @@
 /**
- * Спец-боксы магазина: 1 юнит в аренду + золото/алмазы навсегда.
+ * Спец-боксы магазина: юнит навсегда + золото/алмазы.
  * Каталог правится из админки (db.shopBoxes).
  */
 import crypto from "node:crypto";
 
-/** Стартовые 3 бокса — админ потом меняет как хочет. */
+/**
+ * Цены с запасом за «навсегда» (не аренда).
+ * Ориентир пакетов алмазов: ₽99→60💎, ₽249→180💎, ₽599→500💎.
+ */
 const DEFAULT_BOXES = [
   {
     id: "box_hook",
     title: "Крюк",
     cardId: "orc",
-    gold: 800,
-    diamonds: 30,
-    priceRub: 99,
-    rentalDays: 7,
+    gold: 700,
+    diamonds: 35,
+    priceRub: 149,
     enabled: true,
     sort: 10,
   },
@@ -21,10 +23,9 @@ const DEFAULT_BOXES = [
     id: "box_hit",
     title: "Хит",
     cardId: "troll",
-    gold: 1500,
-    diamonds: 60,
-    priceRub: 249,
-    rentalDays: 14,
+    gold: 1400,
+    diamonds: 80,
+    priceRub: 349,
     enabled: true,
     sort: 20,
   },
@@ -32,10 +33,9 @@ const DEFAULT_BOXES = [
     id: "box_vault",
     title: "Казна",
     cardId: "scorpicora",
-    gold: 3000,
-    diamonds: 150,
-    priceRub: 599,
-    rentalDays: 30,
+    gold: 2800,
+    diamonds: 160,
+    priceRub: 699,
     enabled: true,
     sort: 30,
   },
@@ -61,6 +61,24 @@ function newBoxId() {
 export function ensureShopBoxes(db) {
   if (!Array.isArray(db.shopBoxes) || db.shopBoxes.length === 0) {
     db.shopBoxes = DEFAULT_BOXES.map((b) => ({ ...b }));
+  }
+  // Разово: старые боксы с арендой → актуальные цены «навсегда».
+  if (!db.shopBoxesPermanentV1) {
+    const byId = Object.fromEntries(DEFAULT_BOXES.map((b) => [b.id, b]));
+    db.shopBoxes = (db.shopBoxes || []).map((raw) => {
+      const id = String(raw?.id || "");
+      if (byId[id]) return { ...byId[id] };
+      const n = normalizeBox(raw);
+      if (n.error) return raw;
+      const { rentalDays: _drop, ...rest } = n;
+      return rest;
+    });
+    for (const b of DEFAULT_BOXES) {
+      if (!db.shopBoxes.some((x) => x && x.id === b.id)) {
+        db.shopBoxes.push({ ...b });
+      }
+    }
+    db.shopBoxesPermanentV1 = true;
   }
   return db.shopBoxes;
 }
@@ -91,7 +109,8 @@ export function normalizeBox(raw, { partial = false } = {}) {
     gold: clampInt(src.gold, 0, 100_000),
     diamonds: clampInt(src.diamonds, 0, 10_000),
     priceRub: clampInt(src.priceRub, 1, 100_000),
-    rentalDays: clampInt(src.rentalDays, 1, 365),
+    /** @deprecated аренды больше нет — поле игнорим, оставляем 0 для старых клиентов */
+    rentalDays: 0,
     enabled: src.enabled !== false,
     sort: clampInt(src.sort, 0, 10_000),
   };
@@ -165,7 +184,7 @@ export function permanentCopies(owned, cardId) {
 }
 
 /**
- * Снять истёкшую аренду: юнит из колод убрать, осколки/апгрейды не трогать.
+ * Снять истёкшую аренду (старые покупки): юнит из колод убрать.
  * @param {any} owned
  */
 export function expireCardRentals(owned) {
@@ -203,9 +222,11 @@ export function expireCardRentals(owned) {
 }
 
 /**
- * Выдать покупку бокса: 🪙+💎 навсегда, юнит в аренду (если нет постоянной копии).
+ * Выдать покупку бокса: 🪙+💎 и юнит в коллекцию навсегда (1 копия).
+ * Осколки (cardShards) и уже накопленная прокачка (cardUpgrades) не трогаем;
+ * если прокачки ещё нет — карта появляется с ур.1.
  * @param {any} owned
- * @param {{ cardId: string, gold: number, diamonds: number, rentalDays: number }} box
+ * @param {{ cardId: string, gold: number, diamonds: number }} box
  */
 export function grantShopBoxPurchase(owned, box) {
   if (!owned || typeof owned !== "object") {
@@ -220,6 +241,8 @@ export function grantShopBoxPurchase(owned, box) {
       level: 1,
       xp: 0,
       cardRentals: {},
+      cardShards: {},
+      cardUpgrades: {},
     };
   }
   expireCardRentals(owned);
@@ -235,21 +258,46 @@ export function grantShopBoxPurchase(owned, box) {
   );
 
   const cardId = String(box.cardId || "").slice(0, 64);
-  const days = Math.max(1, Math.floor(Number(box.rentalDays) || 1));
-  if (!cardId) return { owned, rented: false, reason: "no_card" };
+  if (!cardId) return { owned, granted: false, reason: "no_card" };
 
-  // Постоянный владелец: только валюта, аренду не вешаем.
-  if (permanentCopies(owned, cardId) > 0) {
-    return { owned, rented: false, reason: "already_owned" };
+  // Снять старую аренду этой карты — теперь постоянная (или уже была).
+  if (owned.cardRentals && typeof owned.cardRentals === "object") {
+    const rentals = { ...owned.cardRentals };
+    delete rentals[cardId];
+    owned.cardRentals = rentals;
   }
 
-  const rentals =
-    owned.cardRentals && typeof owned.cardRentals === "object"
-      ? { ...owned.cardRentals }
+  // Уже есть постоянная копия: только валюта. Осколки/ур. не сбрасываем.
+  if (permanentCopies(owned, cardId) > 0) {
+    return { owned, granted: false, reason: "already_owned" };
+  }
+
+  const unlocked = new Set(
+    Array.isArray(owned.unlocked) ? owned.unlocked : [],
+  );
+  const purchased = new Set(
+    Array.isArray(owned.purchased) ? owned.purchased : [],
+  );
+  const collection =
+    owned.collection && typeof owned.collection === "object"
+      ? { ...owned.collection }
       : {};
-  const prev = Math.floor(Number(rentals[cardId]) || 0);
-  const base = Math.max(nowMs(), prev);
-  rentals[cardId] = base + days * 24 * 60 * 60 * 1000;
-  owned.cardRentals = rentals;
-  return { owned, rented: true, expiresAt: rentals[cardId] };
+  unlocked.add(cardId);
+  purchased.add(cardId);
+  // В колоде максимум 1 одинаковая карта.
+  collection[cardId] = 1;
+  owned.unlocked = [...unlocked].slice(0, 500);
+  owned.purchased = [...purchased].slice(0, 500);
+  owned.collection = collection;
+
+  // Прокачка: не понижаем и не затираем; без записи — ур.1. Осколки не трогаем.
+  const upgrades =
+    owned.cardUpgrades && typeof owned.cardUpgrades === "object"
+      ? { ...owned.cardUpgrades }
+      : {};
+  const prevLv = Math.floor(Number(upgrades[cardId]) || 0);
+  if (prevLv < 1) upgrades[cardId] = 1;
+  owned.cardUpgrades = upgrades;
+
+  return { owned, granted: true };
 }
