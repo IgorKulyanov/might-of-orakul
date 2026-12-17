@@ -7417,9 +7417,51 @@ html.is-hand-dragging .oracle-folio {
 
 .auth-screen .auth-card {
   margin: 0 auto 0.35rem;
-  width: min(420px, 100%);
-  background: rgba(10, 12, 20, 0.72);
-  backdrop-filter: blur(8px);
+  width: min(340px, 100%);
+  max-width: 340px;
+  padding: 0.85rem 1rem 1rem;
+  gap: 0.55rem;
+  background: rgba(8, 10, 18, 0.48);
+  backdrop-filter: blur(6px);
+  border-color: rgba(232, 210, 160, 0.22);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+
+.auth-screen .auth-card h1 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.auth-screen .splash-eyebrow {
+  margin: 0;
+  font-size: 0.72rem;
+  opacity: 0.85;
+}
+
+.auth-screen .auth-form {
+  gap: 0.45rem;
+}
+
+.auth-screen .auth-form label {
+  gap: 0.2rem;
+  font-size: 0.82rem;
+}
+
+.auth-screen .auth-form input {
+  padding: 0.45rem 0.55rem;
+  font-size: 0.95rem;
+}
+
+.auth-screen .auth-form .primary.large,
+.auth-screen .auth-form .ghost.large {
+  min-height: 2.35rem;
+  padding: 0.45rem 0.85rem;
+  font-size: 0.95rem;
+}
+
+.auth-screen .auth-card > .ghost {
+  font-size: 0.82rem;
+  padding: 0.25rem;
 }
 
 .school-trails-screen {
