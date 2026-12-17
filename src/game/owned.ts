@@ -62,6 +62,7 @@ import {
   neutralStarterDeck,
 } from "./starterDecks";
 import { GOLD_EXCHANGE_MAP, goldForDiamonds } from "./shop";
+import { anyLocalPrologueSeen } from "./prologue";
 import type { Faction, OwnedState } from "./types";
 
 export { tryUpgradeCard };
@@ -323,6 +324,7 @@ function withNeutralOnboardingDefaults(parsed: OwnedState): OwnedState {
       schoolTrailWins: parsed.schoolTrailWins,
       schoolTrailDrafts: parsed.schoolTrailDrafts,
       schoolTrailGrandRewardClaimed: parsed.schoolTrailGrandRewardClaimed,
+      prologueSeen: Boolean(parsed.prologueSeen),
       cardRentals: parsed.cardRentals,
     }),
   );
@@ -412,6 +414,7 @@ function withDefaults(parsed: OwnedState): OwnedState {
     schoolTrailWins: parsed.schoolTrailWins,
     schoolTrailDrafts: parsed.schoolTrailDrafts,
     schoolTrailGrandRewardClaimed: parsed.schoolTrailGrandRewardClaimed,
+    prologueSeen: Boolean(parsed.prologueSeen),
     cardRentals: parsed.cardRentals,
   });
   return expireCardRentals(
@@ -517,6 +520,9 @@ export function loadOwned(): OwnedState {
           return repaired;
         }
         const next = withDefaults(parsed);
+        if (!next.prologueSeen && anyLocalPrologueSeen()) {
+          next.prologueSeen = true;
+        }
         if (!localStorage.getItem(COPIES_FLAG)) {
           // Миграция на копии: стартовая колода школы + коллекция
           const faction =

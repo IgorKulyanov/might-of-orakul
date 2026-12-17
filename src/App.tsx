@@ -38,6 +38,8 @@ import {
   clearPrologueSeen,
   hasSeenPrologue,
   markPrologueSeen,
+  playerHasSeenPrologue,
+  withPrologueSeen,
 } from "./game/prologue";
 import { resetBattleTutorial } from "./game/battleTutorial";
 import {
@@ -536,6 +538,9 @@ function mergeOwnedFromServer(user: ApiUser): OwnedState {
               backup.schoolTrailGrandRewardClaimed ||
                 localRaw.schoolTrailGrandRewardClaimed,
             ),
+            prologueSeen: Boolean(
+              backup.prologueSeen || localRaw.prologueSeen,
+            ),
           }
         : localRaw;
   const serverOwned = user.owned;
@@ -609,6 +614,12 @@ function mergeOwnedFromServer(user: ApiUser): OwnedState {
         localOnboard.schoolTrailGrandRewardClaimed ||
           serverOwned?.schoolTrailGrandRewardClaimed,
       ),
+      prologueSeen: Boolean(
+        localOnboard.prologueSeen ||
+          serverOwned?.prologueSeen ||
+          (user.login && hasSeenPrologue(user.login)) ||
+          (user.displayName && hasSeenPrologue(user.displayName)),
+      ),
     };
     if (!trailOwned.homeFaction || hasSchoolTrailProgress(trailOwned)) {
       const next = !trailOwned.homeFaction
@@ -620,6 +631,7 @@ function mergeOwnedFromServer(user: ApiUser): OwnedState {
             schoolTrailDrafts: trailOwned.schoolTrailDrafts,
             schoolTrailGrandRewardClaimed:
               trailOwned.schoolTrailGrandRewardClaimed,
+            prologueSeen: trailOwned.prologueSeen,
           };
       saveOwned(next);
       if (user.login) backupOwnedForLogin(user.login, next);
@@ -772,6 +784,12 @@ function mergeOwnedFromServer(user: ApiUser): OwnedState {
     schoolTrailGrandRewardClaimed: Boolean(
       local.schoolTrailGrandRewardClaimed ||
         serverOwned?.schoolTrailGrandRewardClaimed,
+    ),
+    prologueSeen: Boolean(
+      local.prologueSeen ||
+        serverOwned?.prologueSeen ||
+        (user.login && hasSeenPrologue(user.login)) ||
+        (user.displayName && hasSeenPrologue(user.displayName)),
     ),
   };
   let next = homeFaction
@@ -1820,13 +1838,16 @@ export default function App() {
         /* offline */
       }
     })();
-    // Со школой — хаб. Искатель: пролог (если ещё не видел) или сразу путь.
-    // После «в тропы школ» — снова две заставки, потом карта.
+    // Со школой — хаб. Искатель: пролог один раз, потом сразу тропы.
+    // Админ «в тропы» сбрасывает флаг — снова ролик.
     if (u.pendingBackToTrails) {
       setScreen("prologue");
     } else if (u.owned?.homeFaction) {
       setScreen("menu");
-    } else if (u.displayName && !hasSeenPrologue(u.login || u.displayName)) {
+    } else if (
+      u.displayName &&
+      !playerHasSeenPrologue(u.login || u.displayName, u.owned as OwnedState)
+    ) {
       setScreen("prologue");
     } else {
       setScreen("school_trails");
@@ -1849,8 +1870,13 @@ export default function App() {
     const { user: me } = await apiUpdateMe(t, { displayName });
     updateCachedUser(me);
     setUser(me);
-    // Логин → ник → пролог → путь.
-    setScreen("prologue");
+    const key = me.login || displayName;
+    // Ролик только один раз после регистрации.
+    if (playerHasSeenPrologue(key, ownedRef.current)) {
+      setScreen("school_trails");
+    } else {
+      setScreen("prologue");
+    }
   };
 
   const finishPrologue = (login: string, after: "trails" | "menu") => {
@@ -1859,6 +1885,15 @@ export default function App() {
     markPrologueSeen(login);
     if (user?.login) markPrologueSeen(user.login);
     if (user?.displayName) markPrologueSeen(user.displayName);
+    const next = withPrologueSeen(ownedRef.current);
+    saveOwned(next);
+    setOwned(next);
+    ownedRef.current = next;
+    if (user?.login) backupOwnedForLogin(user.login, next);
+    const t = token ?? getToken();
+    if (t) {
+      void apiUpdateMe(t, { owned: next }).catch(() => undefined);
+    }
     setScreen(after === "menu" ? "menu" : "school_trails");
   };
 
@@ -2316,7 +2351,7 @@ export default function App() {
     return (
       <PrologueScreen
         displayName={displayName}
-        rewatch={!seeker || hasSeenPrologue(loginKey)}
+        rewatch={!seeker || playerHasSeenPrologue(loginKey, liveOwned)}
         onDone={() =>
           finishPrologue(loginKey, seeker ? "trails" : "menu")
         }
@@ -2329,7 +2364,7 @@ export default function App() {
   // (setScreen → тропы) гейт снова показывает пролог, если mark не закрепился.
   if (
     seeker &&
-    !hasSeenPrologue(loginKey) &&
+    !playerHasSeenPrologue(loginKey, liveOwned) &&
     screen !== "battle_school_trail" &&
     screen !== "trail_intro" &&
     screen !== "trail_finale" &&

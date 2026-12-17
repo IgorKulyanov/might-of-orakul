@@ -1,5 +1,7 @@
 /** Пролог после ника: один раз автоматически, пересмотр по желанию. */
 
+import type { OwnedState } from "./types";
+
 /** Лор-ролик перед входом (не фон меню). */
 export const PROLOGUE_VIDEO = "/splash/splash-intro.mp4?v=2";
 
@@ -22,6 +24,32 @@ export function hasSeenPrologue(login: string): boolean {
   }
 }
 
+/** Есть ли хоть один локальный флаг «ролик видели» (без логина). */
+export function anyLocalPrologueSeen(): boolean {
+  try {
+    for (const k of Object.keys(localStorage)) {
+      if (
+        /^orakul-prologue-seen:v2:/i.test(k) &&
+        localStorage.getItem(k) === "1"
+      ) {
+        return true;
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  return seenMemory.size > 0;
+}
+
+/** Сейв аккаунта или локальный флаг по логину/нику — ролик уже был. */
+export function playerHasSeenPrologue(
+  login: string,
+  owned?: OwnedState | null,
+): boolean {
+  if (owned?.prologueSeen) return true;
+  return hasSeenPrologue(login);
+}
+
 export function markPrologueSeen(login: string): void {
   if (!login.trim()) return;
   const key = prologueKey(login);
@@ -42,6 +70,11 @@ export function clearPrologueSeen(login: string): void {
   } catch {
     /* ignore */
   }
+}
+
+export function withPrologueSeen(owned: OwnedState): OwnedState {
+  if (owned.prologueSeen) return owned;
+  return { ...owned, prologueSeen: true };
 }
 
 /** Кадры пролога перед тропами школ. */
