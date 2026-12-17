@@ -697,10 +697,25 @@ export function mountAdminRoutes(app, deps) {
       try {
         const login = String(req.body?.login || "").trim();
         const toAll = Boolean(req.body?.all);
-        const subject = String(req.body?.subject || "").trim();
+        let subject = String(req.body?.subject || "").trim();
         const body = String(req.body?.body || "").trim();
         const goldAdd = Math.floor(Number(req.body?.gold) || 0);
         const diaAdd = Math.floor(Number(req.body?.diamonds) || 0);
+        const kind = String(req.body?.kind || "custom")
+          .trim()
+          .toLowerCase();
+        const KIND_PREFIX = {
+          maintenance: "[Техработы]",
+          promo: "[Акция]",
+          update: "[Обновление]",
+          custom: "",
+        };
+        const prefix = KIND_PREFIX[kind] ?? "";
+        if (prefix && subject && !subject.startsWith(prefix)) {
+          subject = `${prefix} ${subject}`.trim();
+        } else if (prefix && !subject) {
+          subject = prefix;
+        }
         if (!toAll && !login) {
           res.status(400).json({ error: "Укажи логин или all=true" });
           return;
@@ -739,6 +754,9 @@ export function mountAdminRoutes(app, deps) {
           res.status(404).json({ error: "Игрок не найден" });
           return;
         }
+        console.log(
+          `[admin-mail] kind=${kind} all=${toAll} sent=${result.sent} subject=${subject.slice(0, 60)}`,
+        );
         res.json({
           ok: true,
           message: toAll

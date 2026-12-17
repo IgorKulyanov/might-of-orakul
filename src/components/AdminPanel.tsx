@@ -18,6 +18,7 @@ import {
   apiAdminDeleteShopBox,
   getAdminKey,
   setAdminKey,
+  type AdminMailKind,
   type ShopBoxDto,
 } from "../game/api";
 import { CARDS } from "../game/cards";
@@ -28,6 +29,63 @@ import { GameIcon } from "./GameIcon";
 const CREATURE_OPTIONS = CARDS.filter((c) => c.kind === "creature")
   .slice()
   .sort((a, b) => a.name.localeCompare(b.name, "ru"));
+
+type BroadcastTemplate = {
+  kind: AdminMailKind;
+  label: string;
+  subject: string;
+  body: string;
+};
+
+const BROADCAST_TEMPLATES: BroadcastTemplate[] = [
+  {
+    kind: "maintenance",
+    label: "Техработы",
+    subject: "Плановые работы на сервере",
+    body: `Оракулы,
+
+скоро краткие техработы на сервере.
+
+Окно: ДД.ММ, ЧЧ:ММ–ЧЧ:ММ (МСК).
+В это время вход, бои и магазин могут быть недоступны.
+
+Прогресс и сейвы хранятся на сервере — после работ зайдите снова.
+Спасибо за понимание.`,
+  },
+  {
+    kind: "promo",
+    label: "Акция",
+    subject: "Спецпредложение в магазине",
+    body: `Оракулы,
+
+в магазине спецпредложение: [название].
+
+До: ДД.ММ ЧЧ:ММ (МСК).
+Загляните в «Магазин / колода» → вкладка валюты.
+
+Удачных покупок!`,
+  },
+  {
+    kind: "update",
+    label: "Обновление",
+    subject: "Что нового в Might of Orakul",
+    body: `Оракулы,
+
+вышло обновление:
+
+• [пункт 1]
+• [пункт 2]
+• [пункт 3]
+
+Зайдите в игру и проверьте. Если что-то странное — напишите в чат разработчику.`,
+  },
+  {
+    kind: "custom",
+    label: "Своё",
+    subject: "Сообщение от Оракула",
+    body: "",
+  },
+];
 
 const emptyBoxForm = (): Partial<ShopBoxDto> & {
   title: string;
@@ -79,6 +137,16 @@ export function AdminPanel({ open, onClose }: Props) {
   const [mailBody, setMailBody] = useState("");
   const [mailGold, setMailGold] = useState("0");
   const [mailDia, setMailDia] = useState("0");
+  const [broadcastKind, setBroadcastKind] =
+    useState<AdminMailKind>("maintenance");
+  const [broadcastSubject, setBroadcastSubject] = useState(
+    BROADCAST_TEMPLATES[0]!.subject,
+  );
+  const [broadcastBody, setBroadcastBody] = useState(
+    BROADCAST_TEMPLATES[0]!.body,
+  );
+  const [broadcastGold, setBroadcastGold] = useState("0");
+  const [broadcastDia, setBroadcastDia] = useState("0");
   const [muteLogin, setMuteLogin] = useState("");
   const [muteMin, setMuteMin] = useState("60");
   const [actionLogin, setActionLogin] = useState("");
@@ -168,8 +236,21 @@ export function AdminPanel({ open, onClose }: Props) {
     }
   };
 
+  const applyBroadcastTemplate = (tpl: BroadcastTemplate) => {
+    setBroadcastKind(tpl.kind);
+    setBroadcastSubject(tpl.subject);
+    setBroadcastBody(tpl.body);
+  };
+
   const doSendMail = async () => {
     if (!key) return;
+    if (mailAll) {
+      const n = stats?.registered ?? "?";
+      const ok = window.confirm(
+        `Отправить письмо всем игрокам (${n})?\n\nТема: ${mailSubject.trim() || "Письмо от Оракула"}`,
+      );
+      if (!ok) return;
+    }
     setBusy(true);
     try {
       const res = await apiAdminSendMail(key, {
@@ -179,10 +260,37 @@ export function AdminPanel({ open, onClose }: Props) {
         body: mailBody.trim(),
         gold: Number(mailGold) || 0,
         diamonds: Number(mailDia) || 0,
+        kind: "custom",
       });
       setStatus(res.message);
     } catch (e) {
       setStatus(e instanceof Error ? e.message : "Ошибка отправки письма");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doBroadcast = async () => {
+    if (!key) return;
+    const n = stats?.registered ?? "?";
+    const subj = broadcastSubject.trim() || "Сообщение от Оракула";
+    const ok = window.confirm(
+      `Рассылка всем игрокам (${n})?\n\nТема: ${subj}\nТип: ${broadcastKind}`,
+    );
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const res = await apiAdminSendMail(key, {
+        all: true,
+        subject: subj,
+        body: broadcastBody.trim(),
+        gold: Number(broadcastGold) || 0,
+        diamonds: Number(broadcastDia) || 0,
+        kind: broadcastKind,
+      });
+      setStatus(res.message);
+    } catch (e) {
+      setStatus(e instanceof Error ? e.message : "Ошибка рассылки");
     } finally {
       setBusy(false);
     }
@@ -813,6 +921,70 @@ export function AdminPanel({ open, onClose }: Props) {
               Игровая почта (конвертик у игрока) — ниже. Жалобы игроков — вверху.
               Тихое начисление без письма — блок «Начислить».
             </p>
+
+            <section className="admin-section">
+              <h3>Рассылка всем</h3>
+              <p className="community-hint">
+                Техработы, акции, патчи — шаблон → правишь текст → отправка.
+                У игроков мигает ✉ в хабе.
+              </p>
+              <div className="admin-broadcast-templates">
+                {BROADCAST_TEMPLATES.map((tpl) => (
+                  <button
+                    key={tpl.kind}
+                    type="button"
+                    className={`ghost admin-tpl-btn${
+                      broadcastKind === tpl.kind ? " is-on" : ""
+                    }`}
+                    disabled={busy}
+                    onClick={() => applyBroadcastTemplate(tpl)}
+                  >
+                    {tpl.label}
+                  </button>
+                ))}
+              </div>
+              <input
+                value={broadcastSubject}
+                placeholder="тема"
+                onChange={(e) => setBroadcastSubject(e.target.value)}
+              />
+              <textarea
+                className="admin-mail-body"
+                value={broadcastBody}
+                placeholder="текст рассылки"
+                rows={6}
+                onChange={(e) => setBroadcastBody(e.target.value)}
+              />
+              <div className="admin-grid admin-grid-2">
+                <input
+                  value={broadcastGold}
+                  placeholder="золото во вложении (0)"
+                  inputMode="numeric"
+                  onChange={(e) => setBroadcastGold(e.target.value)}
+                />
+                <input
+                  value={broadcastDia}
+                  placeholder="алмазы во вложении (0)"
+                  inputMode="numeric"
+                  onChange={(e) => setBroadcastDia(e.target.value)}
+                />
+              </div>
+              <button
+                type="button"
+                className="primary"
+                disabled={
+                  busy ||
+                  (!broadcastSubject.trim() &&
+                    !broadcastBody.trim() &&
+                    !(Number(broadcastGold) > 0) &&
+                    !(Number(broadcastDia) > 0))
+                }
+                onClick={() => void doBroadcast()}
+              >
+                Отправить всем
+                {stats?.registered != null ? ` (${stats.registered})` : ""}
+              </button>
+            </section>
 
             <section className="admin-section">
               <h3>Письмо игроку</h3>

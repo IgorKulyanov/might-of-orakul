@@ -514,6 +514,12 @@ export function apiAdminGrant(
   });
 }
 
+export type AdminMailKind =
+  | "maintenance"
+  | "promo"
+  | "update"
+  | "custom";
+
 export function apiAdminSendMail(
   adminKey: string,
   body: {
@@ -523,6 +529,7 @@ export function apiAdminSendMail(
     body?: string;
     gold?: number;
     diamonds?: number;
+    kind?: AdminMailKind;
   },
 ) {
   return adminRequest<{ ok: boolean; message: string; sent?: number }>(
