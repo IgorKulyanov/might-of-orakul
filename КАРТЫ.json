@@ -2464,7 +2464,7 @@
       "text": "Ур.1 — атака 5, жизни 12.\\nУр.2 — атака 7, жизни 14.\\nУр.3 — атака 8, жизни 14; при убийстве сразу ещё 1 ход.",
       "rarity": "common",
       "premium": false,
-      "art": "нетральные существа/orc.png",
+      "art": "нетральные существа/orc.jpg",
       "gender": "male",
       "unitLevel": 2,
       "artFocus": "center 32%"
@@ -2484,7 +2484,7 @@
       "text": "Ур.1 — жирный танк.\\nУр.2 — толще.\\nУр.3 — в свой ход реген +3 HP. Мана: смерть 3 + природа 2.",
       "rarity": "rare",
       "premium": false,
-      "art": "нетральные существа/troll.png",
+      "art": "нетральные существа/troll.jpg",
       "gender": "male",
       "unitLevel": 3,
       "artFocus": "center 35%"

@@ -1067,7 +1067,9 @@ export function Collection({
                             className="shop-box-unit"
                             src={unitArt}
                             alt=""
-                            loading="lazy"
+                            loading="eager"
+                            decoding="async"
+                            fetchPriority="high"
                           />
                         ) : (
                           <span className="shop-box-unit is-empty" />
@@ -1077,7 +1079,8 @@ export function Collection({
                             className="shop-box-loot"
                             src={lootArt}
                             alt=""
-                            loading="lazy"
+                            loading="eager"
+                            decoding="async"
                           />
                         </span>
                       </span>
