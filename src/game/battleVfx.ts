@@ -88,6 +88,18 @@ const SEQ: Record<FxSpriteKind, string[]> = {
   heal: [0, 1, 2, 3, 4].map((i) => `${FX_BASE}/heal/cross_${i}.png`),
 };
 
+/** Короткая дуга-молния (полёт жреца тризны и т.п.). */
+export const MAGIC_ARC_FRAMES = [
+  `${FX_BASE}/lightning_arc/lightning.png`,
+  `${FX_BASE}/lightning_arc/lightning_1.png`,
+  `${FX_BASE}/lightning_arc/lightning_2.png`,
+  `${FX_BASE}/lightning_arc/lightning1_b.png`,
+  `${FX_BASE}/lightning_arc/lightning2_b.png`,
+  `${FX_BASE}/lightning_arc/lightning3.png`,
+  `${FX_BASE}/lightning_arc/lightning3_b.png`,
+  `${FX_BASE}/lightning_arc/lightning_b.png`,
+] as const;
+
 /** Слои попадания огнём: взрыв → вспышка → дым. Языки — только мягкий CSS-хвост. */
 export function burnImpactLayers(): Array<{
   kind: FxSpriteKind;
@@ -160,9 +172,11 @@ export function resolveImpactKind(
       return "water";
     }
     if (shot === "poison" || fx.vfx === "poison") return "poison";
-    // Нежить — аркана; маг жизни / арбитр — удар током по карте.
+    // Нежить / жрец тризны — фиолетовая магия на карте; маг жизни / арбитр — ток.
     if (shot === "magic" || fx.vfx === "magic") {
-      if (fx.school === "death") return "magic";
+      if (fx.school === "death" || fx.cardId === "funeral_priest") {
+        return "magic";
+      }
       return "shock";
     }
     return "shock";
@@ -234,9 +248,17 @@ export function shouldFlyMissile(fx: BattleFx | null | undefined): boolean {
   );
 }
 
-export function missileVisual(
-  fx: BattleFx,
-): "arrow" | "sling" | "bolt" | "magic" | "poison" | "fire" | "water" {
+export type MissileVisualKind =
+  | "arrow"
+  | "sling"
+  | "bolt"
+  | "magic"
+  | "arc"
+  | "poison"
+  | "fire"
+  | "water";
+
+export function missileVisual(fx: BattleFx): MissileVisualKind {
   if (fx.kind === "spell") {
     if (fx.vfx === "poison") return "poison";
     if (fx.vfx === "arrow") return "arrow";
@@ -245,6 +267,8 @@ export function missileVisual(
     if (fx.vfx === "slash") return "arrow";
     return "magic";
   }
+  // Жрец тризны: короткая PNG-дуга, не шар.
+  if (fx.cardId === "funeral_priest") return "arc";
   const shot = rangedShotStyle(fx.cardId);
   if (shot === "sling") return "sling";
   const motion = fx.motion ?? "melee";

@@ -107,6 +107,7 @@ import {
 import { pickBattleTable } from "../game/battleTables";
 import {
   BURN_LINGER_MS,
+  MAGIC_ARC_FRAMES,
   ORACLE_CAST_IMPACT_MS,
   ORACLE_CAST_MS,
   POISON_LINGER_MS,
@@ -120,6 +121,7 @@ import {
   schoolTone,
   shouldFlyMissile,
   type FxSpriteKind,
+  type MissileVisualKind,
   type OraclePopup,
 } from "../game/battleVfx";
 import {
@@ -440,7 +442,7 @@ function BattleMissile({
   fromSky,
 }: {
   className: string;
-  kind: "arrow" | "sling" | "bolt" | "magic" | "poison" | "fire" | "water";
+  kind: MissileVisualKind;
   boardRef: RefObject<HTMLDivElement | null>;
   fromSide: "you" | "enemy";
   fromSlot?: number;
@@ -451,6 +453,17 @@ function BattleMissile({
   fromSky?: boolean;
 }) {
   const elRef = useRef<HTMLSpanElement>(null);
+  const [arcFrame, setArcFrame] = useState(0);
+
+  useEffect(() => {
+    if (kind !== "arc") return;
+    let i = 0;
+    const id = window.setInterval(() => {
+      i = (i + 1) % MAGIC_ARC_FRAMES.length;
+      setArcFrame(i);
+    }, 45);
+    return () => window.clearInterval(id);
+  }, [kind]);
 
   useLayoutEffect(() => {
     const el = elRef.current;
@@ -644,6 +657,39 @@ function BattleMissile({
         return;
       }
 
+      // PNG-дуга (жрец тризны): короткая вспышка вдоль линии удара.
+      if (kind === "arc") {
+        const duration = reduce ? 160 : 380;
+        other = el.animate(
+          [
+            {
+              transform: `translate(${from.x}px, ${from.y}px) rotate(${angle}deg) scale(0.55)`,
+              opacity: 0.4,
+            },
+            {
+              transform: `translate(${from.x}px, ${from.y}px) rotate(${angle}deg) scale(1)`,
+              opacity: 1,
+              offset: 0.08,
+            },
+            {
+              transform: `translate(${to.x}px, ${to.y}px) rotate(${angle}deg) scale(1.15)`,
+              opacity: 1,
+              offset: 0.88,
+            },
+            {
+              transform: `translate(${to.x}px, ${to.y}px) rotate(${angle}deg) scale(0.7)`,
+              opacity: 0,
+            },
+          ],
+          {
+            duration,
+            easing: "cubic-bezier(0.15, 0.7, 0.2, 1)",
+            fill: "forwards",
+          },
+        );
+        return;
+      }
+
       // Рогатка: только translate по прямой (rotate в том же transform
       // ломает траекторию в WAAPI — камень улетал мимо). Кручение — на .missile-sling-core.
       if (kind === "sling") {
@@ -777,6 +823,13 @@ function BattleMissile({
           <span className="missile-magic-glow" aria-hidden />
           <span className="missile-magic-core" />
         </>
+      ) : kind === "arc" ? (
+        <img
+          className="missile-arc-png"
+          src={MAGIC_ARC_FRAMES[arcFrame] ?? MAGIC_ARC_FRAMES[0]}
+          alt=""
+          draggable={false}
+        />
       ) : (
         <span className="missile-glow-core" />
       )}
@@ -1119,6 +1172,13 @@ function BoardCard({
         glowColor ? { ["--summon" as string]: glowColor } : undefined
       }
     >
+      {impact === "magic" ? (
+        <span className="fx-magic-layer" aria-hidden>
+          <i />
+          <i />
+          <i />
+        </span>
+      ) : null}
       <CardView
         cardId={creature.cardId}
         board
@@ -3830,15 +3890,7 @@ export function Battle({
   };
 
   // Melee/колющее/режущее — без снаряда. Огонь летит только у огненных болтов/спеллов.
-  const missileKind = (():
-    | "arrow"
-    | "sling"
-    | "bolt"
-    | "magic"
-    | "poison"
-    | "fire"
-    | "water"
-    | null => {
+  const missileKind = ((): MissileVisualKind | null => {
     if (!fx || !shouldFlyMissile(fx)) return null;
     return missileVisual(fx);
   })();

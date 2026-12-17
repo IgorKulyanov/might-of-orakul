@@ -2049,6 +2049,29 @@ button {
   filter: drop-shadow(0 0 8px rgba(180, 100, 255, 0.9));
   z-index: 70;
 }
+/* PNG-дуга (жрец тризны): короткая фиолетовая вспышка по линии удара */
+.battle-missile.is-arc {
+  width: 88px;
+  height: 40px;
+  margin-left: -44px;
+  margin-top: -20px;
+  background: transparent;
+  overflow: visible;
+  z-index: 70;
+  filter:
+    hue-rotate(265deg) saturate(1.55) brightness(1.15)
+    drop-shadow(0 0 10px rgba(180, 90, 255, 0.95))
+    drop-shadow(0 0 18px rgba(120, 40, 220, 0.55));
+  pointer-events: none;
+}
+.missile-arc-png {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: auto;
+  pointer-events: none;
+}
 .missile-magic-glow {
   position: absolute;
   inset: -35%;
