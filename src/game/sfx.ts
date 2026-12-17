@@ -833,11 +833,11 @@ export function sfxMageBolt(): void {
 export function sfxFuneralPriest(): void {
   playSampleOrFallback(
     SFX_FUNERAL_PRIEST_URL,
-    0.4,
+    0.2,
     () =>
       playSampleOrFallback(
         SFX_FUNERAL_PRIEST_URL_LEGACY,
-        0.32,
+        0.16,
         () => sfxMageBolt(),
         0.55,
       ),
