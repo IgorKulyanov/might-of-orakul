@@ -9002,7 +9002,8 @@ html.is-hand-dragging .oracle-folio {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  /* contain — весь кадр, без обрезки верха/низа (поля тёмные) */
+  object-fit: contain;
   object-position: center center;
   background: #05070c;
 }
