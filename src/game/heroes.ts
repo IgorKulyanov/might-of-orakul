@@ -15,8 +15,9 @@ export const FACTIONS: Faction[] = [
   "nature",
 ];
 
-export const EPIC_HERO_GOLD = 20000;
-export const EPIC_HERO_DIAMONDS = 2000;
+/** Устарело: эпик только за алмазы. */
+export const EPIC_HERO_GOLD = 0;
+export const EPIC_HERO_DIAMONDS = 5000;
 
 const MANA_LINE =
   "Своя школа +1 маны каждый ход; чужие — через ход.\nСтарт: только своя школа (1 + бонусы), чужие с нуля.";
@@ -130,7 +131,6 @@ export const EPIC_HEROES: HeroDef[] = [
     faction: "water",
     maxHp: 110,
     tier: "epic",
-    priceGold: EPIC_HERO_GOLD,
     priceDiamonds: EPIC_HERO_DIAMONDS,
     text: `Эпический оракул пучины.\n${epicHeroText("water")}`,
   },
@@ -140,7 +140,6 @@ export const EPIC_HEROES: HeroDef[] = [
     faction: "hell",
     maxHp: 110,
     tier: "epic",
-    priceGold: EPIC_HERO_GOLD,
     priceDiamonds: EPIC_HERO_DIAMONDS,
     text: `Эпический оракул пекла.\n${epicHeroText("hell")}`,
   },
@@ -150,7 +149,6 @@ export const EPIC_HEROES: HeroDef[] = [
     faction: "death",
     maxHp: 110,
     tier: "epic",
-    priceGold: EPIC_HERO_GOLD,
     priceDiamonds: EPIC_HERO_DIAMONDS,
     text: `Эпический оракул косы.\n${epicHeroText("death")}`,
   },
@@ -160,7 +158,6 @@ export const EPIC_HEROES: HeroDef[] = [
     faction: "life",
     maxHp: 110,
     tier: "epic",
-    priceGold: EPIC_HERO_GOLD,
     priceDiamonds: EPIC_HERO_DIAMONDS,
     text: `Эпический оракул света.\n${epicHeroText("life")}`,
   },
@@ -170,7 +167,6 @@ export const EPIC_HEROES: HeroDef[] = [
     faction: "nature",
     maxHp: 110,
     tier: "epic",
-    priceGold: EPIC_HERO_GOLD,
     priceDiamonds: EPIC_HERO_DIAMONDS,
     text: `Эпический оракул рощи.\n${epicHeroText("nature")}`,
   },

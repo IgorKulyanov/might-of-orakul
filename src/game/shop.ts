@@ -41,7 +41,7 @@ export const DIAMOND_PACKS: DiamondPack[] = [
     title: "Пакет эпика",
     diamonds: 2000,
     priceLabel: "₽1990",
-    note: "Хватает на эпического оракула сразу",
+    note: "Большой запас алмазов",
   },
 ];
 

@@ -189,9 +189,9 @@ export function economyAll(fails: QaFail[], ok: string[]): void {
 
   check("epic buy locked to faction", () => {
     const o = seedOwned("death", 100_000, 5_000);
-    const foreign = buyEpicHero(o, "hero_nature_epic", "gold");
+    const foreign = buyEpicHero(o, "hero_nature_epic", "diamonds");
     if (foreign.ok) return "купили чужой эпик природы";
-    const own = buyEpicHero(o, "hero_death_epic", "gold");
+    const own = buyEpicHero(o, "hero_death_epic", "diamonds");
     if (!own.ok) return own.reason ?? "свой эпик не купился";
     if (own.owned.heroId !== "hero_death_epic") return "эпик не надет";
     if (homeFactionOf(own.owned) !== "death") return "homeFaction слетел";
@@ -277,7 +277,7 @@ export function economyAll(fails: QaFail[], ok: string[]): void {
       }
 
       const o = seedOwned(f, 100_000, 5_000);
-      const bought = buyEpicHero(o, epicId, "gold");
+      const bought = buyEpicHero(o, epicId, "diamonds");
       if (!bought.ok) return `${f} эпик не купился: ${bought.reason}`;
       const back = setHero(bought.owned, baseId);
       if (back.heroId !== baseId) return `${f} нельзя вернуть обычного`;

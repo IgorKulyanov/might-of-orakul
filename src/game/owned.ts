@@ -31,7 +31,6 @@ import {
 } from "./lifetimeQuests";
 import {
   EPIC_HERO_DIAMONDS,
-  EPIC_HERO_GOLD,
   getHero,
   isEpicHero,
 } from "./heroes";
@@ -1053,26 +1052,18 @@ export function beginWithHero(
   };
 
   if (hero.tier === "epic") {
-    if (!pay) {
+    if (pay !== "diamonds") {
       return {
         owned,
         ok: false,
-        reason: "Эпик только за золото или кристаллы",
+        reason: "Эпик только за алмазы",
       };
     }
-    const goldNeed = hero.priceGold ?? EPIC_HERO_GOLD;
     const diaNeed = hero.priceDiamonds ?? EPIC_HERO_DIAMONDS;
-    if (pay === "gold") {
-      if ((state.gold ?? 0) < goldNeed) {
-        return { owned, ok: false, reason: `Нужно ${goldNeed} зол.` };
-      }
-      state = { ...state, gold: (state.gold ?? 0) - goldNeed };
-    } else {
-      if ((state.diamonds ?? 0) < diaNeed) {
-        return { owned, ok: false, reason: `Нужно ${diaNeed} алм.` };
-      }
-      state = { ...state, diamonds: (state.diamonds ?? 0) - diaNeed };
+    if ((state.diamonds ?? 0) < diaNeed) {
+      return { owned, ok: false, reason: `Нужно ${diaNeed} алм.` };
     }
+    state = { ...state, diamonds: (state.diamonds ?? 0) - diaNeed };
     state = {
       ...state,
       unlockedHeroes: [
@@ -1094,7 +1085,7 @@ export function beginWithHero(
 export function buyEpicHero(
   owned: OwnedState,
   heroId: string,
-  pay: "gold" | "diamonds",
+  pay: "gold" | "diamonds" = "diamonds",
 ): { owned: OwnedState; ok: boolean; reason?: string } {
   let hero;
   try {
@@ -1116,13 +1107,11 @@ export function buyEpicHero(
   if (isHeroUnlocked(owned, heroId)) {
     return { owned, ok: false, reason: "Уже куплен" };
   }
-  const goldNeed = hero.priceGold ?? 20000;
-  const diaNeed = hero.priceDiamonds ?? 2000;
-  if (pay === "gold") {
-    if ((owned.gold ?? 0) < goldNeed) {
-      return { owned, ok: false, reason: "Не хватает золота" };
-    }
-  } else if ((owned.diamonds ?? 0) < diaNeed) {
+  if (pay !== "diamonds") {
+    return { owned, ok: false, reason: "Эпик только за алмазы" };
+  }
+  const diaNeed = hero.priceDiamonds ?? EPIC_HERO_DIAMONDS;
+  if ((owned.diamonds ?? 0) < diaNeed) {
     return { owned, ok: false, reason: "Не хватает кристаллов" };
   }
 
@@ -1133,11 +1122,7 @@ export function buyEpicHero(
   const paid: OwnedState = {
     ...owned,
     homeFaction: home,
-    gold: pay === "gold" ? (owned.gold ?? 0) - goldNeed : owned.gold ?? 0,
-    diamonds:
-      pay === "diamonds"
-        ? (owned.diamonds ?? 0) - diaNeed
-        : owned.diamonds ?? 0,
+    diamonds: (owned.diamonds ?? 0) - diaNeed,
     unlockedHeroes,
   };
   const equipped = setHero(paid, heroId);

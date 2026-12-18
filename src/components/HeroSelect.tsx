@@ -4,7 +4,6 @@ import {
   BASE_HEROES,
   EPIC_HEROES,
   EPIC_HERO_DIAMONDS,
-  EPIC_HERO_GOLD,
   orakulArtUrl,
 } from "../game/heroes";
 import { apiShopBuyHero } from "../game/api";
@@ -59,11 +58,11 @@ function HeroCard({
   const selectable = !foreign && canSelectHero(owned, h.id);
   const [hint, setHint] = useState<string | null>(null);
 
-  const buy = (pay: "gold" | "diamonds") => {
+  const buy = () => {
     void (async () => {
       if (authToken) {
         try {
-          const { user } = await apiShopBuyHero(authToken, h.id, pay);
+          const { user } = await apiShopBuyHero(authToken, h.id, "diamonds");
           if (!user.owned) {
             setHint("Сервер не вернул сейв");
             return;
@@ -84,11 +83,9 @@ function HeroCard({
         }
         return;
       }
-      const res = buyEpicHero(owned, h.id, pay);
+      const res = buyEpicHero(owned, h.id, "diamonds");
       if (!res.ok) {
-        setHint(
-          pay === "gold" ? "Недостаточно золота" : "Недостаточно кристаллов",
-        );
+        setHint("Недостаточно кристаллов");
         return;
       }
       if (res.owned.heroId !== h.id) {
@@ -140,27 +137,10 @@ function HeroCard({
           <div className="hero-buy-row">
             <div className="hero-buy-col">
               <span className="hero-buy-label inline-icos">
-                {EPIC_HERO_GOLD.toLocaleString("ru-RU")}{" "}
-                <GameIcon name="gold" size={16} />
-              </span>
-              <button
-                type="button"
-                className="ghost"
-                onClick={() => buy("gold")}
-              >
-                Купить за золото
-              </button>
-            </div>
-            <div className="hero-buy-col">
-              <span className="hero-buy-label inline-icos">
                 {EPIC_HERO_DIAMONDS.toLocaleString("ru-RU")}{" "}
                 <GameIcon name="diamond" size={16} />
               </span>
-              <button
-                type="button"
-                className="ghost"
-                onClick={() => buy("diamonds")}
-              >
+              <button type="button" className="ghost" onClick={() => buy()}>
                 Купить за кристаллы
               </button>
             </div>

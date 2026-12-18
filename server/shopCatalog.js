@@ -101,8 +101,9 @@ const PATTERN_WEIGHT = {
   melee: 0,
 };
 
-export const EPIC_HERO_GOLD = 20_000;
-export const EPIC_HERO_DIAMONDS = 2_000;
+/** Устарело: эпик только за алмазы. */
+export const EPIC_HERO_GOLD = 0;
+export const EPIC_HERO_DIAMONDS = 5_000;
 /** 1 копия: прокачка вместо стака. */
 export const MAX_COPIES_DEFAULT = 1;
 
@@ -661,20 +662,14 @@ export function applyHeroBuy(owned, heroId, currency) {
   );
   if (have.has(id)) return { ok: false, error: "Уже куплено" };
 
-  const pay = currency === "diamonds" ? "diamonds" : "gold";
-  if (pay === "gold") {
-    const gold = Math.floor(Number(owned.gold)) || 0;
-    if (gold < EPIC_HERO_GOLD) {
-      return { ok: false, error: `Нужно ${EPIC_HERO_GOLD} золота` };
-    }
-    owned.gold = gold - EPIC_HERO_GOLD;
-  } else {
-    const dia = Math.floor(Number(owned.diamonds)) || 0;
-    if (dia < EPIC_HERO_DIAMONDS) {
-      return { ok: false, error: `Нужно ${EPIC_HERO_DIAMONDS} алмазов` };
-    }
-    owned.diamonds = dia - EPIC_HERO_DIAMONDS;
+  if (currency !== "diamonds") {
+    return { ok: false, error: "Эпик только за алмазы" };
   }
+  const dia = Math.floor(Number(owned.diamonds)) || 0;
+  if (dia < EPIC_HERO_DIAMONDS) {
+    return { ok: false, error: `Нужно ${EPIC_HERO_DIAMONDS} алмазов` };
+  }
+  owned.diamonds = dia - EPIC_HERO_DIAMONDS;
   have.add(id);
   owned.unlockedHeroes = [...have].slice(0, 50);
   owned.heroId = id;
