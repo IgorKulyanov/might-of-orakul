@@ -354,9 +354,8 @@ export function SplashMenu({
               className="dailies-hub-plaque dailies-hub-trail"
               onClick={onSolo}
             >
-              Тропа
-              <br />
-              испытаний
+              <span>Тропа</span>
+              <span>испытаний</span>
             </button>
             <button
               type="button"
