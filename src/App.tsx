@@ -2558,7 +2558,7 @@ export default function App() {
           trailBeatRef.current = null;
           setTrailBeat(null);
         }}
-        onResetTrails={resetTrailsForDev}
+        onResetTrails={adminDebug.active ? resetTrailsForDev : undefined}
         onClaimGrandReward={claimGrandReward}
         onPlayTrail={(faction, stepIndex) => {
           if (trailBeatRef.current) return;
@@ -2684,27 +2684,31 @@ export default function App() {
             : null
         }
         onOpenFightConfirmConsumed={() => setTrailFightConfirm(null)}
-        onResetTrails={() => {
-          const next = resetSchoolTrailProgress(ownedRef.current);
-          trailBeatRef.current = null;
-          setTrailBeat(null);
-          setTrailFight(null);
-          setPendingTrailFight(null);
-          setTrailFightConfirm(null);
-          clearTrailFinale();
-          clearTrailIntroSeen();
-          clearTrailFinaleSeen();
-          saveOwned(next);
-          setOwned(next);
-          ownedRef.current = next;
-          const t = token ?? getToken();
-          if (t) {
-            void apiUpdateMe(t, { owned: next }).then(({ user: me }) => {
-              updateCachedUser(me);
-              setUser(me);
-            });
-          }
-        }}
+        onResetTrails={
+          adminDebug.active
+            ? () => {
+                const next = resetSchoolTrailProgress(ownedRef.current);
+                trailBeatRef.current = null;
+                setTrailBeat(null);
+                setTrailFight(null);
+                setPendingTrailFight(null);
+                setTrailFightConfirm(null);
+                clearTrailFinale();
+                clearTrailIntroSeen();
+                clearTrailFinaleSeen();
+                saveOwned(next);
+                setOwned(next);
+                ownedRef.current = next;
+                const t = token ?? getToken();
+                if (t) {
+                  void apiUpdateMe(t, { owned: next }).then(({ user: me }) => {
+                    updateCachedUser(me);
+                    setUser(me);
+                  });
+                }
+              }
+            : undefined
+        }
         onClaimGrandReward={() => {
           const next = claimSchoolTrailGrandReward(ownedRef.current);
           saveOwned(next);

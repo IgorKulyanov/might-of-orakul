@@ -32,6 +32,8 @@ import {
 } from "../game/sfx";
 import { CardView } from "./CardView";
 import { MenuAudioDock } from "./MenuAudioDock";
+import { isAdminDebugActive } from "../game/adminDebugSession";
+import { useAdminDebugSession } from "../game/useAdminDebugSession";
 
 type Props = {
   owned: OwnedState;
@@ -126,11 +128,18 @@ export function SchoolTrailsScreen({
   const [preview, setPreview] = useState<Preview | null>(null);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [scale, setScale] = useState(1);
+  const adminDebug = useAdminDebugSession();
+  const trailToolsOn = adminDebug.active;
   const [editFlags, setEditFlags] = useState(
     () =>
       typeof window !== "undefined" &&
-      window.location.hash === "#ora-flags",
+      window.location.hash === "#ora-flags" &&
+      isAdminDebugActive(),
   );
+
+  useEffect(() => {
+    if (!trailToolsOn) setEditFlags(false);
+  }, [trailToolsOn]);
   const [layout, setLayout] = useState<SchoolTrailFlagLayout>(() =>
     loadSchoolTrailFlagLayout(),
   );
@@ -274,7 +283,9 @@ export function SchoolTrailsScreen({
     const img = map?.querySelector("img");
     img?.addEventListener("load", fitAndCenterMap);
     const onHash = () => {
-      if (window.location.hash === "#ora-flags") setEditFlags(true);
+      if (window.location.hash === "#ora-flags" && isAdminDebugActive()) {
+        setEditFlags(true);
+      }
     };
     window.addEventListener("hashchange", onHash);
     const ro =
@@ -607,46 +618,50 @@ export function SchoolTrailsScreen({
           </button>
         ) : null}
         <h1>{asTutorial ? "Обучение · Путь оракула" : "Путь оракула"}</h1>
-        <button
-          type="button"
-          className={`ghost school-trails-flag-edit-btn${editFlags ? " is-on" : ""}`}
-          onClick={() => setEditFlags((v) => !v)}
-          title="Расставить флажки на карте"
-        >
-          {editFlags ? "Готово" : "Флажки"}
-        </button>
-        {onResetTrails ? (
-          <button
-            type="button"
-            className="ghost school-trails-reset-btn"
-            title="Сбросить прогресс всех троп (флажки и мини-колоды)"
-            onClick={() => {
-              if (
-                window.confirm(
-                  "Сбросить все тропы? Флажки и мини-колоды обнулятся. Аккаунт и коллекция останутся.",
-                )
-              ) {
-                onResetTrails();
+        {trailToolsOn ? (
+          <>
+            <button
+              type="button"
+              className={`ghost school-trails-flag-edit-btn${editFlags ? " is-on" : ""}`}
+              onClick={() => setEditFlags((v) => !v)}
+              title="Расставить флажки на карте"
+            >
+              {editFlags ? "Готово" : "Флажки"}
+            </button>
+            {onResetTrails ? (
+              <button
+                type="button"
+                className="ghost school-trails-reset-btn"
+                title="Сбросить прогресс всех троп (флажки и мини-колоды)"
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      "Сбросить все тропы? Флажки и мини-колоды обнулятся. Аккаунт и коллекция останутся.",
+                    )
+                  ) {
+                    onResetTrails();
+                    setPreview(null);
+                  }
+                }}
+              >
+                Сброс троп
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="ghost school-trails-flag6-preview-btn"
+              title="Посмотреть церемонию флага 6 (видео)"
+              onClick={() => {
                 setPreview(null);
-              }
-            }}
-          >
-            Сброс троп
-          </button>
+                if (allDone && !grandClaimed) onClaimGrandReward?.();
+                startCeremonyPlayback();
+                setFinaleShow("video");
+              }}
+            >
+              Флаг 6
+            </button>
+          </>
         ) : null}
-        <button
-          type="button"
-          className="ghost school-trails-flag6-preview-btn"
-          title="Посмотреть церемонию флага 6 (видео)"
-          onClick={() => {
-            setPreview(null);
-            if (allDone && !grandClaimed) onClaimGrandReward?.();
-            startCeremonyPlayback();
-            setFinaleShow("video");
-          }}
-        >
-          Флаг 6
-        </button>
         <MenuAudioDock className="school-trails-audio" />
       </header>
       <p className="hint school-trails-hint">

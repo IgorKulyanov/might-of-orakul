@@ -48,6 +48,7 @@ import {
 import { activeHeroId } from "../game/owned";
 import { getHero } from "../game/heroes";
 import type { Faction, OwnedState } from "../game/types";
+import { useAdminDebugSession } from "../game/useAdminDebugSession";
 import { GameIcon, SchoolBadge } from "./GameIcon";
 
 type Props = {
@@ -94,10 +95,13 @@ export function FactionWarMap({
   onAcceptLive,
 }: Props) {
   void _displayName;
+  const adminDebug = useAdminDebugSession();
+  const warToolsOn = adminDebug.active;
   const faction = (owned.homeFaction ??
     getHero(activeHeroId(owned)).faction) as Faction;
   const [war, setWar] = useState<FactionWarState>(() => emptyWarState());
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
   const [incoming, setIncoming] = useState<
     Array<{
@@ -115,19 +119,32 @@ export function FactionWarMap({
   const [placeMode, setPlaceMode] = useState(false);
   const [now, setNow] = useState(Date.now());
 
+  useEffect(() => {
+    if (!warToolsOn) {
+      setPlaceMode(false);
+      dragRef.current = null;
+    }
+  }, [warToolsOn]);
+
   const refreshMap = useCallback(async () => {
     if (!authToken) {
       setLoading(false);
+      setLoadError(null);
       return;
     }
+    setLoading(true);
+    setLoadError(null);
     try {
       const map = await apiWarMap(authToken);
       setWar((prev) => ({
         ...warStateFromServer(map),
         debugOverrides: prev.debugOverrides,
       }));
+      setLoadError(null);
     } catch (e) {
-      window.alert(e instanceof Error ? e.message : "Не удалось загрузить войну");
+      const msg =
+        e instanceof Error ? e.message : "Не удалось загрузить войну";
+      setLoadError(msg);
     } finally {
       setLoading(false);
     }
@@ -142,6 +159,15 @@ export function FactionWarMap({
     }
     void refreshMap();
   }, [refreshMap]);
+
+  // Автоповтор — сеть/прокси иногда молчит, война на сервере жива.
+  useEffect(() => {
+    if (!loadError || loading || !authToken) return;
+    const timer = window.setTimeout(() => {
+      void refreshMap();
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [loadError, loading, authToken, refreshMap]);
 
   useEffect(() => {
     if (!authToken || placeMode) return;
@@ -848,25 +874,27 @@ export function FactionWarMap({
             На фронт
           </button>
         ) : null}
-        <button
-          type="button"
-          className={`faction-war-fab ghost ${placeMode ? "on" : ""}`}
-          onClick={() => {
-            setPlaceMode((v) => {
-              const next = !v;
-              if (!next) {
-                dragRef.current = null;
-              } else {
-                setSelectedId(null);
-                applyCam({ x: 0, y: 0, scale: 1 }, true);
-              }
-              return next;
-            });
-          }}
-        >
-          {placeMode ? "Готово" : "Точки"}
-        </button>
-        {placeMode ? (
+        {warToolsOn ? (
+          <button
+            type="button"
+            className={`faction-war-fab ghost ${placeMode ? "on" : ""}`}
+            onClick={() => {
+              setPlaceMode((v) => {
+                const next = !v;
+                if (!next) {
+                  dragRef.current = null;
+                } else {
+                  setSelectedId(null);
+                  applyCam({ x: 0, y: 0, scale: 1 }, true);
+                }
+                return next;
+              });
+            }}
+          >
+            {placeMode ? "Готово" : "Точки"}
+          </button>
+        ) : null}
+        {warToolsOn && placeMode ? (
           <>
             <button
               type="button"
@@ -921,6 +949,15 @@ export function FactionWarMap({
       {loading ? (
         <p className="faction-war-place-hint" style={{ bottom: "1rem" }}>
           Загрузка карты войны…
+        </p>
+      ) : null}
+
+      {!loading && loadError ? (
+        <p className="faction-war-place-hint" style={{ bottom: "1rem" }}>
+          {loadError}{" "}
+          <button type="button" className="faction-war-fab ghost" onClick={() => void refreshMap()}>
+            Ещё раз
+          </button>
         </p>
       ) : null}
 
