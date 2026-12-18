@@ -79,6 +79,7 @@ import {
   applyCampaignLoss,
   applyCampaignWin,
   campaignFoeLevel,
+  selectCampaignDifficulty,
   refreshCampaignDay,
   loadCampaign,
   resetCampaignProgress,
@@ -2062,7 +2063,20 @@ export default function App() {
 
     // Выход из тропы/арены: поражение в прогрессе, без XP/лута за бой.
     if (runForfeit && (isCampaign || isArena)) {
-      if (isCampaign) setCampaign(applyCampaignLoss(campaignRef.current));
+      if (isCampaign) {
+        const loss = applyCampaignLoss(campaignRef.current);
+        setCampaign(loss.campaign);
+        return {
+          won: false,
+          xpGained: 0,
+          gainedLevels: 0,
+          goldReward: 0,
+          diamondReward: 0,
+          giftLine: loss.usedRetry
+            ? `Выход из боя — попытка потрачена (осталось ${loss.campaign.retriesLeft})`
+            : "Выход из боя — поражение, тропа закрыта на сегодня",
+        };
+      }
       if (isArena) setArena(applyArenaLoss(arenaRef.current));
       return {
         won: false,
@@ -2070,9 +2084,7 @@ export default function App() {
         gainedLevels: 0,
         goldReward: 0,
         diamondReward: 0,
-        giftLine: isArena
-          ? "Выход из боя — поражение, арена закрыта на сегодня"
-          : "Выход из боя — поражение, тропа закрыта на сегодня",
+        giftLine: "Выход из боя — поражение, арена закрыта на сегодня",
       };
     }
 
@@ -2091,6 +2103,10 @@ export default function App() {
     let goldReward = res.goldReward;
     let diamondReward = res.diamondReward;
     let giftLine = res.giftLine;
+    let resultEyebrow: string | null = null;
+    let resultTitle: string | null = null;
+    let resultLead: string | null = null;
+    let celebration = false;
 
     if (isCampaign) {
       if (won) {
@@ -2105,15 +2121,36 @@ export default function App() {
         diamondReward += camp.milestoneDiamonds;
         trackCampaignClearedForDailies(camp.campaign.cleared);
         trackLifetimeTrailCleared(camp.campaign.cleared);
+        if (camp.shardPackLine) {
+          giftLine = camp.shardPackLine;
+        } else if (camp.milestoneTitle) {
+          giftLine = `Веха: ${camp.milestoneTitle}`;
+        }
+        if (camp.campaign.cleared >= 15) {
+          celebration = true;
+          resultEyebrow = "Поздравляем!";
+          resultTitle = "Тропа пройдена!";
+          const bits: string[] = [];
+          if (goldReward > 0) bits.push(`+${goldReward} зол.`);
+          if (diamondReward > 0) bits.push(`+${diamondReward} алм.`);
+          if (camp.shardPackTotal > 0) {
+            bits.push(`+${camp.shardPackTotal} оск.`);
+          }
+          if (res.xpGained > 0) bits.push(`+${res.xpGained} XP`);
+          resultLead = bits.length
+            ? `Ваша награда: ${bits.join(" · ")}`
+            : "Ваша награда уже у вас";
+        }
       } else {
-        setCampaign(applyCampaignLoss(campaignRef.current));
+        const loss = applyCampaignLoss(campaignRef.current);
+        setCampaign(loss.campaign);
+        if (loss.usedRetry) {
+          giftLine = `Поражение — попытка потрачена (осталось ${loss.campaign.retriesLeft})`;
+        } else {
+          giftLine = "Поражение — тропа закрыта на сегодня";
+        }
       }
     }
-
-    let resultEyebrow: string | null = null;
-    let resultTitle: string | null = null;
-    let resultLead: string | null = null;
-    let celebration = false;
 
     if (isArena) {
       if (won) {
@@ -2133,11 +2170,12 @@ export default function App() {
           const bits: string[] = [];
           if (goldReward > 0) bits.push(`+${goldReward} зол.`);
           if (diamondReward > 0) bits.push(`+${diamondReward} алм.`);
+          if (ar.shardPackTotal > 0) bits.push(`+${ar.shardPackTotal} оск.`);
           if (res.xpGained > 0) bits.push(`+${res.xpGained} XP`);
           resultLead = bits.length
             ? `Ваша награда: ${bits.join(" · ")}`
             : "Ваша награда уже у вас";
-          giftLine = "Все 5 боёв арены пройдены";
+          giftLine = ar.shardPackLine ?? "Все 5 боёв арены пройдены";
         }
       } else {
         setArena(applyArenaLoss(arenaRef.current));
@@ -2724,7 +2762,7 @@ export default function App() {
     const vsCamp = screen === "battle_campaign";
     const vsArena = screen === "battle_arena";
     const foeLv = vsCamp
-      ? campaignFoeLevel(level, campaignNode)
+      ? campaignFoeLevel(level, campaignNode, campaign.difficulty)
       : vsArena
         ? arenaFoeLevel(level, arena.cleared)
         : vsBot
@@ -2732,12 +2770,22 @@ export default function App() {
           : level;
     const yourHero = activeHeroId(owned);
     // Генератор: другой герой / персона / колода на каждый nonce
-    // Тропа 1–3: без случайного «агро» — разминка, не лотерея на локаут дня
+    // Лёгкая тропа 1–3: midrange. Сложная — злее. Арена — чуть агрессивнее.
+    const botPersona =
+      vsCamp && campaign.difficulty === "hard"
+        ? ("aggro" as const)
+        : vsCamp &&
+            campaign.difficulty === "easy" &&
+            campaignNode <= 3
+          ? ("midrange" as const)
+          : vsArena
+            ? ("aggro" as const)
+            : undefined;
     const bot = rollBotOpponent(
       yourHero,
       foeLv,
       botSeed,
-      vsCamp && campaignNode <= 3 ? { persona: "midrange" } : undefined,
+      botPersona ? { persona: botPersona } : undefined,
     );
     const foeHero = bot.heroId;
     // Раунд из прогресса хаба (не из стейта кнопки — иначе гонка setState).
@@ -2837,6 +2885,9 @@ export default function App() {
         campaign={campaign}
         onBack={() => setScreen("menu")}
         onOpen={() => setCampaign(refreshCampaignDay(campaignRef.current))}
+        onSelectDifficulty={(d) =>
+          setCampaign(selectCampaignDifficulty(campaignRef.current, d))
+        }
         onAcceptFight={(node) => {
           setCampaignNode(node);
           setBotSeed(freshBotSeed());

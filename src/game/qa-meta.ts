@@ -384,13 +384,16 @@ export function campaignAll(fails: QaFail[], ok: string[]): void {
     const c = normalizeCampaign(null);
     if (c.cleared !== 0) return "cleared не 0";
     if (nextCampaignNode(c) !== 1) return "первый узел не 1";
-    if (!canFightNode(c, 1)) return "нельзя бить узел 1";
-    if (canFightNode(c, 2)) return "открыт узел 2";
+    if (canFightNode(c, 1)) return "без сложности узел 1 открыт";
     return null;
   });
 
   check("win progress + milestones", () => {
-    let camp: CampaignState = normalizeCampaign(null);
+    let camp: CampaignState = {
+      ...normalizeCampaign(null),
+      difficulty: "easy",
+      retriesLeft: 2,
+    };
     let owned = seedOwned("death", 0, 0);
     for (let node = 1; node <= 5; node++) {
       if (!canFightNode(camp, node)) return `нельзя узел ${node}`;
@@ -407,9 +410,30 @@ export function campaignAll(fails: QaFail[], ok: string[]): void {
   });
 
   check("loss locks day", () => {
-    const camp = applyCampaignLoss(normalizeCampaign(null));
-    if (!isCampaignLockedToday(camp)) return "поражение не закрыло день";
-    if (canFightNode(camp, 1)) return "после поражения узел открыт";
+    const base: CampaignState = {
+      ...normalizeCampaign(null),
+      difficulty: "hard",
+      retriesLeft: 0,
+    };
+    const loss = applyCampaignLoss(base);
+    if (!loss.lockedOut) return "сложная без попыток не закрыла день";
+    if (!isCampaignLockedToday(loss.campaign)) return "поражение не закрыло день";
+    if (canFightNode(loss.campaign, 1)) return "после поражения узел открыт";
+    return null;
+  });
+
+  check("easy retry then lock", () => {
+    let camp: CampaignState = {
+      ...normalizeCampaign(null),
+      difficulty: "easy",
+      retriesLeft: 1,
+    };
+    const r1 = applyCampaignLoss(camp);
+    if (!r1.usedRetry || r1.campaign.retriesLeft !== 0) {
+      return "лёгкая не потратила попытку";
+    }
+    const r2 = applyCampaignLoss(r1.campaign);
+    if (!r2.lockedOut) return "после попыток не закрыло";
     return null;
   });
 

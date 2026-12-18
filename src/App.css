@@ -5922,6 +5922,68 @@ html.is-hand-dragging .oracle-folio {
   font-size: 0.9rem;
 }
 
+.campaign-diff-pick {
+  margin: 0.75rem 1rem 1rem;
+  padding: 1rem 1.1rem;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--gold, #e8c547) 35%, transparent);
+  background: rgba(18, 20, 28, 0.72);
+}
+
+.campaign-diff-pick h2 {
+  margin: 0 0 0.35rem;
+  font-size: 1.15rem;
+}
+
+.campaign-diff-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin-top: 0.85rem;
+}
+
+.campaign-diff-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+  text-align: left;
+  padding: 0.85rem 0.9rem;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.28);
+  color: inherit;
+  cursor: pointer;
+}
+
+.campaign-diff-card:hover {
+  border-color: color-mix(in srgb, var(--gold, #e8c547) 55%, transparent);
+}
+
+.campaign-diff-card strong {
+  font-size: 1.05rem;
+  color: var(--gold, #e8c547);
+}
+
+.campaign-diff-card span {
+  font-size: 0.85rem;
+  opacity: 0.88;
+  line-height: 1.35;
+}
+
+.campaign-diff-card em {
+  font-style: normal;
+  font-size: 0.8rem;
+  opacity: 0.75;
+  margin-top: 0.15rem;
+}
+
+@media (max-width: 720px) {
+  .campaign-diff-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .campaign-map-wrap {
   position: relative;
   z-index: 1;

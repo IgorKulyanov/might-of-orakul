@@ -4,6 +4,11 @@ import {
   pickArenaDayMods,
   type ArenaModId,
 } from "./battleRules";
+import {
+  ARENA_CLEAR_SHARD_PACK,
+  formatShardPackLine,
+  grantModeShardPack,
+} from "./modeShardPack";
 import { MAX_PLAYER_LEVEL } from "./progression";
 import type { OwnedState } from "./types";
 
@@ -186,8 +191,8 @@ export const ARENA_ROUND_REWARDS: Record<
 
 export function arenaFoeLevel(playerLevel: number, cleared: number): number {
   const lv = Math.max(1, Math.min(MAX_PLAYER_LEVEL, playerLevel));
-  // cleared = уже выигранных; рост мягче (было +0…+4, стало +0…+2)
-  const bump = Math.max(0, Math.floor(cleared * 0.5));
+  // Чуть жёстче: старт +1 и рост ~+0…+3 к финалу.
+  const bump = 1 + Math.max(0, Math.floor(cleared * 0.65));
   return Math.max(1, Math.min(MAX_PLAYER_LEVEL, lv + bump));
 }
 
@@ -197,6 +202,8 @@ export type ArenaBattleResult = {
   gold: number;
   diamonds: number;
   round: number;
+  shardPackTotal: number;
+  shardPackLine: string | null;
 };
 
 export function applyArenaWin(
@@ -206,7 +213,15 @@ export function applyArenaWin(
 ): ArenaBattleResult {
   const s = normalizeArena(arena);
   if (round !== s.cleared + 1) {
-    return { arena: s, owned, gold: 0, diamonds: 0, round };
+    return {
+      arena: s,
+      owned,
+      gold: 0,
+      diamonds: 0,
+      round,
+      shardPackTotal: 0,
+      shardPackLine: null,
+    };
   }
   const cleared = Math.min(ARENA_ROUNDS, s.cleared + 1);
   const reward = ARENA_ROUND_REWARDS[cleared as 1 | 2 | 3 | 4 | 5];
@@ -218,17 +233,27 @@ export function applyArenaWin(
     day: todayKey(),
   };
   saveArena(nextArena);
-  const nextOwned: OwnedState = {
+  let nextOwned: OwnedState = {
     ...owned,
     gold: (owned.gold ?? 0) + reward.gold,
     diamonds: (owned.diamonds ?? 0) + reward.diamonds,
   };
+  let shardPackTotal = 0;
+  let shardPackLine: string | null = null;
+  if (cleared >= ARENA_ROUNDS) {
+    const drop = grantModeShardPack(nextOwned, ARENA_CLEAR_SHARD_PACK);
+    nextOwned = drop.owned;
+    shardPackTotal = ARENA_CLEAR_SHARD_PACK;
+    shardPackLine = formatShardPackLine(drop.gains);
+  }
   return {
     arena: nextArena,
     owned: nextOwned,
     gold: reward.gold,
     diamonds: reward.diamonds,
     round: cleared,
+    shardPackTotal,
+    shardPackLine,
   };
 }
 
