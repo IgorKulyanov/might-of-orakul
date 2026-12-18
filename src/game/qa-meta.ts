@@ -705,6 +705,8 @@ export function progressIntegrity(fails: QaFail[], ok: string[]): void {
     const o = seedOwned("water");
     if (homeFactionOf(o) !== "water") return "home не water";
     if (o.heroId !== "hero_water") return "герой не water";
+    const again = beginWithHero(o, "hero_death");
+    if (again.ok) return "повторный выбор школы прошёл";
     const starters = (o.unlocked ?? []).filter((id) => {
       try {
         return getCard(id).school === "water" || id === "hero_mana";
@@ -717,9 +719,22 @@ export function progressIntegrity(fails: QaFail[], ok: string[]): void {
   });
 
   check("beginWithHero no foreign starters", () => {
-    // Черновой сейв life → онбординг death не должен оставить жизнь в кейсе
-    const dirty = seedOwned("life");
-    const res = beginWithHero(dirty, "hero_death");
+    // Искатель с черновиком death не должен унести чужую школу в мир
+    const seeker: OwnedState = {
+      unlocked: ["orc"],
+      collection: { orc: 1 },
+      decks: { starter: ["orc"] },
+      activeDeckId: "starter",
+      gold: 500,
+      diamonds: 25,
+      level: 1,
+      xp: 0,
+      purchased: [],
+      unlockedHeroes: [],
+      schoolTrailCleared: { death: 5 },
+      schoolTrailDrafts: { death: ["skeleton", "zombie"] },
+    };
+    const res = beginWithHero(seeker, "hero_death");
     if (!res.ok) return res.reason ?? "begin fail";
     const foreign = (res.owned.unlocked ?? []).filter((id) => {
       try {

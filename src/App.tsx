@@ -1521,6 +1521,14 @@ export default function App() {
     );
   }, [boot, token, user?.login, owned.homeFaction]);
 
+  // Выпускник не должен снова попасть на экран выбора оракула.
+  useEffect(() => {
+    if (boot || !token || !user) return;
+    if (!owned.homeFaction) return;
+    if (screen !== "school_pick") return;
+    setScreen("school_trails");
+  }, [boot, token, user?.login, owned.homeFaction, screen]);
+
   // Музыку не автозапускаем: тихий вход. Боевой трек — только если уже включили в ⚙.
   useEffect(() => {
     if (boot) return;
@@ -1912,6 +1920,9 @@ export default function App() {
   ) => {
     const t = token ?? getToken();
     if (!t) throw new Error("Нет сессии");
+    if (ownedRef.current.homeFaction) {
+      throw new Error("Школа уже выбрана — оракула сменить нельзя");
+    }
     // nextOwned уже из beginWithHero: база или сразу эпик + homeFaction + старт-карты.
     saveOwned(nextOwned);
     setOwned(nextOwned);
@@ -2498,6 +2509,7 @@ export default function App() {
     }
 
     if (screen === "school_pick") {
+      if (owned.homeFaction) return null;
       return (
         <OnboardingScreen
           owned={owned}
@@ -2577,7 +2589,10 @@ export default function App() {
           setTrailFight(fight);
           setScreen("battle_school_trail");
         }}
-        onPickSchool={() => setScreen("school_pick")}
+        onPickSchool={() => {
+          if (ownedRef.current.homeFaction) return;
+          setScreen("school_pick");
+        }}
       />
     );
   }
@@ -2653,6 +2668,7 @@ export default function App() {
   }
 
   if (screen === "school_pick") {
+    if (owned.homeFaction) return null;
     return (
       <OnboardingScreen
         owned={owned}
@@ -2739,7 +2755,10 @@ export default function App() {
           setTrailFight(fight);
           setScreen("battle_school_trail");
         }}
-        onPickSchool={() => setScreen("school_pick")}
+        onPickSchool={() => {
+          if (ownedRef.current.homeFaction) return;
+          setScreen("school_pick");
+        }}
       />
     );
   }

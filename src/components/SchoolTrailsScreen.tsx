@@ -119,6 +119,7 @@ export function SchoolTrailsScreen({
   onOpenFightConfirmConsumed,
 }: Props) {
   const ready = canPickSchool(owned);
+  const graduated = Boolean(owned.homeFaction);
   const allDone = allSchoolTrailsComplete(owned);
   const grandClaimed = Boolean(owned.schoolTrailGrandRewardClaimed);
   /** 6-й флаг: сначала табличка, потом видео → сразу выбор оракула. */
@@ -199,8 +200,8 @@ export function SchoolTrailsScreen({
     }
     setFinaleShow(null);
     if (!isMusicMuted()) void startMenuMusic();
-    if (ready) onPickSchool();
-  }, [ready, onPickSchool, stopCeremonyAudio]);
+    if (ready && !owned.homeFaction) onPickSchool();
+  }, [ready, onPickSchool, stopCeremonyAudio, owned.homeFaction]);
 
   useEffect(() => {
     if (finaleShow !== "video") return;
@@ -812,22 +813,31 @@ export function SchoolTrailsScreen({
       </div>
 
       <div className="school-trails-footer">
-        <button
-          type="button"
-          className="primary large"
-          onClick={onPickSchool}
-          disabled={!ready}
-        >
-          {ready
-            ? allDone
-              ? "Выбрать оракула — открыты все школы"
-              : "Выбрать оракула пройденной школы"
-            : "Сначала заверши хотя бы одну тропу (5/5)"}
-        </button>
-        <p className="hint school-trails-pick-warn">
-          Оракула потом сменить нельзя. Доступны только школы, где тропа пройдена
-          до конца.
-        </p>
+        {graduated ? (
+          <p className="hint school-trails-pick-warn">
+            Школа уже выбрана. Можно доиграть остальные тропы, оракула сменить
+            нельзя.
+          </p>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="primary large"
+              onClick={onPickSchool}
+              disabled={!ready}
+            >
+              {ready
+                ? allDone
+                  ? "Выбрать оракула — открыты все школы"
+                  : "Выбрать оракула пройденной школы"
+                : "Сначала заверши хотя бы одну тропу (5/5)"}
+            </button>
+            <p className="hint school-trails-pick-warn">
+              Оракула потом сменить нельзя. Доступны только школы, где тропа
+              пройдена до конца.
+            </p>
+          </>
+        )}
       </div>
 
       {trailBeat ? (

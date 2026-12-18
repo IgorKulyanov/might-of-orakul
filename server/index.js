@@ -1149,7 +1149,23 @@ app.put(
         const wiping = Boolean(user.pendingWipeOwned);
         if (typeof body.heroId === "string" && !wiping) {
           const h = sanitizeHeroId(body.heroId);
-          if (h) user.heroId = h;
+          if (h) {
+            const home = user.owned?.homeFaction
+              ? String(user.owned.homeFaction)
+              : "";
+            const heroHome = h.replace(/^hero_/, "").replace(/_epic$/, "");
+            if (home && heroHome && heroHome !== home) {
+              console.warn(
+                "[orakul] blocked hero school switch via PUT /api/me",
+                user.login,
+                home,
+                "→",
+                h,
+              );
+            } else {
+              user.heroId = h;
+            }
+          }
         }
         if (body.owned && typeof body.owned === "object" && !wiping) {
           const prev = user.owned && typeof user.owned === "object" ? user.owned : null;

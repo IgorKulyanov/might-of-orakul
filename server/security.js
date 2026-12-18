@@ -461,6 +461,28 @@ export function sanitizeOwned(raw, prev, opts = {}) {
     !(Array.isArray(next.purchased) && next.purchased.length);
   // Старая вкладка «ещё на тропах» без школы — не снимать уже выбранную школу.
   const lostHome = Boolean(prevHome) && !nextHome && !accidentalHomeFaction(base);
+  const switchedHome =
+    Boolean(prevHome) &&
+    Boolean(nextHome) &&
+    String(nextHome) !== String(prevHome) &&
+    !accidentalHomeFaction(base);
+  if (switchedHome) {
+    console.warn(
+      "[orakul] blocked homeFaction switch via PUT /api/me",
+      prevHome,
+      "→",
+      nextHome,
+    );
+    next.homeFaction = base.homeFaction;
+    next.heroId = base.heroId ?? next.heroId;
+    next.collection = base.collection;
+    next.purchased = base.purchased;
+    next.unlocked = base.unlocked;
+    next.unlockedHeroes = base.unlockedHeroes;
+    next.decks = base.decks;
+    next.activeDeckId = base.activeDeckId;
+    next.schoolTrailDrafts = base.schoolTrailDrafts;
+  }
   if (
     ((prevHome || prevColN >= 4 || (Number(base.level) || 1) > 1 || prevTrailN > 0) &&
       looksFresh) ||

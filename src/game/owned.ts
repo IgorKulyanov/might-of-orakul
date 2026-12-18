@@ -994,6 +994,14 @@ export function beginWithHero(
 
   const home = hero.faction;
 
+  if (owned.homeFaction) {
+    return {
+      owned,
+      ok: false,
+      reason: "Школа уже выбрана — оракула сменить нельзя",
+    };
+  }
+
   // Нейтралы остаются — вокруг них собирается рука. В мир уходит черновик выбранной школы.
   const rawDraft = owned.schoolTrailDrafts?.[home];
   const draft = Array.isArray(rawDraft)
