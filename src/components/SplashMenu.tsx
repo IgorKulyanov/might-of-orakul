@@ -35,7 +35,7 @@ const SPLASH_SLIDES = [
 ];
 
 /** Фон подменю «Ежедневные миссии» (тропа / арена / задания). */
-const SPLASH_DAILIES_BG = "/splash-dailies.webp?v=3";
+const SPLASH_DAILIES_BG = "/splash-dailies.webp?v=5";
 
 const SLIDE_MS = 7000;
 
