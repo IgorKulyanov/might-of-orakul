@@ -129,7 +129,7 @@ export function economyAll(fails: QaFail[], ok: string[]): void {
     const before = o.diamonds ?? 0;
     o = exchangeDiamondsForGold(o, "g_700");
     if ((o.diamonds ?? 0) !== before - 80) return "списание алмазов пресета";
-    if ((o.gold ?? 0) < 700) return "золото пресета";
+    if ((o.gold ?? 0) < 640) return "золото пресета";
     for (const id of Object.keys(GOLD_EXCHANGE_MAP)) {
       if (!GOLD_EXCHANGE_MAP[id]) return `нет ${id}`;
     }

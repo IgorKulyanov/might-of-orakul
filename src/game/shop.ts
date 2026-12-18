@@ -46,13 +46,13 @@ export const DIAMOND_PACKS: DiamondPack[] = [
 ];
 
 /**
- * Обмен кристалл→золото нарочно невыгодный (кристаллы дороже карт).
- * Пакеты ниже — быстрые пресеты; свободный обмен идёт по GOLD_PER_DIAMOND.
+ * Обмен кристалл→золото нарочно невыгодный vs свободный курс.
+ * Пресеты: 8🪙/💎; свободный обмен — GOLD_PER_DIAMOND (9).
  */
 export const GOLD_EXCHANGES: GoldExchange[] = [
-  { id: "g_700", title: "Мешок монет", diamonds: 80, gold: 700 },
-  { id: "g_2000", title: "Сундук казны", diamonds: 200, gold: 2000 },
-  { id: "g_4800", title: "Сокровищница", diamonds: 420, gold: 4800 },
+  { id: "g_700", title: "Мешок монет", diamonds: 80, gold: 640 },
+  { id: "g_2000", title: "Сундук казны", diamonds: 200, gold: 1600 },
+  { id: "g_4800", title: "Сокровищница", diamonds: 420, gold: 3360 },
 ];
 
 /** Сколько 🪙 даёт 1💎 при свободном обмене. */

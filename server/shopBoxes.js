@@ -5,17 +5,18 @@
 import crypto from "node:crypto";
 
 /**
- * Цены с запасом за «навсегда» (не аренда).
- * Ориентир пакетов алмазов: ₽99→60💎, ₽249→180💎, ₽599→500💎.
+ * Спецбоксы: карта навсегда + скромный лут.
+ * ₽ ≈ 40–60% от цены разлока осколками (T2≈640💎, T3≈2.5k💎 при ~₽1/💎),
+ * чтобы витрина не убивала магазин осколков.
  */
 const DEFAULT_BOXES = [
   {
     id: "box_hook",
     title: "Крюк",
     cardId: "orc",
-    gold: 700,
-    diamonds: 35,
-    priceRub: 149,
+    gold: 400,
+    diamonds: 20,
+    priceRub: 399,
     enabled: true,
     sort: 10,
   },
@@ -23,9 +24,9 @@ const DEFAULT_BOXES = [
     id: "box_hit",
     title: "Хит",
     cardId: "troll",
-    gold: 1400,
-    diamonds: 80,
-    priceRub: 349,
+    gold: 600,
+    diamonds: 50,
+    priceRub: 999,
     enabled: true,
     sort: 20,
   },
@@ -33,9 +34,9 @@ const DEFAULT_BOXES = [
     id: "box_vault",
     title: "Казна",
     cardId: "scorpicora",
-    gold: 2800,
-    diamonds: 160,
-    priceRub: 699,
+    gold: 800,
+    diamonds: 70,
+    priceRub: 1199,
     enabled: true,
     sort: 30,
   },
@@ -79,6 +80,21 @@ export function ensureShopBoxes(db) {
       }
     }
     db.shopBoxesPermanentV1 = true;
+  }
+  // Разово: баланс витрины (дороговизна + меньше лута).
+  if (!db.shopBoxesBalanceV2) {
+    const byId = Object.fromEntries(DEFAULT_BOXES.map((b) => [b.id, b]));
+    db.shopBoxes = (db.shopBoxes || []).map((raw) => {
+      const id = String(raw?.id || "");
+      if (byId[id]) return { ...byId[id] };
+      return raw;
+    });
+    for (const b of DEFAULT_BOXES) {
+      if (!db.shopBoxes.some((x) => x && x.id === b.id)) {
+        db.shopBoxes.push({ ...b });
+      }
+    }
+    db.shopBoxesBalanceV2 = true;
   }
   return db.shopBoxes;
 }

@@ -94,9 +94,9 @@ const emptyBoxForm = (): Partial<ShopBoxDto> & {
   id: "",
   title: "",
   cardId: "orc",
-  gold: 700,
-  diamonds: 35,
-  priceRub: 149,
+  gold: 400,
+  diamonds: 20,
+  priceRub: 399,
   enabled: true,
   sort: 10,
 });
@@ -729,7 +729,7 @@ export function AdminPanel({ open, onClose }: Props) {
                   Цена ₽
                   <input
                     type="number"
-                    value={boxForm.priceRub ?? 149}
+                    value={boxForm.priceRub ?? 399}
                     onChange={(e) =>
                       setBoxForm((f) => ({
                         ...f,
