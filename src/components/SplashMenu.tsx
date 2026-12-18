@@ -35,7 +35,7 @@ const SPLASH_SLIDES = [
 ];
 
 /** Фон подменю «Ежедневные миссии» (тропа / арена / задания). */
-const SPLASH_DAILIES_BG = "/splash-dailies.webp?v=2";
+const SPLASH_DAILIES_BG = "/splash-dailies.webp?v=3";
 
 const SLIDE_MS = 7000;
 
@@ -160,10 +160,7 @@ export function SplashMenu({
     <div className={`splash${panel === "solo" ? " is-dailies-menu" : ""}`}>
       <div className="splash-stage" aria-hidden>
         {panel === "solo" ? (
-          <div
-            className="splash-slide is-on is-dailies"
-            style={{ backgroundImage: `url("${SPLASH_DAILIES_BG}")` }}
-          />
+          <div className="splash-slide is-on is-dailies" />
         ) : (
           SPLASH_SLIDES.map((src, i) => (
             <div
@@ -348,36 +345,42 @@ export function SplashMenu({
 
       {panel === "solo" ? (
         <div className="dailies-hub" aria-label="Ежедневные миссии">
-          <button
-            type="button"
-            className="dailies-hub-plaque dailies-hub-trail"
-            onClick={onSolo}
+          <div
+            className="dailies-hub-frame"
+            style={{ backgroundImage: `url("${SPLASH_DAILIES_BG}")` }}
           >
-            <span>Тропа испытаний</span>
-            <i className="dailies-hub-pointer" aria-hidden />
-          </button>
-          <button
-            type="button"
-            className="dailies-hub-plaque dailies-hub-quests"
-            data-tut="hub-dailies"
-            onClick={onDailies}
-          >
-            Ежедневные задания
-          </button>
-          <button
-            type="button"
-            className="dailies-hub-plaque dailies-hub-arena"
-            onClick={onArena}
-          >
-            Арена · 5 боёв дня
-          </button>
-          <button
-            type="button"
-            className="dailies-hub-plaque dailies-hub-back"
-            onClick={() => setPanel("root")}
-          >
-            ← Назад
-          </button>
+            <button
+              type="button"
+              className="dailies-hub-plaque dailies-hub-trail"
+              onClick={onSolo}
+            >
+              Тропа
+              <br />
+              испытаний
+            </button>
+            <button
+              type="button"
+              className="dailies-hub-plaque dailies-hub-quests"
+              data-tut="hub-dailies"
+              onClick={onDailies}
+            >
+              Задания
+            </button>
+            <button
+              type="button"
+              className="dailies-hub-plaque dailies-hub-arena"
+              onClick={onArena}
+            >
+              Арена
+            </button>
+            <button
+              type="button"
+              className="dailies-hub-plaque dailies-hub-back"
+              onClick={() => setPanel("root")}
+            >
+              ← Назад
+            </button>
+          </div>
         </div>
       ) : (
         <div className="splash-content">
