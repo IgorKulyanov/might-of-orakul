@@ -844,6 +844,31 @@ export function tickFactionWarDaily(db) {
   return maybeDailyPayout(db, w);
 }
 
+/** Лёгкий снимок для /api/health — война жива, узлы на месте. */
+export function warHealthProbe(db) {
+  try {
+    const w = ensureWar(db);
+    let garrisonSlots = 0;
+    for (const list of Object.values(w.garrison || {})) {
+      if (Array.isArray(list)) garrisonSlots += list.length;
+    }
+    const nodeCount = Object.keys(w.nodes || {}).length;
+    const expected = WAR_NODES.size;
+    return {
+      ok: nodeCount >= expected && expected > 0,
+      nodes: nodeCount,
+      expected,
+      garrisonSlots,
+      nextDailyAt: w.nextDailyAt || null,
+    };
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : String(e),
+    };
+  }
+}
+
 export function mountFactionWarRoutes(app, { withDb, persistLiveDb, auth, rateLimitMiddleware }) {
   app.get("/api/war/map", auth, async (req, res) => {
     try {
