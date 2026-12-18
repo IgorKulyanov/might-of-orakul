@@ -1435,12 +1435,12 @@ export function succubusSleepTurns(level: CardUpgradeLevel): number {
   return level >= 3 ? 2 : 1;
 }
 
-/** Бальтазар ур.2: при выходе −N всем вражеским существам. */
+/** Бальтазар ур.2+: при выходе −N всем вражеским существам (сохраняется на ур.3). */
 export function balthazarEnterBurn(level: CardUpgradeLevel): number {
-  return level === 2 ? 2 : 0;
+  return level >= 2 ? 2 : 0;
 }
 
-/** Бальтазар ур.3: при смерти −N всем врагам и оракулу. */
+/** Бальтазар ур.3: при смерти −N всем врагам и оракулу (добавляется к входному жару). */
 export function balthazarDeathBurn(level: CardUpgradeLevel): number {
   return level >= 3 ? 3 : 0;
 }

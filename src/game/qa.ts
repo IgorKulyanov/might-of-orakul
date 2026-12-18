@@ -1803,6 +1803,21 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
     return null;
   });
 
+  assert("balthazar enter burn keeps on L3", () => {
+    let s = boardForCreatures();
+    s.you.mana.hell = 5;
+    s.you.mana.death = 2;
+    s.you.mana.nature = 2;
+    s.you.hand = ["balthazar"];
+    s.youCardUpgrades = { ...(s.youCardUpgrades ?? {}), balthazar: 3 };
+    s.enemy.slots[0] = dummy("tank", "e0", 10);
+    s.enemy.slots[2] = dummy("spearman", "e2", 10);
+    s = playCard(s, 0, 0);
+    if ((s.enemy.slots[0]?.health ?? 0) !== 8) return "входной жар L3 не попал по танку";
+    if ((s.enemy.slots[2]?.health ?? 0) !== 8) return "входной жар L3 не попал по копейщику";
+    return null;
+  });
+
   assert("gravedigger_flex revive", () => {
     let s = boardForCreatures();
     s.you.mana.death = 3;
