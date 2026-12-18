@@ -262,6 +262,29 @@ button {
   z-index: 1;
 }
 
+/* Подменю ежедневных: ворота / доска объявлений */
+.splash-slide.is-dailies {
+  background-size: cover;
+  background-position: center 42%;
+}
+
+.splash.is-dailies-menu .splash-veil {
+  background: linear-gradient(
+    180deg,
+    rgba(7, 9, 15, 0.18) 0%,
+    transparent 28%,
+    transparent 58%,
+    rgba(7, 9, 15, 0.45) 82%,
+    rgba(7, 9, 15, 0.88) 100%
+  );
+}
+
+.splash.is-dailies-menu .splash-embers {
+  background:
+    radial-gradient(circle at 22% 78%, rgba(212, 163, 115, 0.1), transparent 30%),
+    radial-gradient(circle at 78% 55%, rgba(193, 18, 31, 0.08), transparent 28%);
+}
+
 /* Вуаль только у низа — арт сверху остаётся читаемым */
 .splash-veil {
   position: absolute;
@@ -7697,6 +7720,20 @@ html.is-hand-dragging .oracle-folio {
 .multi-screen {
   --desk-img: url("/ui/oracle-desk-bg-c.jpg");
   --desk-pos: 28% 64%;
+}
+
+.multi-screen-dailies {
+  --desk-img: url("/splash-dailies.jpg?v=1");
+  --desk-pos: center 40%;
+  background-color: #1a2230;
+}
+
+.multi-screen-dailies .daily-panel {
+  margin-top: 1.25rem;
+  border-radius: 14px;
+  border: 1px solid rgba(240, 208, 96, 0.22);
+  background: rgba(10, 12, 18, 0.72);
+  backdrop-filter: blur(8px);
 }
 
 .arena-screen {

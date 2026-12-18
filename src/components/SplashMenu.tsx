@@ -34,6 +34,9 @@ const SPLASH_SLIDES = [
   "/splash-slides/triton-hi.png?v=2",
 ];
 
+/** Фон подменю «Ежедневные миссии» (тропа / арена / задания). */
+const SPLASH_DAILIES_BG = "/splash-dailies.jpg?v=1";
+
 const SLIDE_MS = 7000;
 
 type Panel = "root" | "solo";
@@ -106,11 +109,12 @@ export function SplashMenu({
   const settingsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (panel !== "root") return;
     const id = window.setInterval(() => {
       setIndex((i) => (i + 1) % SPLASH_SLIDES.length);
     }, SLIDE_MS);
     return () => window.clearInterval(id);
-  }, []);
+  }, [panel]);
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -153,15 +157,22 @@ export function SplashMenu({
   }, []);
 
   return (
-    <div className="splash">
+    <div className={`splash${panel === "solo" ? " is-dailies-menu" : ""}`}>
       <div className="splash-stage" aria-hidden>
-        {SPLASH_SLIDES.map((src, i) => (
+        {panel === "solo" ? (
           <div
-            key={src}
-            className={`splash-slide is-portrait ${i === index ? "is-on" : ""}`}
-            style={{ backgroundImage: `url("${src}")` }}
+            className="splash-slide is-portrait is-on is-dailies"
+            style={{ backgroundImage: `url("${SPLASH_DAILIES_BG}")` }}
           />
-        ))}
+        ) : (
+          SPLASH_SLIDES.map((src, i) => (
+            <div
+              key={src}
+              className={`splash-slide is-portrait ${i === index ? "is-on" : ""}`}
+              style={{ backgroundImage: `url("${src}")` }}
+            />
+          ))
+        )}
         <div className="splash-veil" />
         <div className="splash-embers" />
       </div>

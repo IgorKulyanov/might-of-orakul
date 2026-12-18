@@ -3096,7 +3096,7 @@ export default function App() {
   if (screen === "dailies") {
     return (
       <>
-        <div className="multi-screen">
+        <div className="multi-screen multi-screen-dailies">
           <header className="page-bar">
             <button
               type="button"
