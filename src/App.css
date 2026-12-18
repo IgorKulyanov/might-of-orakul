@@ -331,8 +331,8 @@ button {
 
 /* Табличка над воротами */
 .dailies-hub-trail {
-  left: 49.5%;
-  top: 38.5%;
+  left: 50.4%;
+  top: 37.1%;
   transform: translate(-50%, -50%);
   display: flex;
   flex-direction: column;
@@ -357,9 +357,9 @@ button {
 
 /* Рамка над афишей / доской */
 .dailies-hub-quests {
-  left: 18.5%;
-  top: 35%;
-  transform: translate(-50%, -50%);
+  left: 20%;
+  top: 36.5%;
+  transform: translate(-50%, -50%) rotate(4.4deg);
   white-space: nowrap;
   padding: 8px;
   font-size: 15px;
@@ -371,13 +371,13 @@ button {
 }
 
 .dailies-hub-quests:active {
-  transform: translate(-50%, -50%) scale(0.98);
+  transform: translate(-50%, -50%) rotate(4.4deg) scale(0.98);
 }
 
 /* На щите арены */
 .dailies-hub-arena {
-  left: 89%;
-  top: 52.5%;
+  left: 86.5%;
+  top: 53.6%;
   transform: translate(-50%, -50%);
   white-space: nowrap;
   padding: 8px;

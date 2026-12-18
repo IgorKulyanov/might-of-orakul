@@ -49,12 +49,12 @@ type HubLabelLayout = {
 
 type HubLayout = Record<HubLabelId, HubLabelLayout>;
 
-const HUB_LAYOUT_KEY = "orakul-dailies-hub-layout-v1";
+const HUB_LAYOUT_KEY = "orakul-dailies-hub-layout-v2";
 
 const HUB_LAYOUT_DEFAULT: HubLayout = {
-  quests: { left: 18.5, top: 35, rotate: 0 },
-  trail: { left: 49.5, top: 38.5, rotate: 0 },
-  arena: { left: 89, top: 52.5, rotate: 0 },
+  quests: { left: 20, top: 36.5, rotate: 4.4 },
+  trail: { left: 50.4, top: 37.1, rotate: 0 },
+  arena: { left: 86.5, top: 53.6, rotate: 0 },
 };
 
 const HUB_LABEL_TITLE: Record<HubLabelId, string> = {
@@ -166,7 +166,7 @@ export function SplashMenu({
   const [sfxVol, setSfxVol] = useState(() => getSfxVolume());
   const settingsRef = useRef<HTMLDivElement>(null);
   const [hubLayout, setHubLayout] = useState<HubLayout>(() => loadHubLayout());
-  const [hubTuneOpen, setHubTuneOpen] = useState(true);
+  const [hubTuneOpen, setHubTuneOpen] = useState(false);
   const [hubTuneClicks, setHubTuneClicks] = useState(false);
 
   useEffect(() => {
