@@ -459,11 +459,13 @@ export function SplashMenu({
             </>
           )}
         </div>
-        <div className="splash-dots" aria-hidden>
-          {SPLASH_SLIDES.map((_, i) => (
-            <span key={i} className={i === index ? "on" : ""} />
-          ))}
-        </div>
+        {panel === "root" ? (
+          <div className="splash-dots" aria-hidden>
+            {SPLASH_SLIDES.map((_, i) => (
+              <span key={i} className={i === index ? "on" : ""} />
+            ))}
+          </div>
+        ) : null}
       </div>
 
       <MailboxPanel
