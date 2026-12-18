@@ -343,26 +343,30 @@ export function SplashMenu({
       </div>
 
       <div className="splash-content">
-        <p className="splash-eyebrow">
-          <span>Карточные дуэли</span>
-        </p>
-        <h1
-          className="splash-brand"
-          onClick={() => {
-            if (showDev || !onEnableDev) return;
-            brandClicks.current += 1;
-            if (brandClicks.current >= 7) {
-              brandClicks.current = 0;
-              onEnableDev();
-            }
-          }}
-        >
-          Might of Orakul
-        </h1>
-        <p className="splash-tag">
-          <strong>{displayName}</strong>
-          {seeker ? " · искатель" : ` · оракул ${heroName}`}
-        </p>
+        {panel === "root" ? (
+          <>
+            <p className="splash-eyebrow">
+              <span>Карточные дуэли</span>
+            </p>
+            <h1
+              className="splash-brand"
+              onClick={() => {
+                if (showDev || !onEnableDev) return;
+                brandClicks.current += 1;
+                if (brandClicks.current >= 7) {
+                  brandClicks.current = 0;
+                  onEnableDev();
+                }
+              }}
+            >
+              Might of Orakul
+            </h1>
+            <p className="splash-tag">
+              <strong>{displayName}</strong>
+              {seeker ? " · искатель" : ` · оракул ${heroName}`}
+            </p>
+          </>
+        ) : null}
         <div className="splash-actions" data-panel={panel}>
           {panel === "root" ? (
             <>
