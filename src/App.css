@@ -334,7 +334,12 @@ button {
   left: 49.5%;
   top: 38.5%;
   transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   text-align: center;
+  width: max-content;
   line-height: 1.15;
   padding: 8px;
   font-size: 15px;
@@ -371,8 +376,8 @@ button {
 
 /* На щите арены */
 .dailies-hub-arena {
-  left: 87.5%;
-  top: 54%;
+  left: 89%;
+  top: 52.5%;
   transform: translate(-50%, -50%);
   white-space: nowrap;
   padding: 8px;
