@@ -90,11 +90,11 @@ const ABILITY_WEIGHT: Partial<Record<CreatureAbility, number>> = {
   paladin_flex: 36,
   vampire_grow: 32,
   banshee_flex: 30,
-  hornet_queen_flex: 30,
+  hornet_queen_flex: 26,
   gravedigger_flex: 28,
   necro_flex: 28,
   balthazar_flex: 28,
-  unicorn_flex: 28,
+  unicorn_flex: 26,
   valkyrie_flex: 28,
   leshy_flex: 26,
   succubus_flex: 26,
@@ -104,14 +104,16 @@ const ABILITY_WEIGHT: Partial<Record<CreatureAbility, number>> = {
   inferno_flex: 24,
   angel_heal: 22,
   aquilite_swap: 20,
-  school_mana_aura: 20,
+  school_mana_aura: 18,
   leprechaun_aura: 18,
+  banner_aura: 24,
+  courier_order: 16,
   water_tide: 16,
   lich_drain: 18,
-  funeral_priest: 20,
+  funeral_priest: 22,
   basilisk_gaze: 18,
   skeleton_pack: 14,
-  hornet_pack: 14,
+  hornet_pack: 12,
   spider_poison: 10,
   scorpion_poison: 12,
   flame_burn: 12,
@@ -120,7 +122,7 @@ const ABILITY_WEIGHT: Partial<Record<CreatureAbility, number>> = {
   riposte: 14,
   rush: 12,
   berserk_decay: 6,
-  immune_spells: 24,
+  immune_spells: 22,
   immune_hell_death: 18,
   immune_death: 12,
   kill_refresh: 16,
@@ -130,6 +132,28 @@ const ABILITY_WEIGHT: Partial<Record<CreatureAbility, number>> = {
   hippo_burn: 14,
   hippo_heal: 14,
   leviathan_flood: 40,
+};
+
+/** Вторичные abilities[] — половина веса (не раздувать score стаком тегов). */
+const SECONDARY_ABILITY_FACTOR = 0.5;
+
+/**
+ * Доп. балл за прокачку / механики, которых нет в L1 ATK/HP.
+ * Без импорта cardUpgrades (цикл модулей).
+ */
+const POWER_SCORE_ADJ: Record<string, number> = {
+  ent: 54,
+  veles: 40,
+  balthazar: 36,
+  hornet_queen: -22,
+  unicorn: -14,
+  troll: 18,
+  black_dragon: 20,
+  ifrit: 14,
+  bone_rex: 12,
+  werewolf: 10,
+  tank: 10,
+  skeleton: 8,
 };
 
 const PATTERN_WEIGHT: Partial<Record<AttackPattern, number>> = {
@@ -205,6 +229,41 @@ function spellEffectScore(e: SpellEffect): number {
   }
 }
 
+function abilityScore(card: CardDef): number {
+  const primary = card.ability;
+  const listed = [
+    ...(primary ? [primary] : []),
+    ...(card.abilities ?? []),
+  ];
+  const unique = [...new Set(listed)];
+  let sum = 0;
+  for (const a of unique) {
+    const w = ABILITY_WEIGHT[a] ?? 10;
+    if (primary && a === primary) sum += w;
+    else if (primary) sum += w * SECONDARY_ABILITY_FACTOR;
+    else sum += w;
+  }
+  return sum;
+}
+
+/**
+ * Бонус за описанную прокачку L2/L3 (текст карты), не только L1-тело.
+ */
+function upgradeProgressBonus(card: CardDef): number {
+  const text = card.text ?? "";
+  const low = text.toLowerCase();
+  let b = 0;
+  if (/ур\.?\s*2/i.test(text)) b += 10;
+  if (/ур\.?\s*3/i.test(text)) b += 14;
+  if (/при (выходе|появлении|призыв)/i.test(low)) b += 8;
+  if (/при смерти/i.test(low)) b += 10;
+  if (/пока (стоит|жив)/i.test(low)) b += 8;
+  if (/hp\s*=|сумм[ауе]\s+текущ/i.test(low)) b += 16;
+  if (/кажд(ый|ом)\s+(свой\s+)?ход/i.test(low)) b += 6;
+  if (/лечит|восстанавливает|\+?\d+\s*hp/i.test(low)) b += 6;
+  return b;
+}
+
 /** Сырой балл силы/интересности внутри сравнения карт. */
 export function cardPowerScore(card: CardDef): number {
   const mana = Math.max(1, manaTotal(card));
@@ -223,11 +282,7 @@ export function cardPowerScore(card: CardDef): number {
     if (card.attackPattern) {
       score += PATTERN_WEIGHT[card.attackPattern] ?? 0;
     }
-    const abs = [
-      ...(card.ability ? [card.ability] : []),
-      ...(card.abilities ?? []),
-    ];
-    for (const a of abs) score += ABILITY_WEIGHT[a] ?? 10;
+    score += abilityScore(card);
     if (card.onPlayHealHero) score += 4 + card.onPlayHealHero;
   } else {
     const effects = card.spellEffects ?? [];
@@ -237,13 +292,16 @@ export function cardPowerScore(card: CardDef): number {
     if (!effects.length) score += 8;
   }
 
+  score += upgradeProgressBonus(card);
+
   const text = (card.text ?? "").toLowerCase();
-  if (text.includes(" или ")) score += 12;
-  if (text.includes("щит")) score += 10;
-  if (text.includes("всей арми") || text.includes("всем союз")) score += 14;
-  if (text.includes("за убийство") || text.includes("при смерти")) score += 8;
+  // Flex «или» уже частично в ability weights — лёгкий бонус, не +12.
+  if (text.includes(" или ")) score += 5;
+  if (text.includes("щит")) score += 8;
+  if (text.includes("всей арми") || text.includes("всем союз")) score += 12;
+  if (text.includes("за убийство")) score += 8;
   if (text.includes("яд") || text.includes("оглуш")) score += 5;
-  if (text.includes("стая") || text.includes("рой")) score += 6;
+  if (text.includes("стая") || text.includes("рой")) score += 5;
 
   switch (card.rarity) {
     case "legendary":
@@ -259,6 +317,7 @@ export function cardPowerScore(card: CardDef): number {
       break;
   }
 
+  score += POWER_SCORE_ADJ[card.id] ?? 0;
   score += (hashSalt(card.id) % 11) * 0.4;
   return Math.max(1, score);
 }
