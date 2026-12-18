@@ -44,7 +44,8 @@ export function CampaignMap({
   const locked = isCampaignLockedToday(campaign);
   const next = nextCampaignNode(campaign);
   const [preview, setPreview] = useState<number | null>(null);
-  const needPick = !campaign.difficulty && !locked && campaign.cleared === 0;
+  // Без сложности бои недоступны — всегда требуем выбор (и после миграции v1).
+  const needPick = !campaign.difficulty && !locked;
   const diff = campaign.difficulty;
   const meta = diff ? CAMPAIGN_DIFFICULTY_META[diff] : null;
 

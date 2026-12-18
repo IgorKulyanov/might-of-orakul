@@ -171,11 +171,16 @@ export function loadCampaign(): CampaignState {
       if (parsed.day !== next.day) saveCampaign(next);
       return next;
     }
-    // Миграция со старого ключа.
+    // Миграция со старого ключа: без сложности бои закрыты — сброс прогресса дня,
+    // чтобы сразу показать выбор лёгкая/средняя/сложная.
     const legacy = localStorage.getItem("orakul-campaign-v1");
     if (legacy) {
-      const parsed = JSON.parse(legacy) as Partial<CampaignState>;
-      const next = normalizeCampaign({ ...parsed, difficulty: null });
+      try {
+        localStorage.removeItem("orakul-campaign-v1");
+      } catch {
+        /* ignore */
+      }
+      const next = freshCampaign();
       saveCampaign(next);
       return next;
     }
