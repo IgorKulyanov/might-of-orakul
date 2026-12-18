@@ -232,6 +232,7 @@ export const SPELL_UPGRADE_IDS = [
   "change_hand",
   "awakening",
   "mass_reveille",
+  "first_aid",
 ] as const;
 
 export const CARD_UPGRADE_DEFS: Record<string, CardUpgradeDef> = {
@@ -711,6 +712,10 @@ export const CARD_UPGRADE_DEFS: Record<string, CardUpgradeDef> = {
   life_root: {
     ...SPELL_STAT_ZERO,
     spellNums: { amount: [8, 12, 18] },
+  },
+  first_aid: {
+    ...SPELL_STAT_ZERO,
+    spellNums: { amount: [5, 10, 15] },
   },
   ice_trap: {
     ...SPELL_STAT_ZERO,

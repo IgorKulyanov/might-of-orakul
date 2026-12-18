@@ -2616,6 +2616,28 @@
       "unitLevel": 1,
       "priceGold": 0,
       "priceDiamonds": 0
+    },
+    {
+      "id": "first_aid",
+      "name": "Первая помощь",
+      "school": "life",
+      "kind": "spell",
+      "manaCost": {
+        "life": 1
+      },
+      "text": "Лечит выбранного союзника на 5 (Ур.1). Ур.2 — 10, Ур.3 — 15. Снимает яд.",
+      "rarity": "common",
+      "premium": false,
+      "art": "заклинания/первая помощь.png",
+      "spellEffects": [
+        {
+          "type": "heal_unit",
+          "amount": 5
+        }
+      ],
+      "priceGold": 43,
+      "unitLevel": 1,
+      "priceDiamonds": 2
     }
   ]
 }
