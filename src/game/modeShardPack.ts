@@ -11,6 +11,7 @@ import {
 } from "./cardUpgrades";
 import { shopTierOf } from "./cardEconomy";
 import type { OwnedState } from "./types";
+import { getLiveOpsFlags } from "./liveOps";
 
 export const CAMPAIGN_SHARD_PACK: Record<
   "easy" | "medium" | "hard",
@@ -75,6 +76,7 @@ export function grantModeShardPack(
   owned: OwnedState;
   gains: Array<{ cardId: string; amount: number; name: string }>;
 } {
+  if (!getLiveOpsFlags().shardPacksEnabled) return { owned, gains: [] };
   const n = Math.max(0, Math.floor(Number(count) || 0));
   if (n <= 0) return { owned, gains: [] };
 

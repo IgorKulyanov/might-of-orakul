@@ -2,7 +2,11 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { CommunityPanel } from "./CommunityPanel";
 import { MailboxPanel } from "./MailboxPanel";
 import { OwnerBoostPanel } from "./OwnerBoostPanel";
-import { apiMailList, type ApiUser } from "../game/api";
+import { apiMailList, type ApiUser, type LiveOpsFlags } from "../game/api";
+import {
+  getLiveOpsFlags,
+  refreshLiveOpsFlags,
+} from "../game/liveOps";
 import { useAdminDebugSession } from "../game/useAdminDebugSession";
 import { getToken } from "../game/session";
 import {
@@ -177,6 +181,15 @@ export function SplashMenu({
   const [hubLayout, setHubLayout] = useState<HubLayout>(() => loadHubLayout());
   const [hubTuneOpen, setHubTuneOpen] = useState(false);
   const [hubTuneClicks, setHubTuneClicks] = useState(false);
+  const [liveOps, setLiveOps] = useState<LiveOpsFlags>(() => getLiveOpsFlags());
+
+  useEffect(() => {
+    void refreshLiveOpsFlags().then(setLiveOps);
+    const id = window.setInterval(() => {
+      void refreshLiveOpsFlags(true).then(setLiveOps);
+    }, 60_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   useEffect(() => {
     if (panel !== "solo") return;
@@ -461,12 +474,22 @@ export function SplashMenu({
             className="dailies-hub-frame"
             style={{ backgroundImage: `url("${SPLASH_DAILIES_BG}")` }}
           >
+            {liveOps.announcement.trim() ? (
+              <p className="dailies-hub-announce" role="status">
+                {liveOps.announcement.trim()}
+              </p>
+            ) : null}
             <button
               type="button"
               className="dailies-hub-plaque dailies-hub-trail"
               style={hubLabelStyle(hubLayout.trail)}
+              disabled={!liveOps.campaignEnabled}
               onClick={() => {
                 if (hubTuneOpen && !hubTuneClicks) return;
+                if (!liveOps.campaignEnabled) {
+                  window.alert("Тропа временно закрыта.");
+                  return;
+                }
                 onSolo();
               }}
             >
@@ -489,8 +512,13 @@ export function SplashMenu({
               type="button"
               className="dailies-hub-plaque dailies-hub-arena"
               style={hubLabelStyle(hubLayout.arena)}
+              disabled={!liveOps.arenaEnabled}
               onClick={() => {
                 if (hubTuneOpen && !hubTuneClicks) return;
+                if (!liveOps.arenaEnabled) {
+                  window.alert("Арена временно закрыта.");
+                  return;
+                }
                 onArena();
               }}
             >
@@ -610,11 +638,21 @@ export function SplashMenu({
             <strong>{displayName}</strong>
             {seeker ? " · искатель" : ` · оракул ${heroName}`}
           </p>
+          {liveOps.announcement.trim() ? (
+            <p className="splash-announce" role="status">
+              {liveOps.announcement.trim()}
+            </p>
+          ) : null}
           <div className="splash-actions" data-panel="root">
             <button
               type="button"
               className={seeker ? "ghost large" : "primary large"}
+              disabled={!liveOps.pvpEnabled}
               onClick={() => {
+                if (!liveOps.pvpEnabled) {
+                  window.alert("Дуэли временно закрыты.");
+                  return;
+                }
                 if (seeker) {
                   window.alert("Дуэли откроются после выбора школы.");
                   return;
@@ -636,7 +674,12 @@ export function SplashMenu({
               <button
                 type="button"
                 className="primary large"
+                disabled={!liveOps.factionWarEnabled}
                 onClick={() => {
+                  if (!liveOps.factionWarEnabled) {
+                    window.alert("Война фракций временно закрыта.");
+                    return;
+                  }
                   if (seeker) {
                     window.alert("Война фракций — после выбора школы.");
                     return;
@@ -659,7 +702,12 @@ export function SplashMenu({
               type="button"
               className="ghost large"
               data-tut="hub-shop"
+              disabled={!liveOps.shopEnabled}
               onClick={() => {
+                if (!liveOps.shopEnabled) {
+                  window.alert("Магазин временно закрыт.");
+                  return;
+                }
                 if (seeker) {
                   window.alert("Магазин — после выбора школы.");
                   return;

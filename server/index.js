@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { v4 as uuid } from "uuid";
 import { mountAdminRoutes } from "./admin.js";
+import { loadFeatureFlags } from "./featureFlags.js";
 import { mountPaymentRoutes } from "./paymentsYookassa.js";
 import { expireCardRentals, listShopBoxes } from "./shopBoxes.js";
 import { touchPresence } from "./presence.ts";
@@ -49,6 +50,7 @@ import {
   mountFactionWarRoutes,
   syncDefenseSnapshot,
   tickFactionWarDaily,
+  warHealthProbe,
 } from "./factionWar.js";
 
 const VERIFY_TTL_MS = 15 * 60 * 1000;
@@ -546,6 +548,15 @@ app.get("/api/health", async (_req, res) => {
   } catch {
     pvpCanary = { ok: false, code: "CANARY_MODULE", detail: "import fail" };
   }
+  let war = { ok: false, error: "probe skip" };
+  try {
+    war = warHealthProbe(getLiveDb());
+  } catch (e) {
+    war = {
+      ok: false,
+      error: e instanceof Error ? e.message : String(e),
+    };
+  }
   res.json({
     ok: true,
     uptime: Math.floor(process.uptime()),
@@ -554,7 +565,13 @@ app.get("/api/health", async (_req, res) => {
     mail: mailConfigured(),
     mailDev: mailDevMode(),
     pvpCanary,
+    war,
   });
+});
+
+/** Live-ops флаги для клиента (без ключа). */
+app.get("/api/live-ops", (_req, res) => {
+  res.json({ ok: true, flags: loadFeatureFlags() });
 });
 
 /**
@@ -1270,11 +1287,15 @@ app.put(
   },
 );
 
-/** Публичная витрина спец-боксов (аренда). */
+/** Публичная витрина спец-боксов (карта навсегда + валюта). */
 app.get("/api/shop/boxes", auth, async (_req, res) => {
   try {
+    if (!loadFeatureFlags().shopEnabled) {
+      res.json({ ok: true, boxes: [], shopEnabled: false });
+      return;
+    }
     const boxes = await withDb((db) => listShopBoxes(db, { onlyEnabled: true }));
-    res.json({ ok: true, boxes });
+    res.json({ ok: true, boxes, shopEnabled: true });
   } catch (e) {
     console.error(e);
     res.status(500).json({ error: "Не удалось загрузить боксы" });
@@ -1295,6 +1316,10 @@ app.post(
   }),
   async (req, res) => {
     try {
+      if (!loadFeatureFlags().shopEnabled) {
+        res.status(503).json({ error: "Магазин временно закрыт" });
+        return;
+      }
       const cardId = String(req.body?.cardId || "").slice(0, 64);
       const currency =
         req.body?.currency === "diamonds" ? "diamonds" : "gold";

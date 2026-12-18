@@ -23,6 +23,13 @@ import {
   listShopBoxes,
   upsertShopBox,
 } from "./shopBoxes.js";
+import { appendAdminAudit, readAdminAudit } from "./adminAudit.js";
+import { loadFeatureFlags, saveFeatureFlags } from "./featureFlags.js";
+import {
+  listPaidOrdersForLogin,
+  summarizePaymentEconomy,
+} from "./paymentsYookassa.js";
+import { mailNeedsAttention, normalizeMailbox } from "./mailbox.js";
 
 function safeEqualStr(a, b) {
   // Сравниваем хеши — длина секрета не светится по early-return.
@@ -222,6 +229,16 @@ export function mountAdminRoutes(app, deps) {
         if (result.grant.diamondsAdd)
           parts.push(`+${result.grant.diamondsAdd}💎`);
         if (result.grant.cardId) parts.push(`карта ${result.grant.cardId}`);
+        appendAdminAudit({
+          action: "owner_boost",
+          login: result.grant.login,
+          detail: parts.join(" · "),
+          meta: {
+            gold: result.grant.goldAdd,
+            diamonds: result.grant.diamondsAdd,
+            cardId: result.grant.cardId,
+          },
+        });
         res.json({
           ok: true,
           message: `${result.grant.login}: ${parts.join(" · ")} (увидит после входа/сейва)`,
@@ -335,6 +352,11 @@ export function mountAdminRoutes(app, deps) {
           res.status(404).json({ error: "Игрок не найден" });
           return;
         }
+        appendAdminAudit({
+          action: "clear_pvp_ban",
+          login: result.login,
+          detail: "снят бан PvP",
+        });
         res.json({
           ok: true,
           message: `Бан PvP снят: ${result.login} (сработает при следующем входе/сейве)`,
@@ -369,6 +391,11 @@ export function mountAdminRoutes(app, deps) {
           res.status(404).json({ error: "Игрок не найден" });
           return;
         }
+        appendAdminAudit({
+          action: "reset_campaign",
+          login: result.login,
+          detail: "сброс тропы/кампании",
+        });
         res.json({
           ok: true,
           message: `Кампания сбросится у ${result.login} при следующем входе/обновлении`,
@@ -432,6 +459,11 @@ export function mountAdminRoutes(app, deps) {
           res.status(404).json({ error: "Игрок не найден" });
           return;
         }
+        appendAdminAudit({
+          action: "wipe_owned",
+          login: result.login,
+          detail: `полный сброс · snapshots=${result.snapshots}`,
+        });
         res.json({
           ok: true,
           message: `Сброс прогресса: ${result.login}${
@@ -513,6 +545,11 @@ export function mountAdminRoutes(app, deps) {
           res.status(404).json({ error: "Игрок не найден" });
           return;
         }
+        appendAdminAudit({
+          action: "back_to_trails",
+          login: result.login,
+          detail: "возврат в школы с нуля",
+        });
         res.json({
           ok: true,
           message: `«${result.login}» снова искатель с нуля (ник/логин сохранены). Мир обнулён — обновить страницу.`,
@@ -565,6 +602,12 @@ export function mountAdminRoutes(app, deps) {
           res.status(400).json({ error: result.error || "Нет снимка" });
           return;
         }
+        appendAdminAudit({
+          action: "restore_owned",
+          login: result.login,
+          detail: `снимок ${result.at} · ур.${result.level}`,
+          meta: { index, reason: result.reason },
+        });
         res.json({
           ok: true,
           message: `Откат ${result.login}: ур.${result.level} из снимка ${result.at} (${result.reason}). Игрок — обновить страницу / войти.`,
@@ -659,6 +702,12 @@ export function mountAdminRoutes(app, deps) {
           login: user.login,
           reason,
         });
+        appendAdminAudit({
+          action: "mute",
+          login: user.login,
+          detail: `${minutes} мин · ${reason || "mute"}`,
+          meta: { minutes, until },
+        });
         res.json({
           ok: true,
           login: user.login,
@@ -681,6 +730,11 @@ export function mountAdminRoutes(app, deps) {
         return;
       }
       unmuteChatUser(user.id);
+      appendAdminAudit({
+        action: "unmute",
+        login: user.login,
+        detail: "мут снят",
+      });
       res.json({ ok: true, message: `Мут снят: ${user.login}` });
     } catch (e) {
       console.error(e);
@@ -757,6 +811,20 @@ export function mountAdminRoutes(app, deps) {
         console.log(
           `[admin-mail] kind=${kind} all=${toAll} sent=${result.sent} subject=${subject.slice(0, 60)}`,
         );
+        appendAdminAudit({
+          action: "mail",
+          login: toAll ? null : login,
+          detail: toAll
+            ? `всем · ${result.sent} · ${subject.slice(0, 80)}`
+            : `${subject.slice(0, 80)}`,
+          meta: {
+            all: toAll,
+            sent: result.sent,
+            kind,
+            gold: goldAdd,
+            diamonds: diaAdd,
+          },
+        });
         res.json({
           ok: true,
           message: toAll
@@ -829,6 +897,16 @@ export function mountAdminRoutes(app, deps) {
           res.status(404).json({ error: "Игрок не найден" });
           return;
         }
+        appendAdminAudit({
+          action: "grant",
+          login: result.grant.login,
+          detail: `+${result.grant.goldAdd}🪙 +${result.grant.diamondsAdd}💎`,
+          meta: {
+            gold: result.grant.goldAdd,
+            diamonds: result.grant.diamondsAdd,
+            note: result.grant.note,
+          },
+        });
         res.json({
           ok: true,
           message: `Начислено ${result.grant.login}: +${result.grant.goldAdd}🪙 +${result.grant.diamondsAdd}💎`,
@@ -842,7 +920,7 @@ export function mountAdminRoutes(app, deps) {
     },
   );
 
-  /** Спец-боксы магазина (аренда юнита + золото/алмазы). */
+  /** Спец-боксы магазина (юнит навсегда + золото/алмазы). */
   app.get("/api/admin/shop-boxes", adminAuth, async (_req, res) => {
     try {
       const boxes = await withDb((db) => listShopBoxes(db));
@@ -864,6 +942,11 @@ export function mountAdminRoutes(app, deps) {
         res.status(result.status || 400).json({ error: result.error });
         return;
       }
+      appendAdminAudit({
+        action: "shop_box_upsert",
+        detail: result.box?.title || result.box?.id || "box",
+        meta: { id: result.box?.id, enabled: result.box?.enabled },
+      });
       res.json({ ok: true, box: result.box, boxes: await withDb((db) => listShopBoxes(db)) });
     } catch (e) {
       console.error(e);
@@ -883,6 +966,11 @@ export function mountAdminRoutes(app, deps) {
         res.status(result.status || 400).json({ error: result.error });
         return;
       }
+      appendAdminAudit({
+        action: "shop_box_delete",
+        detail: id,
+        meta: { id },
+      });
       res.json({ ok: true, boxes: await withDb((db) => listShopBoxes(db)) });
     } catch (e) {
       console.error(e);
@@ -929,6 +1017,11 @@ export function mountAdminRoutes(app, deps) {
           persistLiveDb();
           return { n: db.users.length };
         });
+        appendAdminAudit({
+          action: "restore_db",
+          detail: `users=${result.n}`,
+          meta: { users: result.n },
+        });
         res.json({
           ok: true,
           message: `Восстановлено игроков: ${result.n}`,
@@ -940,4 +1033,157 @@ export function mountAdminRoutes(app, deps) {
       }
     },
   );
+
+  /** Журнал админ-действий. */
+  app.get("/api/admin/audit", adminAuth, (req, res) => {
+    const limit = Math.floor(Number(req.query?.limit) || 80);
+    res.json({ ok: true, entries: readAdminAudit(limit) });
+  });
+
+  /** Карточка игрока: прогресс, флаги, почта, оплаты. */
+  app.get("/api/admin/player", adminAuth, (req, res) => {
+    const login = String(req.query?.login || "").trim();
+    if (!login) {
+      res.status(400).json({ error: "Укажи login" });
+      return;
+    }
+    const user = findUser(getLiveDb(), login);
+    if (!user) {
+      res.status(404).json({ error: "Игрок не найден" });
+      return;
+    }
+    const now = Date.now();
+    const owned = user.owned && typeof user.owned === "object" ? user.owned : {};
+    const pending = user.pendingGrants || {};
+    const mailbox = normalizeMailbox(user.mailbox);
+    const mute = listChatMutes().find((m) => m.userId === user.id) || null;
+    const banUntil = Number(user.pvpFlee?.bannedUntil) || 0;
+    const payments = listPaidOrdersForLogin(user.login, { days: 90 });
+    const trails =
+      owned.schoolTrailCleared && typeof owned.schoolTrailCleared === "object"
+        ? owned.schoolTrailCleared
+        : {};
+    res.json({
+      ok: true,
+      player: {
+        id: user.id,
+        login: user.login,
+        displayName: user.displayName ?? null,
+        createdAt: user.createdAt ?? null,
+        lastLoginAt: user.lastLoginAt ?? null,
+        dormant: Boolean(user.dormant),
+        heroId: user.heroId ?? null,
+        homeFaction: owned.homeFaction ?? user.homeFaction ?? null,
+        level: Number(owned.level) || 1,
+        xp: Number(owned.xp) || 0,
+        gold: Number(owned.gold) || 0,
+        diamonds: Number(owned.diamonds) || 0,
+        pendingGold: Number(pending.gold) || 0,
+        pendingDiamonds: Number(pending.diamonds) || 0,
+        pendingCards: Array.isArray(pending.cards) ? pending.cards.length : 0,
+        unlockedCount: Array.isArray(owned.unlocked) ? owned.unlocked.length : 0,
+        collectionCount:
+          owned.collection && typeof owned.collection === "object"
+            ? Object.keys(owned.collection).length
+            : 0,
+        schoolTrailWins: Number(owned.schoolTrailWins) || 0,
+        trailsCleared: Object.keys(trails).filter((k) => trails[k]),
+        chatMutedUntil: mute?.until ?? null,
+        chatMuteReason: mute?.reason ?? null,
+        pvpBanned: banUntil > now,
+        pvpBannedUntil: banUntil > now ? banUntil : null,
+        pvpFleeCount: Number(user.pvpFlee?.fleeCount) || 0,
+        pendingResetCampaign: Boolean(user.pendingResetCampaign),
+        pendingWipeOwned: Boolean(user.pendingWipeOwned),
+        pendingBackToTrails: Boolean(user.pendingBackToTrails),
+        pendingClearPvpBan: Boolean(user.pendingClearPvpBan),
+        ownedWipeId: Number(user.ownedWipeId) || 0,
+        mailTotal: mailbox.length,
+        mailAttention: mailbox.filter((m) => mailNeedsAttention(m)).length,
+        snapshots: snapshotMeta(user),
+        paidCount90d: payments.count,
+        paidRub90d: payments.rub,
+        paidDiamonds90d: payments.diamonds,
+        recentPayments: payments.recent,
+      },
+    });
+  });
+
+  /** Экономика: оплаты + гранты + валюта в мире. */
+  app.get("/api/admin/economy", adminAuth, (req, res) => {
+    const hours = Math.floor(Number(req.query?.hours) || 24);
+    const payments = summarizePaymentEconomy({ hours });
+    const since = Date.now() - Math.max(1, Math.min(168, hours)) * 3600_000;
+    let grantGold = 0;
+    let grantDia = 0;
+    let grantCount = 0;
+    try {
+      if (fs.existsSync(GRANTS_FILE)) {
+        const lines = fs.readFileSync(GRANTS_FILE, "utf8").split("\n").filter(Boolean);
+        for (const line of lines) {
+          try {
+            const row = JSON.parse(line);
+            const t = Date.parse(row.at || "");
+            if (!Number.isFinite(t) || t < since) continue;
+            grantCount += 1;
+            grantGold += Number(row.goldAdd) || 0;
+            grantDia += Number(row.diamondsAdd) || 0;
+          } catch {
+            /* skip */
+          }
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+    const users = getLiveDb().users;
+    let goldInWorld = 0;
+    let diaInWorld = 0;
+    let pendingGold = 0;
+    let pendingDia = 0;
+    for (const u of users) {
+      goldInWorld += Number(u.owned?.gold) || 0;
+      diaInWorld += Number(u.owned?.diamonds) || 0;
+      pendingGold += Number(u.pendingGrants?.gold) || 0;
+      pendingDia += Number(u.pendingGrants?.diamonds) || 0;
+    }
+    res.json({
+      ok: true,
+      hours: payments.hours,
+      payments,
+      grants: {
+        count: grantCount,
+        gold: grantGold,
+        diamonds: grantDia,
+      },
+      circulation: {
+        gold: goldInWorld,
+        diamonds: diaInWorld,
+        pendingGold,
+        pendingDiamonds: pendingDia,
+        accounts: users.length,
+      },
+    });
+  });
+
+  /** Live-ops флаги. */
+  app.get("/api/admin/flags", adminAuth, (_req, res) => {
+    res.json({ ok: true, flags: loadFeatureFlags() });
+  });
+
+  app.put("/api/admin/flags", adminAuth, (req, res) => {
+    try {
+      const body = req.body && typeof req.body === "object" ? req.body : {};
+      const flags = saveFeatureFlags(body);
+      appendAdminAudit({
+        action: "flags_update",
+        detail: Object.keys(body).join(",").slice(0, 120) || "update",
+        meta: flags,
+      });
+      res.json({ ok: true, flags });
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ error: "Не удалось сохранить флаги" });
+    }
+  });
 }

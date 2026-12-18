@@ -832,4 +832,154 @@ export function apiAdminOwnedSnapshots(adminKey: string, login: string) {
   });
 }
 
+export type LiveOpsFlags = {
+  arenaEnabled: boolean;
+  campaignEnabled: boolean;
+  shopEnabled: boolean;
+  pvpEnabled: boolean;
+  factionWarEnabled: boolean;
+  shardPacksEnabled: boolean;
+  announcement: string;
+};
+
+export type AdminPlayerCard = {
+  id: string;
+  login: string;
+  displayName: string | null;
+  createdAt: string | null;
+  lastLoginAt: string | null;
+  dormant: boolean;
+  heroId: string | null;
+  homeFaction: string | null;
+  level: number;
+  xp: number;
+  gold: number;
+  diamonds: number;
+  pendingGold: number;
+  pendingDiamonds: number;
+  pendingCards: number;
+  unlockedCount: number;
+  collectionCount: number;
+  schoolTrailWins: number;
+  trailsCleared: string[];
+  chatMutedUntil: number | null;
+  chatMuteReason: string | null;
+  pvpBanned: boolean;
+  pvpBannedUntil: number | null;
+  pvpFleeCount: number;
+  pendingResetCampaign: boolean;
+  pendingWipeOwned: boolean;
+  pendingBackToTrails: boolean;
+  pendingClearPvpBan: boolean;
+  ownedWipeId: number;
+  mailTotal: number;
+  mailAttention: number;
+  snapshots: Array<{
+    index: number;
+    at: string | null;
+    reason: string | null;
+    level: number | null;
+    gold: number | null;
+    diamonds: number | null;
+    col: number;
+    homeFaction: string | null;
+  }>;
+  paidCount90d: number;
+  paidRub90d: number;
+  paidDiamonds90d: number;
+  recentPayments: Array<{
+    orderId: string | null;
+    packId: string | null;
+    boxId: string | null;
+    amountRub: number;
+    diamonds: number;
+    gold: number;
+    paidAt: string | null;
+  }>;
+};
+
+export function apiLiveOps() {
+  return request<{ ok: boolean; flags: LiveOpsFlags }>("/api/live-ops");
+}
+
+export function apiAdminAudit(adminKey: string, limit = 80) {
+  return adminRequest<{
+    ok: boolean;
+    entries: Array<{
+      at: string;
+      action: string;
+      login: string | null;
+      detail: string | null;
+      meta?: Record<string, unknown>;
+    }>;
+  }>(`/api/admin/audit?limit=${Math.max(1, Math.min(300, limit))}`, {
+    adminKey,
+  });
+}
+
+export function apiAdminPlayer(adminKey: string, login: string) {
+  return adminRequest<{ ok: boolean; player: AdminPlayerCard }>(
+    `/api/admin/player?login=${encodeURIComponent(login)}`,
+    { adminKey },
+  );
+}
+
+export function apiAdminEconomy(adminKey: string, hours = 24) {
+  return adminRequest<{
+    ok: boolean;
+    hours: number;
+    payments: {
+      hours: number;
+      paidCount: number;
+      paidRub: number;
+      paidDiamonds: number;
+      paidGold: number;
+      pendingCount: number;
+      byOffer: Record<string, number>;
+      recent: Array<{
+        orderId: string | null;
+        login: string | null;
+        packId: string | null;
+        boxId: string | null;
+        amountRub: number;
+        diamonds: number;
+        gold: number;
+        paidAt: string | null;
+      }>;
+      yookassaConfigured: boolean;
+    };
+    grants: { count: number; gold: number; diamonds: number };
+    circulation: {
+      gold: number;
+      diamonds: number;
+      pendingGold: number;
+      pendingDiamonds: number;
+      accounts: number;
+    };
+  }>(`/api/admin/economy?hours=${Math.max(1, Math.min(168, hours))}`, {
+    adminKey,
+  });
+}
+
+export function apiAdminFlags(adminKey: string) {
+  return adminRequest<{ ok: boolean; flags: LiveOpsFlags }>(
+    "/api/admin/flags",
+    { adminKey },
+  );
+}
+
+export function apiAdminSaveFlags(
+  adminKey: string,
+  flags: Partial<LiveOpsFlags>,
+) {
+  return adminRequest<{ ok: boolean; flags: LiveOpsFlags }>(
+    "/api/admin/flags",
+    {
+      method: "PUT",
+      adminKey,
+      body: JSON.stringify(flags),
+    },
+  );
+}
+
 export { API_URL };

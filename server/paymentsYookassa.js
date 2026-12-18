@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { v4 as uuid } from "uuid";
 import { getShopBox, grantShopBoxPurchase } from "./shopBoxes.js";
+import { loadFeatureFlags } from "./featureFlags.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = process.env.ORACUL_DATA_DIR
@@ -55,6 +56,117 @@ function secretKey() {
 
 export function isYookassaConfigured() {
   return shopId().length > 0 && secretKey().length >= 8;
+}
+
+/** Сводка оплат за окно (для админки). */
+export function summarizePaymentEconomy(opts = {}) {
+  const hours = Math.max(1, Math.min(168, Math.floor(Number(opts.hours) || 24)));
+  const since = Date.now() - hours * 3600_000;
+  const store = loadStore();
+  const orders = Object.values(store.orders || {});
+  let paidRub = 0;
+  let paidDiamonds = 0;
+  let paidGold = 0;
+  let paidCount = 0;
+  let pendingCount = 0;
+  /** @type {Record<string, number>} */
+  const byOffer = {};
+  /** @type {Array<object>} */
+  const recent = [];
+
+  for (const row of orders) {
+    if (!row || typeof row !== "object") continue;
+    const status = String(row.status || "");
+    if (status === "pending" || status === "pending_payment" || status === "created") {
+      pendingCount += 1;
+    }
+    if (status !== "paid") continue;
+    const t = Date.parse(row.paidAt || row.createdAt || "");
+    if (!Number.isFinite(t) || t < since) continue;
+    paidCount += 1;
+    const rub = Number(row.amountRub ?? row.amount) || 0;
+    const dia = Number(row.diamonds) || 0;
+    const gold = Number(row.gold) || 0;
+    paidRub += rub;
+    paidDiamonds += dia;
+    paidGold += gold;
+    const offerKey = String(row.boxId || row.packId || row.kind || "other").slice(
+      0,
+      48,
+    );
+    byOffer[offerKey] = (byOffer[offerKey] || 0) + 1;
+    recent.push({
+      orderId: row.orderId || null,
+      login: row.login || null,
+      packId: row.packId || null,
+      boxId: row.boxId || null,
+      amountRub: rub,
+      diamonds: dia,
+      gold,
+      paidAt: row.paidAt || null,
+    });
+  }
+
+  recent.sort((a, b) => {
+    const ta = Date.parse(a.paidAt || "") || 0;
+    const tb = Date.parse(b.paidAt || "") || 0;
+    return tb - ta;
+  });
+
+  return {
+    hours,
+    paidCount,
+    paidRub: Math.round(paidRub * 100) / 100,
+    paidDiamonds,
+    paidGold,
+    pendingCount,
+    byOffer,
+    recent: recent.slice(0, 25),
+    yookassaConfigured: isYookassaConfigured(),
+  };
+}
+
+/** Оплаты конкретного логина (для карточки игрока). */
+export function listPaidOrdersForLogin(login, opts = {}) {
+  const q = String(login || "")
+    .trim()
+    .toLowerCase();
+  if (!q) return { count: 0, rub: 0, diamonds: 0, recent: [] };
+  const days = Math.max(1, Math.min(365, Math.floor(Number(opts.days) || 90)));
+  const since = Date.now() - days * 24 * 3600_000;
+  const store = loadStore();
+  const recent = [];
+  let rub = 0;
+  let diamonds = 0;
+  for (const row of Object.values(store.orders || {})) {
+    if (!row || String(row.status) !== "paid") continue;
+    if (String(row.login || "").toLowerCase() !== q) continue;
+    const t = Date.parse(row.paidAt || row.createdAt || "");
+    if (!Number.isFinite(t) || t < since) continue;
+    const amountRub = Number(row.amountRub) || 0;
+    const dia = Number(row.diamonds) || 0;
+    rub += amountRub;
+    diamonds += dia;
+    recent.push({
+      orderId: row.orderId || null,
+      packId: row.packId || null,
+      boxId: row.boxId || null,
+      amountRub,
+      diamonds: dia,
+      gold: Number(row.gold) || 0,
+      paidAt: row.paidAt || null,
+    });
+  }
+  recent.sort(
+    (a, b) =>
+      (Date.parse(b.paidAt || "") || 0) - (Date.parse(a.paidAt || "") || 0),
+  );
+  return {
+    count: recent.length,
+    rub: Math.round(rub * 100) / 100,
+    diamonds,
+    recent: recent.slice(0, 15),
+  };
 }
 
 function returnUrl() {
@@ -152,16 +264,20 @@ export function mountPaymentRoutes(app, deps) {
   } = deps;
 
   app.get("/api/payments/packs", (_req, res) => {
+    const flags = loadFeatureFlags();
     res.json({
       ok: true,
-      configured: isYookassaConfigured(),
-      packs: Object.values(DIAMOND_PACKS_SERVER).map((p) => ({
-        id: p.id,
-        title: p.title,
-        diamonds: p.diamonds,
-        amountRub: p.amountRub,
-        priceLabel: `₽${p.amountRub}`,
-      })),
+      configured: isYookassaConfigured() && flags.shopEnabled,
+      shopEnabled: flags.shopEnabled,
+      packs: flags.shopEnabled
+        ? Object.values(DIAMOND_PACKS_SERVER).map((p) => ({
+            id: p.id,
+            title: p.title,
+            diamonds: p.diamonds,
+            amountRub: p.amountRub,
+            priceLabel: `₽${p.amountRub}`,
+          }))
+        : [],
     });
   });
 
@@ -176,6 +292,10 @@ export function mountPaymentRoutes(app, deps) {
     }),
     async (req, res) => {
       try {
+        if (!loadFeatureFlags().shopEnabled) {
+          res.status(503).json({ error: "Магазин временно закрыт" });
+          return;
+        }
         if (!isYookassaConfigured()) {
           res.status(503).json({
             error:

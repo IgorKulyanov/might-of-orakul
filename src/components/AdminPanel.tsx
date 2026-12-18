@@ -1,14 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  apiAdminAudit,
   apiAdminClearPvpBan,
+  apiAdminEconomy,
+  apiAdminFlags,
   apiAdminGrant,
   apiAdminInbox,
   apiAdminMute,
   apiAdminPing,
+  apiAdminPlayer,
   apiAdminResetCampaign,
   apiAdminWipeOwned,
   apiAdminBackToTrails,
   apiAdminRestoreOwned,
+  apiAdminSaveFlags,
   apiAdminSendMail,
   apiAdminStats,
   apiAdminUnmute,
@@ -19,6 +24,8 @@ import {
   getAdminKey,
   setAdminKey,
   type AdminMailKind,
+  type AdminPlayerCard,
+  type LiveOpsFlags,
   type ShopBoxDto,
 } from "../game/api";
 import {
@@ -159,19 +166,53 @@ export function AdminPanel({ open, onClose }: Props) {
   const [actionLogin, setActionLogin] = useState("");
   const [shopBoxes, setShopBoxes] = useState<ShopBoxDto[]>([]);
   const [boxForm, setBoxForm] = useState(emptyBoxForm);
+  const [audit, setAudit] = useState<
+    Awaited<ReturnType<typeof apiAdminAudit>>["entries"]
+  >([]);
+  const [economy, setEconomy] = useState<Awaited<
+    ReturnType<typeof apiAdminEconomy>
+  > | null>(null);
+  const [flags, setFlags] = useState<LiveOpsFlags | null>(null);
+  const [playerCard, setPlayerCard] = useState<AdminPlayerCard | null>(null);
+  const [playerBusy, setPlayerBusy] = useState(false);
+
+  const loadPlayerCard = useCallback(async (adminKey: string, login: string) => {
+    const qLogin = login.trim();
+    if (!qLogin) return;
+    setPlayerBusy(true);
+    try {
+      const res = await apiAdminPlayer(adminKey, qLogin);
+      setPlayerCard(res.player);
+      setActionLogin(res.player.login);
+      setGrantLogin(res.player.login);
+      setMailLogin(res.player.login);
+      setMuteLogin(res.player.login);
+    } catch (e) {
+      setStatus(e instanceof Error ? e.message : "Карточка игрока");
+      setPlayerCard(null);
+    } finally {
+      setPlayerBusy(false);
+    }
+  }, []);
 
   const refresh = useCallback(
     async (adminKey: string) => {
-      const [box, list, st, boxes] = await Promise.all([
+      const [box, list, st, boxes, auditRes, eco, fl] = await Promise.all([
         apiAdminInbox(adminKey),
         apiAdminUsers(adminKey, q || undefined),
         apiAdminStats(adminKey),
         apiAdminShopBoxes(adminKey),
+        apiAdminAudit(adminKey, 60),
+        apiAdminEconomy(adminKey, 24),
+        apiAdminFlags(adminKey),
       ]);
       setInbox(box);
       setUsers(list.users);
       setStats(st);
       setShopBoxes(boxes.boxes);
+      setAudit(auditRes.entries);
+      setEconomy(eco);
+      setFlags(fl.flags);
     },
     [q],
   );
@@ -652,6 +693,170 @@ export function AdminPanel({ open, onClose }: Props) {
             </section>
 
             <section className="admin-section">
+              <h3>Экономика · 24ч</h3>
+              {economy ? (
+                <>
+                  <div className="admin-stats">
+                    <div className="admin-stat admin-stat-hi">
+                      <em>Оплат</em>
+                      <strong>{economy.payments.paidCount}</strong>
+                    </div>
+                    <div className="admin-stat admin-stat-hi">
+                      <em>Выручка ₽</em>
+                      <strong>{economy.payments.paidRub}</strong>
+                    </div>
+                    <div className="admin-stat">
+                      <em>Алмазы с оплат</em>
+                      <strong>{economy.payments.paidDiamonds}</strong>
+                    </div>
+                    <div className="admin-stat">
+                      <em>Ожидают оплату</em>
+                      <strong>{economy.payments.pendingCount}</strong>
+                    </div>
+                    <div className="admin-stat">
+                      <em>Гранты (шт)</em>
+                      <strong>{economy.grants.count}</strong>
+                    </div>
+                    <div className="admin-stat">
+                      <em>Гранты 🪙/💎</em>
+                      <strong>
+                        {economy.grants.gold}/{economy.grants.diamonds}
+                      </strong>
+                    </div>
+                    <div className="admin-stat">
+                      <em>В мире 🪙</em>
+                      <strong>{economy.circulation.gold}</strong>
+                    </div>
+                    <div className="admin-stat">
+                      <em>В мире 💎</em>
+                      <strong>{economy.circulation.diamonds}</strong>
+                    </div>
+                  </div>
+                  {!economy.payments.yookassaConfigured ? (
+                    <p className="community-hint">ЮKassa на сервере не настроена.</p>
+                  ) : null}
+                  <div className="community-log admin-log">
+                    {economy.payments.recent.length === 0 ? (
+                      <p className="hint">Оплат за окно нет.</p>
+                    ) : (
+                      economy.payments.recent.map((row, i) => (
+                        <div key={`${row.orderId || i}`} className="community-msg">
+                          <strong>
+                            {row.login || "?"} · ₽{row.amountRub}
+                            {row.paidAt
+                              ? ` · ${new Date(row.paidAt).toLocaleString()}`
+                              : ""}
+                          </strong>
+                          <span>
+                            {row.boxId || row.packId || "pack"} · +{row.diamonds}💎
+                            {row.gold ? ` +${row.gold}🪙` : ""}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </>
+              ) : (
+                <p className="hint">Нет данных.</p>
+              )}
+            </section>
+
+            <section className="admin-section">
+              <h3>Live-ops флаги</h3>
+              <p className="community-hint">
+                Выключает режимы без деплоя. Клиент подтягивает раз в ~45с.
+                Магазин режется и на сервере оплаты.
+              </p>
+              {flags ? (
+                <>
+                  <div className="admin-flags">
+                    {(
+                      [
+                        ["arenaEnabled", "Арена"],
+                        ["campaignEnabled", "Тропа"],
+                        ["shopEnabled", "Магазин / оплата"],
+                        ["pvpEnabled", "PvP"],
+                        ["factionWarEnabled", "Война фракций"],
+                        ["shardPacksEnabled", "Пакеты осколков"],
+                      ] as const
+                    ).map(([keyName, label]) => (
+                      <label key={keyName} className="admin-check">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(flags[keyName])}
+                          onChange={(e) =>
+                            setFlags((f) =>
+                              f ? { ...f, [keyName]: e.target.checked } : f,
+                            )
+                          }
+                        />
+                        {label}
+                      </label>
+                    ))}
+                  </div>
+                  <textarea
+                    className="admin-mail-body"
+                    value={flags.announcement}
+                    placeholder="Объявление на хабе (пусто = скрыто)"
+                    rows={2}
+                    onChange={(e) =>
+                      setFlags((f) =>
+                        f ? { ...f, announcement: e.target.value } : f,
+                      )
+                    }
+                  />
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={busy || !key}
+                    onClick={() => {
+                      if (!key || !flags) return;
+                      setBusy(true);
+                      void apiAdminSaveFlags(key, flags)
+                        .then((res) => {
+                          setFlags(res.flags);
+                          setStatus("Флаги сохранены");
+                          return refresh(key);
+                        })
+                        .catch((e) =>
+                          setStatus(
+                            e instanceof Error ? e.message : "Не сохранилось",
+                          ),
+                        )
+                        .finally(() => setBusy(false));
+                    }}
+                  >
+                    Сохранить флаги
+                  </button>
+                </>
+              ) : (
+                <p className="hint">Флаги не загрузились.</p>
+              )}
+            </section>
+
+            <section className="admin-section">
+              <h3>Журнал админа</h3>
+              <div className="community-log admin-log admin-audit-log">
+                {audit.length === 0 ? (
+                  <p className="hint">Пока пусто — действия появятся здесь.</p>
+                ) : (
+                  audit.map((row, i) => (
+                    <div key={`${row.at}-${i}`} className="community-msg">
+                      <strong>
+                        {row.action}
+                        {row.login ? ` · ${row.login}` : ""}
+                        {row.at
+                          ? ` · ${new Date(row.at).toLocaleString()}`
+                          : ""}
+                      </strong>
+                      {row.detail ? <span>{row.detail}</span> : null}
+                    </div>
+                  ))
+                )}
+              </div>
+            </section>
+
+            <section className="admin-section">
               <h3>Спец-боксы магазина</h3>
               <p className="community-hint">
                 Юнит навсегда (ур. из каталога) + золото и алмазы. Осколки и
@@ -900,6 +1105,103 @@ export function AdminPanel({ open, onClose }: Props) {
                   <p className="hint">Пока пусто — писем и жалоб нет.</p>
                 ) : null}
               </div>
+            </section>
+
+            <section className="admin-section">
+              <h3>Карточка игрока</h3>
+              <p className="community-hint">
+                Кликни игрока в списке ниже или введи логин и открой карточку.
+              </p>
+              <div className="admin-row">
+                <input
+                  value={actionLogin}
+                  placeholder="логин игрока"
+                  onChange={(e) => setActionLogin(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={playerBusy || !key || !actionLogin.trim()}
+                  onClick={() => {
+                    if (!key) return;
+                    void loadPlayerCard(key, actionLogin);
+                  }}
+                >
+                  Открыть
+                </button>
+              </div>
+              {playerCard ? (
+                <div className="admin-player-card">
+                  <p>
+                    <strong>
+                      {playerCard.login}
+                      {playerCard.displayName
+                        ? ` · ${playerCard.displayName}`
+                        : ""}
+                    </strong>
+                    {" · "}ур.{playerCard.level} · {playerCard.gold}🪙 ·{" "}
+                    {playerCard.diamonds}💎
+                    {playerCard.homeFaction
+                      ? ` · ${playerCard.homeFaction}`
+                      : ""}
+                  </p>
+                  <p className="community-hint">
+                    Вход:{" "}
+                    {playerCard.lastLoginAt
+                      ? new Date(playerCard.lastLoginAt).toLocaleString()
+                      : "—"}
+                    {" · "}коллекция {playerCard.collectionCount}
+                    {" · "}разлок {playerCard.unlockedCount}
+                    {" · "}троп побед {playerCard.schoolTrailWins}
+                    {" · "}почта {playerCard.mailAttention}/{playerCard.mailTotal}
+                  </p>
+                  <p className="community-hint">
+                    Pending: +{playerCard.pendingGold}🪙 +{playerCard.pendingDiamonds}💎
+                    {playerCard.pendingCards
+                      ? ` · карт ${playerCard.pendingCards}`
+                      : ""}
+                    {playerCard.pvpBanned ? " · бан PvP" : ""}
+                    {playerCard.chatMutedUntil &&
+                    playerCard.chatMutedUntil > Date.now()
+                      ? " · мут чата"
+                      : ""}
+                    {playerCard.pendingWipeOwned ? " · wipe" : ""}
+                    {playerCard.pendingBackToTrails ? " · в тропы" : ""}
+                    {playerCard.pendingResetCampaign ? " · сброс тропы" : ""}
+                  </p>
+                  <p className="community-hint">
+                    Оплаты 90д: {playerCard.paidCount90d} · ₽
+                    {playerCard.paidRub90d} · +{playerCard.paidDiamonds90d}💎
+                  </p>
+                  {playerCard.recentPayments.length > 0 ? (
+                    <div className="community-log admin-log">
+                      {playerCard.recentPayments.map((p, i) => (
+                        <div key={`${p.orderId || i}`} className="community-msg">
+                          <strong>
+                            ₽{p.amountRub}
+                            {p.paidAt
+                              ? ` · ${new Date(p.paidAt).toLocaleString()}`
+                              : ""}
+                          </strong>
+                          <span>
+                            {p.boxId || p.packId || "pack"} · +{p.diamonds}💎
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                  {playerCard.snapshots.length > 0 ? (
+                    <p className="community-hint">
+                      Снимков: {playerCard.snapshots.length}
+                      {playerCard.snapshots[0]?.at
+                        ? ` · последний ${new Date(
+                            playerCard.snapshots[0].at,
+                          ).toLocaleString()}`
+                        : ""}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
             </section>
 
             <section className="admin-section">
@@ -1211,6 +1513,7 @@ export function AdminPanel({ open, onClose }: Props) {
                       setActionLogin(u.login);
                       setMailLogin(u.login);
                       setMailAll(false);
+                      if (key) void loadPlayerCard(key, u.login);
                     }}
                   >
                     <strong>
