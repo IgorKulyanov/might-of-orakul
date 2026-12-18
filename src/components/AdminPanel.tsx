@@ -21,6 +21,13 @@ import {
   type AdminMailKind,
   type ShopBoxDto,
 } from "../game/api";
+import {
+  ADMIN_DEBUG_TTL_MS,
+  clearAdminDebugSession,
+  formatAdminDebugRemaining,
+  startAdminDebugSession,
+} from "../game/adminDebugSession";
+import { useAdminDebugSession } from "../game/useAdminDebugSession";
 import { CARDS } from "../game/cards";
 import { clearPvpFleeLocal } from "../game/pvpFleeBan";
 import { getCachedUser } from "../game/session";
@@ -118,6 +125,7 @@ function formatUptime(sec: number): string {
 }
 
 export function AdminPanel({ open, onClose }: Props) {
+  const debugSession = useAdminDebugSession();
   const [keyInput, setKeyInput] = useState("");
   const [key, setKey] = useState<string | null>(() => getAdminKey());
   const [status, setStatus] = useState<string | null>(null);
@@ -490,6 +498,54 @@ export function AdminPanel({ open, onClose }: Props) {
           </>
         ) : (
           <>
+            <section className="admin-section">
+              <h3>Отладка клиента · 5 мин</h3>
+              <p className="community-hint">
+                Надписи на ежедневных миссиях, тест оракулов, owner-boost из
+                чата и прочие служебные регуляторы. Через 5 минут гаснут сами —
+                чтобы случайно не оставить видимыми игрокам. Потом снова жми
+                сюда.
+              </p>
+              {debugSession.active ? (
+                <p className="community-status">
+                  Активно ещё{" "}
+                  <strong>
+                    {formatAdminDebugRemaining(debugSession.remainingMs)}
+                  </strong>
+                </p>
+              ) : (
+                <p className="community-hint">Сейчас выключено.</p>
+              )}
+              <div className="admin-row">
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => {
+                    startAdminDebugSession(ADMIN_DEBUG_TTL_MS);
+                    setStatus(
+                      "Отладка клиента включена на 5 минут. Закрой админку и настраивай.",
+                    );
+                  }}
+                >
+                  {debugSession.active
+                    ? "Продлить ещё на 5 мин"
+                    : "Включить на 5 минут"}
+                </button>
+                {debugSession.active ? (
+                  <button
+                    type="button"
+                    className="ghost"
+                    onClick={() => {
+                      clearAdminDebugSession();
+                      setStatus("Отладка клиента выключена.");
+                    }}
+                  >
+                    Выключить сейчас
+                  </button>
+                ) : null}
+              </div>
+            </section>
+
             <section className="admin-section">
               <h3>Статистика · авто 10с</h3>
               {stats ? (

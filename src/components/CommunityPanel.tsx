@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { apiFeedback } from "../game/api";
 import { LobbyChatSocket, type ChatMessage } from "../game/chatClient";
+import { isAdminDebugActive } from "../game/adminDebugSession";
 import { isOwnerBoostCode } from "../game/ownerCode";
 import { getToken } from "../game/session";
 
@@ -104,6 +105,12 @@ export function CommunityPanel({
     const t = draft.trim();
     if (!t) return;
     if (isOwnerBoostCode(t) && onOwnerBoostCode) {
+      if (!isAdminDebugActive()) {
+        setStatus(
+          "Owner-boost доступен только после «Отладка клиента» в админке (5 мин).",
+        );
+        return;
+      }
       setDraft("");
       setStatus(null);
       onClose();

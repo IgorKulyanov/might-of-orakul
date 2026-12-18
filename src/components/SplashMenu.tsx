@@ -3,6 +3,7 @@ import { CommunityPanel } from "./CommunityPanel";
 import { MailboxPanel } from "./MailboxPanel";
 import { OwnerBoostPanel } from "./OwnerBoostPanel";
 import { apiMailList, type ApiUser } from "../game/api";
+import { useAdminDebugSession } from "../game/useAdminDebugSession";
 import { getToken } from "../game/session";
 import {
   getMusicVolume,
@@ -113,8 +114,6 @@ type Props = {
   /** Пересмотреть пролог. */
   onRewatchPrologue?: () => void;
   onDev?: () => void;
-  /** Секрет: 7 кликов по названию игры включает тест-меню. */
-  onEnableDev?: () => void;
   showDev?: boolean;
   onLogout: () => void;
   heroName: string;
@@ -139,7 +138,6 @@ export function SplashMenu({
   onOraclePath,
   onRewatchPrologue,
   onDev,
-  onEnableDev,
   showDev,
   onLogout,
   heroName,
@@ -154,7 +152,7 @@ export function SplashMenu({
   const seeker = !owned.homeFaction;
   const [index, setIndex] = useState(0);
   const [panel, setPanel] = useState<Panel>("root");
-  const brandClicks = useRef(0);
+  const adminDebug = useAdminDebugSession();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [communityOpen, setCommunityOpen] = useState(false);
   const [mailboxOpen, setMailboxOpen] = useState(false);
@@ -177,6 +175,13 @@ export function SplashMenu({
       /* ignore */
     }
   }, [hubLayout, panel]);
+
+  useEffect(() => {
+    if (!adminDebug.active) {
+      setHubTuneOpen(false);
+      setHubTuneClicks(false);
+    }
+  }, [adminDebug.active]);
 
   const setHubField = (
     id: HubLabelId,
@@ -489,13 +494,16 @@ export function SplashMenu({
             </button>
           </div>
 
+          {adminDebug.active ? (
           <div className="dailies-hub-tune">
             <button
               type="button"
               className="dailies-hub-tune-toggle"
               onClick={() => setHubTuneOpen((v) => !v)}
             >
-              {hubTuneOpen ? "Скрыть настройку" : "Настроить надписи"}
+              {hubTuneOpen
+                ? "Скрыть настройку"
+                : `Настроить надписи · ${Math.ceil(adminDebug.remainingMs / 60000)}м`}
             </button>
             {hubTuneOpen ? (
               <div className="dailies-hub-tune-panel">
@@ -579,25 +587,14 @@ export function SplashMenu({
               </div>
             ) : null}
           </div>
+          ) : null}
         </div>
       ) : (
         <div className="splash-content">
           <p className="splash-eyebrow">
             <span>Карточные дуэли</span>
           </p>
-          <h1
-            className="splash-brand"
-            onClick={() => {
-              if (showDev || !onEnableDev) return;
-              brandClicks.current += 1;
-              if (brandClicks.current >= 7) {
-                brandClicks.current = 0;
-                onEnableDev();
-              }
-            }}
-          >
-            Might of Orakul
-          </h1>
+          <h1 className="splash-brand">Might of Orakul</h1>
           <p className="splash-tag">
             <strong>{displayName}</strong>
             {seeker ? " · искатель" : ` · оракул ${heroName}`}

@@ -50,9 +50,9 @@ import {
 import {
   isDevToolsEnabled,
   resolveDevBattle,
-  setDevToolsEnabled,
   type DevBattleSetup,
 } from "./game/devMode";
+import { useAdminDebugSession } from "./game/useAdminDebugSession";
 import {
   ARENA_ROUNDS,
   applyArenaLoss,
@@ -1058,7 +1058,8 @@ export default function App() {
   const [trailBeat, setTrailBeat] = useState<SchoolTrailBeat | null>(null);
   const trailBeatRef = useRef<SchoolTrailBeat | null>(null);
   trailBeatRef.current = trailBeat;
-  const [devToolsOn, setDevToolsOn] = useState(() => isDevToolsEnabled());
+  const adminDebug = useAdminDebugSession();
+  const devToolsOn = adminDebug.active && isDevToolsEnabled();
   const [hubTutStep, setHubTutStep] = useState<number | null>(() =>
     hasSeenHubTutorial() ? null : 0,
   );
@@ -2865,6 +2866,27 @@ export default function App() {
   }
 
   if (screen === "dev") {
+    if (!devToolsOn) {
+      return (
+        <div className="multi-screen">
+          <header className="page-bar">
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => setScreen("menu")}
+            >
+              ← Меню
+            </button>
+            <h1>Тест</h1>
+            <span />
+          </header>
+          <p className="hint" style={{ margin: "1rem" }}>
+            Песочница доступна только после «Отладка клиента» в админке
+            (#ora-admin) — на 5 минут.
+          </p>
+        </div>
+      );
+    }
     return (
       <DevSandbox
         onBack={() => setScreen("menu")}
@@ -3365,10 +3387,6 @@ export default function App() {
         onOraclePath={() => setScreen("school_trails")}
         onRewatchPrologue={() => setScreen("prologue")}
         onDev={() => setScreen("dev")}
-        onEnableDev={() => {
-          setDevToolsEnabled(true);
-          setDevToolsOn(true);
-        }}
         onLogout={logout}
         owned={owned}
         onOwnedChange={updateOwned}

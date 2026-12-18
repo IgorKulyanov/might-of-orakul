@@ -5,6 +5,7 @@ import {
   maxCopiesForCard,
 } from "./cards";
 import { botDeckForLevel } from "./botDeck";
+import { isAdminDebugActive } from "./adminDebugSession";
 import { BASE_HEROES, EPIC_HEROES, getHero } from "./heroes";
 import { starterDeckForFaction } from "./starterDecks";
 import type { Faction } from "./types";
@@ -14,14 +15,12 @@ const CUSTOM_YOU_KEY = "orakul_dev_custom_you";
 const CUSTOM_ENEMY_KEY = "orakul_dev_custom_enemy";
 
 /**
- * Режим разработчика (песочница, сброс арены).
- * Обычным игрокам не светится: только секрет (7 кликов по названию)
- * или VITE_DEV_TOOLS=1 в .env.local у тебя.
- * В прод-сборке без флага кнопки не видны.
+ * Режим разработчика (песочница, тест оракулов).
+ * Только пока активна 5‑мин сессия из админки (#ora-admin).
  */
 export function isDevToolsEnabled(): boolean {
   try {
-    if (import.meta.env.VITE_DEV_TOOLS === "1") return true;
+    if (!isAdminDebugActive()) return false;
     return localStorage.getItem(FLAG) === "1";
   } catch {
     return false;
