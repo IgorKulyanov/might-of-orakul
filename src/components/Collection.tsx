@@ -1088,7 +1088,7 @@ export function Collection({
                       <strong className="shop-box-title">{box.title}</strong>
                       <span className="shop-box-rent">
                         {cardName} · {unitLevel} ур.
-                        {alreadyOwn ? " · уже есть" : " · навсегда"}
+                        {alreadyOwn ? " · уже есть" : ""}
                       </span>
                       <span className="shop-box-loot-line inline-icos">
                         +{box.gold} <GameIcon name="gold" size={16} />{" "}
