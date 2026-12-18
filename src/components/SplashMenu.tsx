@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { CommunityPanel } from "./CommunityPanel";
 import { MailboxPanel } from "./MailboxPanel";
 import { OwnerBoostPanel } from "./OwnerBoostPanel";
@@ -38,6 +38,64 @@ const SPLASH_SLIDES = [
 const SPLASH_DAILIES_BG = "/splash-dailies.webp?v=7";
 
 const SLIDE_MS = 7000;
+
+type HubLabelId = "quests" | "trail" | "arena";
+
+type HubLabelLayout = {
+  left: number;
+  top: number;
+  rotate: number;
+};
+
+type HubLayout = Record<HubLabelId, HubLabelLayout>;
+
+const HUB_LAYOUT_KEY = "orakul-dailies-hub-layout-v1";
+
+const HUB_LAYOUT_DEFAULT: HubLayout = {
+  quests: { left: 18.5, top: 35, rotate: 0 },
+  trail: { left: 49.5, top: 38.5, rotate: 0 },
+  arena: { left: 89, top: 52.5, rotate: 0 },
+};
+
+const HUB_LABEL_TITLE: Record<HubLabelId, string> = {
+  quests: "ЗАДАНИЯ",
+  trail: "ТРОПА",
+  arena: "АРЕНА",
+};
+
+function loadHubLayout(): HubLayout {
+  try {
+    const raw = localStorage.getItem(HUB_LAYOUT_KEY);
+    if (!raw) return { ...HUB_LAYOUT_DEFAULT, quests: { ...HUB_LAYOUT_DEFAULT.quests }, trail: { ...HUB_LAYOUT_DEFAULT.trail }, arena: { ...HUB_LAYOUT_DEFAULT.arena } };
+    const parsed = JSON.parse(raw) as Partial<HubLayout>;
+    const next = { ...HUB_LAYOUT_DEFAULT };
+    for (const id of Object.keys(HUB_LAYOUT_DEFAULT) as HubLabelId[]) {
+      const row = parsed[id];
+      if (!row) continue;
+      next[id] = {
+        left: Number.isFinite(Number(row.left)) ? Number(row.left) : HUB_LAYOUT_DEFAULT[id].left,
+        top: Number.isFinite(Number(row.top)) ? Number(row.top) : HUB_LAYOUT_DEFAULT[id].top,
+        rotate: Number.isFinite(Number(row.rotate)) ? Number(row.rotate) : HUB_LAYOUT_DEFAULT[id].rotate,
+      };
+    }
+    return next;
+  } catch {
+    return {
+      quests: { ...HUB_LAYOUT_DEFAULT.quests },
+      trail: { ...HUB_LAYOUT_DEFAULT.trail },
+      arena: { ...HUB_LAYOUT_DEFAULT.arena },
+    };
+  }
+}
+
+function hubLabelStyle(layout: HubLabelLayout): CSSProperties {
+  const rot = layout.rotate ? ` rotate(${layout.rotate}deg)` : "";
+  return {
+    left: `${layout.left}%`,
+    top: `${layout.top}%`,
+    transform: `translate(-50%, -50%)${rot}`,
+  };
+}
 
 type Panel = "root" | "solo";
 
@@ -107,6 +165,44 @@ export function SplashMenu({
   const [musicVol, setMusicVol] = useState(() => getMusicVolume());
   const [sfxVol, setSfxVol] = useState(() => getSfxVolume());
   const settingsRef = useRef<HTMLDivElement>(null);
+  const [hubLayout, setHubLayout] = useState<HubLayout>(() => loadHubLayout());
+  const [hubTuneOpen, setHubTuneOpen] = useState(true);
+  const [hubTuneClicks, setHubTuneClicks] = useState(false);
+
+  useEffect(() => {
+    if (panel !== "solo") return;
+    try {
+      localStorage.setItem(HUB_LAYOUT_KEY, JSON.stringify(hubLayout));
+    } catch {
+      /* ignore */
+    }
+  }, [hubLayout, panel]);
+
+  const setHubField = (
+    id: HubLabelId,
+    field: keyof HubLabelLayout,
+    value: number,
+  ) => {
+    setHubLayout((prev) => ({
+      ...prev,
+      [id]: { ...prev[id], [field]: value },
+    }));
+  };
+
+  const copyHubLayoutCss = async () => {
+    const lines = (Object.keys(hubLayout) as HubLabelId[]).map((id) => {
+      const L = hubLayout[id];
+      const rot = L.rotate ? ` rotate(${L.rotate}deg)` : "";
+      return `.dailies-hub-${id} { left: ${L.left}%; top: ${L.top}%; transform: translate(-50%, -50%)${rot}; }`;
+    });
+    const text = lines.join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      window.alert("Координаты скопированы в буфер.");
+    } catch {
+      window.prompt("Скопируй вручную:", text);
+    }
+  };
 
   useEffect(() => {
     if (panel !== "root") return;
@@ -352,7 +448,11 @@ export function SplashMenu({
             <button
               type="button"
               className="dailies-hub-plaque dailies-hub-trail"
-              onClick={onSolo}
+              style={hubLabelStyle(hubLayout.trail)}
+              onClick={() => {
+                if (hubTuneOpen && !hubTuneClicks) return;
+                onSolo();
+              }}
             >
               <span>Тропа</span>
               <span>испытаний</span>
@@ -361,14 +461,22 @@ export function SplashMenu({
               type="button"
               className="dailies-hub-plaque dailies-hub-quests"
               data-tut="hub-dailies"
-              onClick={onDailies}
+              style={hubLabelStyle(hubLayout.quests)}
+              onClick={() => {
+                if (hubTuneOpen && !hubTuneClicks) return;
+                onDailies();
+              }}
             >
               Задания
             </button>
             <button
               type="button"
               className="dailies-hub-plaque dailies-hub-arena"
-              onClick={onArena}
+              style={hubLabelStyle(hubLayout.arena)}
+              onClick={() => {
+                if (hubTuneOpen && !hubTuneClicks) return;
+                onArena();
+              }}
             >
               Арена
             </button>
@@ -379,6 +487,97 @@ export function SplashMenu({
             >
               ← Назад
             </button>
+          </div>
+
+          <div className="dailies-hub-tune">
+            <button
+              type="button"
+              className="dailies-hub-tune-toggle"
+              onClick={() => setHubTuneOpen((v) => !v)}
+            >
+              {hubTuneOpen ? "Скрыть настройку" : "Настроить надписи"}
+            </button>
+            {hubTuneOpen ? (
+              <div className="dailies-hub-tune-panel">
+                <p className="dailies-hub-tune-hint">
+                  Двигай ползунки — надписи сразу на картинке. Пока панель
+                  открыта, клики по надписям выключены (включи ниже).
+                </p>
+                <label className="dailies-hub-tune-check">
+                  <input
+                    type="checkbox"
+                    checked={hubTuneClicks}
+                    onChange={(e) => setHubTuneClicks(e.target.checked)}
+                  />
+                  Клики по надписям работают
+                </label>
+                {(Object.keys(HUB_LABEL_TITLE) as HubLabelId[]).map((id) => {
+                  const L = hubLayout[id];
+                  return (
+                    <div key={id} className="dailies-hub-tune-row">
+                      <strong>{HUB_LABEL_TITLE[id]}</strong>
+                      <label>
+                        X {L.left.toFixed(1)}%
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={0.1}
+                          value={L.left}
+                          onChange={(e) =>
+                            setHubField(id, "left", Number(e.target.value))
+                          }
+                        />
+                      </label>
+                      <label>
+                        Y {L.top.toFixed(1)}%
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={0.1}
+                          value={L.top}
+                          onChange={(e) =>
+                            setHubField(id, "top", Number(e.target.value))
+                          }
+                        />
+                      </label>
+                      <label>
+                        Наклон {L.rotate.toFixed(1)}°
+                        <input
+                          type="range"
+                          min={-20}
+                          max={20}
+                          step={0.1}
+                          value={L.rotate}
+                          onChange={(e) =>
+                            setHubField(id, "rotate", Number(e.target.value))
+                          }
+                        />
+                      </label>
+                    </div>
+                  );
+                })}
+                <div className="dailies-hub-tune-actions">
+                  <button type="button" className="ghost" onClick={copyHubLayoutCss}>
+                    Копировать CSS
+                  </button>
+                  <button
+                    type="button"
+                    className="ghost"
+                    onClick={() =>
+                      setHubLayout({
+                        quests: { ...HUB_LAYOUT_DEFAULT.quests },
+                        trail: { ...HUB_LAYOUT_DEFAULT.trail },
+                        arena: { ...HUB_LAYOUT_DEFAULT.arena },
+                      })
+                    }
+                  >
+                    Сброс
+                  </button>
+                </div>
+              </div>
+            ) : null}
           </div>
         </div>
       ) : (

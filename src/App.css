@@ -420,6 +420,91 @@ button {
   transform: translateX(-50%) scale(0.98);
 }
 
+/* Панель ручной подгонки надписей */
+.dailies-hub-tune {
+  position: absolute;
+  z-index: 6;
+  left: 0.5rem;
+  bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+  width: min(19rem, calc(100vw - 1rem));
+  pointer-events: auto;
+}
+
+.dailies-hub-tune-toggle {
+  display: block;
+  width: 100%;
+  margin: 0 0 0.35rem;
+  padding: 0.45rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid rgba(201, 158, 72, 0.55);
+  background: rgba(10, 12, 18, 0.88);
+  color: #f7dfb0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dailies-hub-tune-panel {
+  max-height: min(48vh, 26rem);
+  overflow: auto;
+  padding: 0.65rem 0.7rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid rgba(201, 158, 72, 0.4);
+  background: rgba(8, 10, 14, 0.92);
+  color: #f0e6d0;
+  font-size: 0.78rem;
+  backdrop-filter: blur(8px);
+}
+
+.dailies-hub-tune-hint {
+  margin: 0 0 0.5rem;
+  line-height: 1.35;
+  opacity: 0.85;
+}
+
+.dailies-hub-tune-check {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.55rem;
+  cursor: pointer;
+}
+
+.dailies-hub-tune-row {
+  display: grid;
+  gap: 0.25rem;
+  margin-bottom: 0.65rem;
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.dailies-hub-tune-row strong {
+  color: #e8c547;
+  letter-spacing: 0.04em;
+}
+
+.dailies-hub-tune-row label {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.dailies-hub-tune-row input[type="range"] {
+  width: 100%;
+}
+
+.dailies-hub-tune-actions {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.dailies-hub-tune-actions .ghost {
+  flex: 1 1 auto;
+  min-width: 7rem;
+  padding: 0.4rem 0.55rem;
+  font-size: 0.78rem;
+}
+
 /* Вуаль только у низа — арт сверху остаётся читаемым */
 .splash-veil {
   position: absolute;
