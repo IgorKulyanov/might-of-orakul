@@ -262,27 +262,109 @@ button {
   z-index: 1;
 }
 
-/* Подменю ежедневных: ворота / доска объявлений */
+/* Экран «Ежедневные миссии»: яркая площадь, без вуали */
+.splash.is-dailies-menu .splash-stage {
+  background: #1a2230;
+}
+
 .splash-slide.is-dailies {
   background-size: cover;
-  background-position: center 42%;
+  background-position: center center;
+  background-repeat: no-repeat;
 }
 
-.splash.is-dailies-menu .splash-veil {
-  background: linear-gradient(
-    180deg,
-    rgba(7, 9, 15, 0.18) 0%,
-    transparent 28%,
-    transparent 58%,
-    rgba(7, 9, 15, 0.45) 82%,
-    rgba(7, 9, 15, 0.88) 100%
-  );
+.dailies-hub {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
 }
 
-.splash.is-dailies-menu .splash-embers {
-  background:
-    radial-gradient(circle at 22% 78%, rgba(212, 163, 115, 0.1), transparent 30%),
-    radial-gradient(circle at 78% 55%, rgba(193, 18, 31, 0.08), transparent 28%);
+.dailies-hub-plaque {
+  pointer-events: auto;
+  position: absolute;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  margin: 0;
+  background: rgba(26, 18, 11, 0.86);
+  border: 1.5px solid #c99e48;
+  border-radius: 8px;
+  padding: 8px 14px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.7);
+  font-family: "Viaoda Libre", "Yeseva One", serif;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  color: #f7dfb0;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dailies-hub-plaque:hover,
+.dailies-hub-plaque:focus-visible {
+  border-color: #e8c547;
+  color: #fff1c8;
+  outline: none;
+}
+
+.dailies-hub-trail {
+  top: 13%;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.dailies-hub-trail:active {
+  transform: translateX(-50%) scale(0.98);
+}
+
+.dailies-hub-pointer {
+  display: block;
+  width: 1.5px;
+  height: 14px;
+  margin-top: 6px;
+  background: #c99e48;
+  border-radius: 1px;
+}
+
+.dailies-hub-quests {
+  top: 36%;
+  left: 4%;
+  max-width: 11.5rem;
+  text-align: center;
+}
+
+.dailies-hub-quests:active {
+  transform: scale(0.98);
+}
+
+.dailies-hub-arena {
+  top: 55%;
+  right: 4%;
+  left: auto;
+  max-width: 175px;
+  text-align: center;
+}
+
+.dailies-hub-arena:active {
+  transform: scale(0.98);
+}
+
+.dailies-hub-back {
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 9px 26px;
+  white-space: nowrap;
+}
+
+.dailies-hub-back:active {
+  transform: translateX(-50%) scale(0.98);
 }
 
 /* Вуаль только у низа — арт сверху остаётся читаемым */
@@ -7723,8 +7805,8 @@ html.is-hand-dragging .oracle-folio {
 }
 
 .multi-screen-dailies {
-  --desk-img: url("/splash-dailies.jpg?v=1");
-  --desk-pos: center 40%;
+  --desk-img: url("/splash-dailies.webp?v=2");
+  --desk-pos: center center;
   background-color: #1a2230;
 }
 

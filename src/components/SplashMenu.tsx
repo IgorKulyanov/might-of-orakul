@@ -35,7 +35,7 @@ const SPLASH_SLIDES = [
 ];
 
 /** Фон подменю «Ежедневные миссии» (тропа / арена / задания). */
-const SPLASH_DAILIES_BG = "/splash-dailies.jpg?v=1";
+const SPLASH_DAILIES_BG = "/splash-dailies.webp?v=2";
 
 const SLIDE_MS = 7000;
 
@@ -161,7 +161,7 @@ export function SplashMenu({
       <div className="splash-stage" aria-hidden>
         {panel === "solo" ? (
           <div
-            className="splash-slide is-portrait is-on is-dailies"
+            className="splash-slide is-on is-dailies"
             style={{ backgroundImage: `url("${SPLASH_DAILIES_BG}")` }}
           />
         ) : (
@@ -173,8 +173,12 @@ export function SplashMenu({
             />
           ))
         )}
-        <div className="splash-veil" />
-        <div className="splash-embers" />
+        {panel === "solo" ? null : (
+          <>
+            <div className="splash-veil" />
+            <div className="splash-embers" />
+          </>
+        )}
       </div>
 
       <div className="splash-top-right">
@@ -342,135 +346,133 @@ export function SplashMenu({
         </button>
       </div>
 
-      <div className="splash-content">
-        {panel === "root" ? (
-          <>
-            <p className="splash-eyebrow">
-              <span>Карточные дуэли</span>
-            </p>
-            <h1
-              className="splash-brand"
+      {panel === "solo" ? (
+        <div className="dailies-hub" aria-label="Ежедневные миссии">
+          <button
+            type="button"
+            className="dailies-hub-plaque dailies-hub-trail"
+            onClick={onSolo}
+          >
+            <span>Тропа испытаний</span>
+            <i className="dailies-hub-pointer" aria-hidden />
+          </button>
+          <button
+            type="button"
+            className="dailies-hub-plaque dailies-hub-quests"
+            data-tut="hub-dailies"
+            onClick={onDailies}
+          >
+            Ежедневные задания
+          </button>
+          <button
+            type="button"
+            className="dailies-hub-plaque dailies-hub-arena"
+            onClick={onArena}
+          >
+            Арена · 5 боёв дня
+          </button>
+          <button
+            type="button"
+            className="dailies-hub-plaque dailies-hub-back"
+            onClick={() => setPanel("root")}
+          >
+            ← Назад
+          </button>
+        </div>
+      ) : (
+        <div className="splash-content">
+          <p className="splash-eyebrow">
+            <span>Карточные дуэли</span>
+          </p>
+          <h1
+            className="splash-brand"
+            onClick={() => {
+              if (showDev || !onEnableDev) return;
+              brandClicks.current += 1;
+              if (brandClicks.current >= 7) {
+                brandClicks.current = 0;
+                onEnableDev();
+              }
+            }}
+          >
+            Might of Orakul
+          </h1>
+          <p className="splash-tag">
+            <strong>{displayName}</strong>
+            {seeker ? " · искатель" : ` · оракул ${heroName}`}
+          </p>
+          <div className="splash-actions" data-panel="root">
+            <button
+              type="button"
+              className={seeker ? "ghost large" : "primary large"}
               onClick={() => {
-                if (showDev || !onEnableDev) return;
-                brandClicks.current += 1;
-                if (brandClicks.current >= 7) {
-                  brandClicks.current = 0;
-                  onEnableDev();
+                if (seeker) {
+                  window.alert("Дуэли откроются после выбора школы.");
+                  return;
                 }
+                onMulti();
               }}
             >
-              Might of Orakul
-            </h1>
-            <p className="splash-tag">
-              <strong>{displayName}</strong>
-              {seeker ? " · искатель" : ` · оракул ${heroName}`}
-            </p>
-          </>
-        ) : null}
-        <div className="splash-actions" data-panel={panel}>
-          {panel === "root" ? (
-            <>
+              Дуэль · найти соперника
+            </button>
+            <button
+              type="button"
+              className={seeker ? "primary large" : "ghost large"}
+              data-tut="hub-dailies"
+              onClick={() => setPanel("solo")}
+            >
+              Ежедневные миссии
+            </button>
+            {onFactionWar ? (
               <button
                 type="button"
-                className={seeker ? "ghost large" : "primary large"}
+                className="primary large"
                 onClick={() => {
                   if (seeker) {
-                    window.alert("Дуэли откроются после выбора школы.");
+                    window.alert("Война фракций — после выбора школы.");
                     return;
                   }
-                  onMulti();
+                  onFactionWar();
                 }}
               >
-                Дуэль · найти соперника
+                Война фракций
               </button>
-              <button
-                type="button"
-                className={seeker ? "primary large" : "ghost large"}
-                data-tut="hub-dailies"
-                onClick={() => setPanel("solo")}
-              >
-                Ежедневные миссии
+            ) : null}
+            <button
+              type="button"
+              className="ghost large"
+              data-tut="hub-cabinet"
+              onClick={onCabinet}
+            >
+              Личный кабинет
+            </button>
+            <button
+              type="button"
+              className="ghost large"
+              data-tut="hub-shop"
+              onClick={() => {
+                if (seeker) {
+                  window.alert("Магазин — после выбора школы.");
+                  return;
+                }
+                onCollection();
+              }}
+            >
+              Магазин / колода
+            </button>
+            {showDev && onDev ? (
+              <button type="button" className="ghost large" onClick={onDev}>
+                🧪 Тест оракулов
               </button>
-              {onFactionWar ? (
-                <button
-                  type="button"
-                  className="primary large"
-                  onClick={() => {
-                    if (seeker) {
-                      window.alert("Война фракций — после выбора школы.");
-                      return;
-                    }
-                    onFactionWar();
-                  }}
-                >
-                  Война фракций
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="ghost large"
-                data-tut="hub-cabinet"
-                onClick={onCabinet}
-              >
-                Личный кабинет
-              </button>
-              <button
-                type="button"
-                className="ghost large"
-                data-tut="hub-shop"
-                onClick={() => {
-                  if (seeker) {
-                    window.alert("Магазин — после выбора школы.");
-                    return;
-                  }
-                  onCollection();
-                }}
-              >
-                Магазин / колода
-              </button>
-              {showDev && onDev ? (
-                <button type="button" className="ghost large" onClick={onDev}>
-                  🧪 Тест оракулов
-                </button>
-              ) : null}
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="ghost large splash-back"
-                onClick={() => setPanel("root")}
-              >
-                ← Назад
-              </button>
-              <button
-                type="button"
-                className="ghost large"
-                data-tut="hub-dailies"
-                onClick={onDailies}
-              >
-                Ежедневные задания
-              </button>
-              <button type="button" className="primary large" onClick={onSolo}>
-                Тропа испытаний
-              </button>
-              <button type="button" className="ghost large" onClick={onArena}>
-                Арена · 5 боёв дня
-              </button>
-              <p className="splash-subhint">
-                Задания дня, тропа на карте и арена из 5 боёв.
-              </p>
-            </>
-          )}
-        </div>
-        {panel === "root" ? (
+            ) : null}
+          </div>
           <div className="splash-dots" aria-hidden>
             {SPLASH_SLIDES.map((_, i) => (
               <span key={i} className={i === index ? "on" : ""} />
             ))}
           </div>
-        ) : null}
-      </div>
+        </div>
+      )}
 
       <MailboxPanel
         open={mailboxOpen}
