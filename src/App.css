@@ -331,12 +331,17 @@ button {
 
 /* Табличка над воротами */
 .dailies-hub-trail {
-  top: 30.8%;
-  left: 50%;
+  left: 49%;
+  top: 38%;
   transform: translate(-50%, -50%);
-  width: 34%;
-  min-height: 6%;
-  font-size: clamp(13px, 2.6vw, 17px);
+  line-height: 1.15;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffe6b0;
+  text-shadow: 0 1px 2px #000, 0 0 6px rgba(0, 0, 0, 0.9);
+  background: transparent;
+  border: none;
   white-space: normal;
 }
 
@@ -346,30 +351,36 @@ button {
 
 /* Рамка над афишей / доской */
 .dailies-hub-quests {
-  top: 32.5%;
-  left: 15.5%;
-  transform: translate(-50%, -50%);
-  width: 22%;
-  min-height: 6%;
-  font-size: clamp(13px, 2.5vw, 16px);
+  left: 17%;
+  top: 40%;
+  transform: translate(-50%, -50%) rotate(-2deg);
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffe6b0;
+  text-shadow: 0 1px 2px #000, 0 0 6px rgba(0, 0, 0, 0.9);
+  background: transparent;
+  border: none;
 }
 
 .dailies-hub-quests:active {
-  transform: translate(-50%, -50%) scale(0.98);
+  transform: translate(-50%, -50%) rotate(-2deg) scale(0.98);
 }
 
 /* На щите арены */
 .dailies-hub-arena {
-  top: 49%;
-  left: 83%;
-  transform: translate(-50%, -50%);
-  width: 20%;
-  min-height: 12%;
-  font-size: clamp(14px, 2.8vw, 18px);
+  left: 86%;
+  top: 56%;
+  transform: translate(-50%, -50%) rotate(2deg);
+  font-size: 16px;
+  font-weight: 800;
+  color: #ffe6b0;
+  text-shadow: 0 1px 2px #000, 0 0 6px rgba(0, 0, 0, 0.9);
+  background: transparent;
+  border: none;
 }
 
 .dailies-hub-arena:active {
-  transform: translate(-50%, -50%) scale(0.98);
+  transform: translate(-50%, -50%) rotate(2deg) scale(0.98);
 }
 
 /* Назад — табличка остаётся */
