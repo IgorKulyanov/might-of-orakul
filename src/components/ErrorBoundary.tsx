@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { alog, dumpActionLog } from "../game/actionLog";
+import { isAdminDebugActive } from "../game/adminDebugSession";
 
 type Props = { children: ReactNode };
 type State = { error: Error | null };
@@ -19,7 +20,7 @@ export class ErrorBoundary extends Component<Props, State> {
       stack: error.stack?.slice(0, 500),
       componentStack: info.componentStack?.slice(0, 400),
     });
-    dumpActionLog(40);
+    if (isAdminDebugActive()) dumpActionLog(40);
   }
 
   private reload = () => {

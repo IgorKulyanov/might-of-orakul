@@ -4,12 +4,10 @@ import './index.css'
 import App from './App.tsx'
 import { AdminHashGate } from './components/AdminHashGate.tsx'
 import { ErrorBoundary } from './components/ErrorBoundary.tsx'
-import {
-  installActionLogGlobals,
-  installGlobalErrorHooks,
-} from './game/actionLog'
+import { installGlobalErrorHooks } from './game/actionLog'
+import { installClientDebugGuard } from './game/clientDebugGuard'
 
-installActionLogGlobals()
+installClientDebugGuard()
 installGlobalErrorHooks()
 
 createRoot(document.getElementById('root')!).render(

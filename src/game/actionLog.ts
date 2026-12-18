@@ -2,8 +2,11 @@
  * Кольцевой журнал действий клиента.
  * Не меняет игровую логику — только запись.
  *
- * В консоли: __orakulDumpLog()  или  __orakulLog
+ * Консольные хелперы (__orakulDumpLog / __orakulLog) вешаются
+ * только пока активна 5‑мин отладка из админки.
  */
+
+import { isAdminDebugActive } from "./adminDebugSession";
 
 export type LogSector =
   | "nav"
@@ -73,7 +76,11 @@ export function alog(
   seq += 1;
   if (buf.length > MAX) buf.splice(0, buf.length - MAX);
   if (seq % 8 === 0) persist();
-  if (typeof console !== "undefined" && console.debug) {
+  if (
+    isAdminDebugActive() &&
+    typeof console !== "undefined" &&
+    console.debug
+  ) {
     console.debug(`[orakul:${sector}]`, event, data ?? "");
   }
 }
@@ -100,7 +107,7 @@ export function dumpActionLog(limit = 120): string {
     return `${e.iso} [${e.sector}] ${e.event}${payload}`;
   });
   const text = lines.join("\n");
-  if (typeof console !== "undefined") {
+  if (isAdminDebugActive() && typeof console !== "undefined") {
     console.log(text || "(лог пуст)");
   }
   persist();
@@ -116,7 +123,9 @@ export function clearActionLog(): void {
   }
 }
 
-/** Повесить хелперы на window (один раз). */
+let globalsOn = false;
+
+/** Повесить хелперы на window (только админ-отладка). */
 export function installActionLogGlobals(): void {
   if (typeof window === "undefined") return;
   loadOnce();
@@ -131,7 +140,29 @@ export function installActionLogGlobals(): void {
   });
   w.__orakulDumpLog = dumpActionLog;
   w.__orakulClearLog = clearActionLog;
-  alog("meta", "actionLog.ready");
+  if (!globalsOn) {
+    globalsOn = true;
+    alog("meta", "actionLog.ready");
+  }
+}
+
+/** Снять хелперы с window — обычный игрок в F12 их не увидит. */
+export function uninstallActionLogGlobals(): void {
+  if (typeof window === "undefined") return;
+  const w = window as Window & {
+    __orakulLog?: LogEntry[];
+    __orakulDumpLog?: (n?: number) => string;
+    __orakulClearLog?: () => void;
+  };
+  try {
+    delete w.__orakulDumpLog;
+    delete w.__orakulClearLog;
+    delete w.__orakulLog;
+  } catch {
+    w.__orakulDumpLog = undefined;
+    w.__orakulClearLog = undefined;
+  }
+  globalsOn = false;
 }
 
 /** Глобальные ошибки → в тот же журнал. */
