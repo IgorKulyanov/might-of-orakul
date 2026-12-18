@@ -4074,6 +4074,12 @@ button {
   justify-content: space-between;
 }
 
+.page-bar-slot {
+  display: inline-block;
+  min-width: 2.5rem;
+  min-height: 1px;
+}
+
 .build-stamp {
   flex: 0 0 auto;
   padding: 0.25rem 0.5rem;
@@ -7901,6 +7907,51 @@ html.is-hand-dragging .oracle-folio {
   transform: translateY(1px);
 }
 
+.mode-sticky-spacer {
+  height: calc(4.2rem + env(safe-area-inset-bottom, 0px));
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.mode-sticky-back {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: flex;
+  justify-content: center;
+  padding: 0.45rem 1rem calc(0.45rem + env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(10, 8, 6, 0.35) 55%,
+    rgba(10, 8, 6, 0.72) 100%
+  );
+}
+
+.mode-sticky-back-btn {
+  pointer-events: auto;
+  min-width: min(14rem, 72vw);
+  min-height: 2.55rem;
+  padding: 0.6rem 1.35rem;
+  border-radius: 999px;
+  border: 1.5px solid rgba(201, 158, 72, 0.55);
+  background: rgba(26, 18, 11, 0.92);
+  color: #f7dfb0;
+  font-family: "Viaoda Libre", "Yeseva One", var(--display), serif;
+  font-size: 1.02rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+}
+
+.mode-sticky-back-btn:active {
+  transform: translateY(1px);
+}
+
 .hero-screen {
   --desk-img: url("/ui/oracle-desk-bg-c.jpg");
   --desk-pos: 68% 52%;
@@ -10210,7 +10261,13 @@ html.is-hand-dragging .oracle-folio {
   overflow: hidden;
 }
 
-.multi-screen .page-bar {
+.multi-screen .page-bar-slot {
+  display: inline-block;
+  min-width: 2.5rem;
+  min-height: 1px;
+}
+
+.page-bar {
   position: relative;
   z-index: 2;
 }

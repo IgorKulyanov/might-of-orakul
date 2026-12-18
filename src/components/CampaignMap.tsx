@@ -15,6 +15,7 @@ import {
   type CampaignState,
 } from "../game/campaign";
 import type { OwnedState } from "../game/types";
+import { FloatingBackButton } from "./FloatingBackButton";
 import { GameIcon } from "./GameIcon";
 
 type Props = {
@@ -60,9 +61,7 @@ export function CampaignMap({
   return (
     <div className="campaign-screen">
       <header className="page-bar">
-        <button type="button" className="ghost" onClick={onBack}>
-          ← Меню
-        </button>
+        <span className="page-bar-slot" aria-hidden />
         <h1>Тропа испытаний</h1>
         <span className="campaign-progress-chip">
           {campaign.cleared}/{CAMPAIGN_NODES}
@@ -294,6 +293,7 @@ export function CampaignMap({
           </div>
         </div>
       )}
+      <FloatingBackButton onBack={onBack} />
     </div>
   );
 }

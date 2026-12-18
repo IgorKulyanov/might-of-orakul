@@ -7,6 +7,7 @@ import { Cabinet } from "./components/Cabinet";
 import { CampaignMap } from "./components/CampaignMap";
 import { Collection } from "./components/Collection";
 import { DailyPanel } from "./components/DailyPanel";
+import { FloatingBackButton } from "./components/FloatingBackButton";
 import {
   trackCampaignClearedForDailies,
 } from "./game/dailies";
@@ -1060,6 +1061,12 @@ export default function App() {
   trailBeatRef.current = trailBeat;
   const adminDebug = useAdminDebugSession();
   const devToolsOn = adminDebug.active && isDevToolsEnabled();
+  /** После арены/тропы/заданий открыть подменю ежедневных, не корень хаба. */
+  const [openDailyHub, setOpenDailyHub] = useState(false);
+  const backToDailyHub = () => {
+    setOpenDailyHub(true);
+    setScreen("menu");
+  };
   const [hubTutStep, setHubTutStep] = useState<number | null>(() =>
     hasSeenHubTutorial() ? null : 0,
   );
@@ -2905,7 +2912,7 @@ export default function App() {
       <CampaignMap
         owned={owned}
         campaign={campaign}
-        onBack={() => setScreen("menu")}
+        onBack={backToDailyHub}
         onOpen={() => setCampaign(refreshCampaignDay(campaignRef.current))}
         onSelectDifficulty={(d) =>
           setCampaign(selectCampaignDifficulty(campaignRef.current, d))
@@ -2927,7 +2934,7 @@ export default function App() {
       <ArenaHub
         owned={owned}
         arena={arena}
-        onBack={() => setScreen("menu")}
+        onBack={backToDailyHub}
         onOpen={() => setArena(refreshArenaDay(arenaRef.current))}
         onAcceptFight={(round) => {
           arenaRoundRef.current = round;
@@ -3120,13 +3127,7 @@ export default function App() {
       <>
         <div className="multi-screen multi-screen-dailies">
           <header className="page-bar">
-            <button
-              type="button"
-              className="ghost"
-              onClick={() => setScreen("menu")}
-            >
-              ← Меню
-            </button>
+            <span className="page-bar-slot" aria-hidden />
             <h1>Задания</h1>
             <span />
           </header>
@@ -3144,6 +3145,7 @@ export default function App() {
               return res;
             }}
           />
+          <FloatingBackButton onBack={backToDailyHub} />
         </div>
         {hubTutStep != null && (
           <HubTutorial
@@ -3361,6 +3363,8 @@ export default function App() {
         gold={owned.gold ?? 0}
         diamonds={owned.diamonds ?? 0}
         showDev={devToolsOn}
+        openSoloPanel={openDailyHub}
+        onOpenSoloPanelConsumed={() => setOpenDailyHub(false)}
         onSolo={() => {
           setCampaign(refreshCampaignDay(campaignRef.current));
           setScreen("campaign");

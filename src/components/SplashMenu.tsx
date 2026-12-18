@@ -125,6 +125,9 @@ type Props = {
   /** После забора вложения из почты. */
   onMailUser?: (user: ApiUser) => void;
   initialMailUnread?: number;
+  /** Вернуться сразу в подменю ежедневных миссий (после арены/тропы/заданий). */
+  openSoloPanel?: boolean;
+  onOpenSoloPanelConsumed?: () => void;
 };
 
 export function SplashMenu({
@@ -148,12 +151,20 @@ export function SplashMenu({
   onOwnedChange,
   onMailUser,
   initialMailUnread = 0,
+  openSoloPanel = false,
+  onOpenSoloPanelConsumed,
 }: Props) {
   const seeker = !owned.homeFaction;
   const [index, setIndex] = useState(0);
   const [panel, setPanel] = useState<Panel>("root");
   const adminDebug = useAdminDebugSession();
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    if (!openSoloPanel) return;
+    setPanel("solo");
+    onOpenSoloPanelConsumed?.();
+  }, [openSoloPanel, onOpenSoloPanelConsumed]);
   const [communityOpen, setCommunityOpen] = useState(false);
   const [mailboxOpen, setMailboxOpen] = useState(false);
   const [mailUnread, setMailUnread] = useState(initialMailUnread);

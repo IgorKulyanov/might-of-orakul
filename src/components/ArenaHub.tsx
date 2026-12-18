@@ -15,6 +15,7 @@ import {
 } from "../game/arena";
 import { playerLevel } from "../game/owned";
 import type { OwnedState } from "../game/types";
+import { FloatingBackButton } from "./FloatingBackButton";
 import { GameIcon } from "./GameIcon";
 
 type Props = {
@@ -98,9 +99,7 @@ export function ArenaHub({
   return (
     <div className="arena-screen">
       <header className="page-bar">
-        <button type="button" className="ghost" onClick={onBack}>
-          ← Меню
-        </button>
+        <span className="page-bar-slot" aria-hidden />
         <h1>Арена</h1>
         <span className="arena-progress-chip">
           {arena.cleared}/{ARENA_ROUNDS}
@@ -363,6 +362,7 @@ export function ArenaHub({
           ) : null}
         </div>
       </div>
+      <FloatingBackButton onBack={onBack} />
     </div>
   );
 }
