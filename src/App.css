@@ -344,14 +344,11 @@ button {
 
 /* Рамка над афишей / доской */
 .dailies-hub-quests {
-  top: 34.2%;
-  left: 16.7%;
+  top: 35.5%;
+  left: 12%;
   transform: translate(-50%, -50%);
-  width: 20%;
-  min-height: 7%;
-  padding: 8px 8px;
-  font-size: clamp(12px, 2.6vw, 15px);
-  background: rgba(26, 18, 11, 0.4);
+  padding: 7px 12px;
+  font-size: clamp(12px, 2.3vw, 14px);
 }
 
 .dailies-hub-quests:active {
@@ -360,16 +357,14 @@ button {
 
 /* На щите арены */
 .dailies-hub-arena {
-  top: 51.2%;
-  left: 81.2%;
+  top: 52%;
+  left: 86%;
   transform: translate(-50%, -50%);
-  width: 26%;
-  min-height: 18%;
-  padding: 18px 10px 24px;
-  border-radius: 46% 46% 48% 48% / 36% 36% 62% 62%;
-  border-width: 2px;
-  font-size: clamp(14px, 3vw, 18px);
-  background: rgba(26, 18, 11, 0.28);
+  width: 15%;
+  min-height: 9.5%;
+  padding: 10px 6px;
+  border-radius: 42% 42% 46% 46% / 38% 38% 58% 58%;
+  font-size: clamp(12px, 2.4vw, 15px);
 }
 
 .dailies-hub-arena:active {
@@ -7828,7 +7823,7 @@ html.is-hand-dragging .oracle-folio {
 }
 
 .multi-screen-dailies {
-  --desk-img: url("/splash-dailies.webp?v=5");
+  --desk-img: url("/splash-dailies.webp?v=6");
   --desk-pos: center center;
   background-color: #1a2230;
 }
