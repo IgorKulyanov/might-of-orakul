@@ -46,9 +46,9 @@ import {
   orakulBattleHp,
   resolveBattleGift,
 } from "./oracleGifts";
-import { flipBattle } from "./pvpFlip";
+import { flipBattle, maskForSeat } from "./pvpFlip";
+import { pvpLoadoutFromOwned } from "./pvpLoadout";
 import {
-  applyOpeningDice,
   applySeatAction,
   rollOpeningDice,
   startPvpBattle,
@@ -840,20 +840,29 @@ export function retailIntegrity(fails: QaFail[], ok: string[]): void {
     if (hostFirst.state.active !== "you") {
       return `хост выиграл кубик, active=${hostFirst.state.active}`;
     }
-    const pending = startPvpBattle({
-      host: { deck, heroId: "hero_life", name: "Хост", level: 3 },
-      guest: { deck, heroId: "hero_hell", name: "Гость", level: 3 },
-      waitForDice: true,
+    if (guestFirst.state.enemy.ownTurnIndex !== 1) {
+      return `гость первым: свой ход гостя ${guestFirst.state.enemy.ownTurnIndex}`;
+    }
+    if ((guestFirst.state.you.ownTurnIndex ?? 0) !== 0) {
+      return `гость первым: свой ход хоста ${guestFirst.state.you.ownTurnIndex}`;
+    }
+    const afterGuest = applySeatAction(guestFirst.state, "guest", {
+      kind: "endTurn",
     });
-    if (pending.dice != null) return "waitForDice: кубик рано";
-    const applied = applyOpeningDice(
-      pending.state,
-      { host: 2, guest: 5, first: "guest" },
-      "Хост",
-      "Гость",
-    );
-    if (applied.active !== "enemy" || applied.pvpFirst !== "enemy") {
-      return "кнопка кубика не выставила ход гостя";
+    if ((afterGuest.you.ownTurnIndex ?? 0) !== 1) {
+      return `гость первым: у хоста свой ход ${afterGuest.you.ownTurnIndex}, ждали 1`;
+    }
+    const hostLife = afterGuest.you.mana.life ?? 0;
+    const hostForeign =
+      (afterGuest.you.mana.water ?? 0) +
+      (afterGuest.you.mana.hell ?? 0) +
+      (afterGuest.you.mana.death ?? 0) +
+      (afterGuest.you.mana.nature ?? 0);
+    if (hostForeign !== 0) {
+      return `гость первым: хосту на первом своём ходе капнула чужая мана ${hostForeign}`;
+    }
+    if (hostLife !== 2) {
+      return `гость первым: у хоста своя мана ${hostLife}, ждали 2`;
     }
     return null;
   });
@@ -918,6 +927,97 @@ export function retailIntegrity(fails: QaFail[], ok: string[]): void {
     god.you.maxHp = 999;
     const bad = validateBattleCommit(s, god, "host");
     if (bad.ok) return "god HP прошёл античит";
+    return null;
+  });
+
+  check("PvP набор из сейва", () => {
+    const owned = seedOwned("life");
+    owned.level = 12;
+    owned.xp = 0;
+    const starter = owned.decks[owned.activeDeckId] ?? [];
+    if (starter.length < 4) return "сейв без колоды";
+    const cardId = starter[0]!;
+    owned.cardUpgrades = { ...(owned.cardUpgrades ?? {}), [cardId]: 3 };
+    owned.oracleSkillLoadout = ["life_heal", null, null, null];
+    const built = pvpLoadoutFromOwned(owned);
+    if (!built.ok) return built.error;
+    if (built.loadout.level !== 12) return `уровень сейва ${built.loadout.level}`;
+    if (built.loadout.heroId !== "hero_life") return `оракул ${built.loadout.heroId}`;
+    if (!built.loadout.deck.includes(cardId)) return "своя карта пропала из колоды";
+    if (built.loadout.cardUpgrades[cardId] !== 3) {
+      return `прокачка ${cardId}=${built.loadout.cardUpgrades[cardId]}`;
+    }
+    owned.heroId = "hero_life_epic";
+    owned.unlockedHeroes = [];
+    const locked = pvpLoadoutFromOwned(owned);
+    if (!locked.ok) return locked.error;
+    if (locked.loadout.heroId !== "hero_life") {
+      return `закрытый эпик ушёл в бой: ${locked.loadout.heroId}`;
+    }
+    const stolen = pvpLoadoutFromOwned({
+      ...seedOwned("life"),
+      decks: { starter: ["skeleton", "skeleton", "skeleton", "skeleton"] },
+      activeDeckId: "starter",
+    });
+    if (stolen.ok) return "чужая колода прошла в дуэль";
+    return null;
+  });
+
+  check("PvP прокачка карт на столе", () => {
+    const deck = starterDeckForFaction("life");
+    const cardId = "crossbowman";
+    const started = startPvpBattle({
+      host: {
+        deck,
+        heroId: "hero_life",
+        name: "Хост",
+        level: 12,
+        cardUpgrades: { [cardId]: 3 },
+      },
+      guest: {
+        deck: starterDeckForFaction("hell"),
+        heroId: "hero_hell",
+        name: "Гость",
+        level: 12,
+        cardUpgrades: { [cardId]: 2 },
+      },
+      dice: { host: 6, guest: 1, first: "host" },
+    });
+    if (started.state.youCardUpgrades?.[cardId] !== 3) {
+      return "хост без своей прокачки";
+    }
+    if (started.state.enemyCardUpgrades?.[cardId] !== 2) {
+      return "гость без своей прокачки";
+    }
+    const guestView = flipBattle(started.state);
+    if (guestView.youCardUpgrades?.[cardId] !== 2) {
+      return "после flip у гостя чужая прокачка";
+    }
+    if (guestView.enemyCardUpgrades?.[cardId] !== 3) {
+      return "после flip у врага не прокачка хоста";
+    }
+    const masked = maskForSeat(guestView);
+    if (masked.youCardUpgrades?.[cardId] !== 2) {
+      return "маска сняла свою прокачку";
+    }
+    if (masked.enemyCardUpgrades) return "маска отдала прокачку соперника";
+    const manaIdx = started.state.you.hand.indexOf("hero_mana");
+    if (manaIdx < 0) return "доп. мана не в руке";
+    const withMana = applySeatAction(started.state, "host", {
+      kind: "playCard",
+      handIndex: manaIdx,
+      slotIndex: null,
+    });
+    const handIdx = withMana.you.hand.indexOf(cardId);
+    if (handIdx < 0) return "арбалетчик не в руке";
+    const played = applySeatAction(withMana, "host", {
+      kind: "playCard",
+      handIndex: handIdx,
+      slotIndex: 0,
+    });
+    if (played.you.slots[0]?.upgradeLevel !== 3) {
+      return `на столе ур. ${played.you.slots[0]?.upgradeLevel ?? "нет"}, ждали 3`;
+    }
     return null;
   });
 

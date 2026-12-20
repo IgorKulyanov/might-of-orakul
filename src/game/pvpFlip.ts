@@ -29,6 +29,8 @@ export function maskForSeat(view: BattleState): BattleState {
   if (next.you.revealEnemyHandTurns <= 0) {
     next.enemy.hand = next.enemy.hand.map(() => PVP_HIDDEN_CARD);
   }
+  // Уровни чужих карт в руке не светят коллекцию; на столе уже стоят статы существа.
+  delete next.enemyCardUpgrades;
   return next;
 }
 
@@ -53,6 +55,9 @@ export function flipBattle(state: BattleState): BattleState {
   }
   next.selectedHand = null;
   next.selectedSlot = null;
+  const youUps = next.youCardUpgrades;
+  next.youCardUpgrades = next.enemyCardUpgrades;
+  next.enemyCardUpgrades = youUps;
   return next;
 }
 

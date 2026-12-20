@@ -659,6 +659,7 @@ export function startPvpBattle(opts: {
     name: string;
     level: number;
     skills?: (string | null)[];
+    cardUpgrades?: Record<string, number>;
   };
   guest: {
     deck: string[];
@@ -666,6 +667,7 @@ export function startPvpBattle(opts: {
     name: string;
     level: number;
     skills?: (string | null)[];
+    cardUpgrades?: Record<string, number>;
   };
   dice?: OpeningDice;
   /** Стол уже есть, кубик бросят кнопкой. */
@@ -688,6 +690,12 @@ export function startPvpBattle(opts: {
       skillOpts,
     );
     state.enemy.name = opts.guest.name;
+    if (opts.host.cardUpgrades) {
+      state.youCardUpgrades = { ...opts.host.cardUpgrades };
+    }
+    if (opts.guest.cardUpgrades) {
+      state.enemyCardUpgrades = { ...opts.guest.cardUpgrades };
+    }
     state.log = [
       `Сетевая дуэль: ${opts.host.name} vs ${opts.guest.name}`,
       ...state.log,
@@ -707,6 +715,12 @@ export function startPvpBattle(opts: {
     skillOpts,
   );
   state.enemy.name = opts.guest.name;
+  if (opts.host.cardUpgrades) {
+    state.youCardUpgrades = { ...opts.host.cardUpgrades };
+  }
+  if (opts.guest.cardUpgrades) {
+    state.enemyCardUpgrades = { ...opts.guest.cardUpgrades };
+  }
   state.log = [
     `Сетевая дуэль: ${opts.host.name} vs ${opts.guest.name}`,
     ...state.log,

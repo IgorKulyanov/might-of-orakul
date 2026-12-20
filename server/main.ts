@@ -70,6 +70,21 @@ const wssPvp = attachPvp(
         return null;
       }
     },
+    profileLookup: (userId) => {
+      try {
+        const db = getLiveDb();
+        const u = db.users.find((x: { id: string }) => x.id === userId);
+        if (!u) return null;
+        return {
+          owned: u.owned ?? null,
+          displayName: u.displayName ?? null,
+          login: u.login,
+        };
+      } catch (e) {
+        console.error("[orakul] pvp profileLookup:", e);
+        return null;
+      }
+    },
   },
 );
 

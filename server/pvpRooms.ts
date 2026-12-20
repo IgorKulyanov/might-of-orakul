@@ -1,10 +1,13 @@
 import type { IncomingMessage } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
-import { CARD_MAP } from "../src/game/cards.ts";
 import type { BattleFx } from "../src/game/engine.ts";
 import {
+  pvpLoadoutFromOwned,
+  type PvpLoadout,
+} from "../src/game/pvpLoadout.ts";
+import type { OwnedState } from "../src/game/types.ts";
+import {
   activeSeat,
-  applyOpeningDice,
   applySeatAction,
   flipBattleFx,
   forceWin,
@@ -29,19 +32,29 @@ import {
 } from "../src/game/pvpProtocol.ts";
 import { maskForSeat } from "../src/game/pvpFlip.ts";
 import type { BattleState, Faction } from "../src/game/types.ts";
-import { rateLimit, sanitizeDisplayName, sanitizeHeroId } from "./security.js";
+import { rateLimit, sanitizeDisplayName } from "./security.js";
 
 type AuthLookup = (token: string) => { id: string; login: string } | null;
+
+type PvpProfile = {
+  owned?: OwnedState | null;
+  displayName?: string | null;
+  login?: string;
+};
+
+type ProfileLookup = (userId: string) => PvpProfile | null;
 
 /** Война фракций: школа земли по коду комнаты W… */
 type WarZoneSchoolLookup = (pvpCode: string) => string | null;
 
 type AttachPvpOpts = {
   warZoneSchool?: WarZoneSchoolLookup;
+  profileLookup?: ProfileLookup;
 };
 
 /** Ставится из attachPvp — tryStart живёт снаружи замыкания. */
 let warZoneSchoolLookup: WarZoneSchoolLookup | null = null;
+let profileLookup: ProfileLookup | null = null;
 
 type SeatPlayer = {
   ws: WebSocket;
@@ -51,6 +64,7 @@ type SeatPlayer = {
   deck: string[];
   level: number;
   skills?: (string | null)[];
+  cardUpgrades?: Record<string, number>;
   ready: boolean;
   /** false = сокет умер (свернул вкладку), место держим для reclaim. */
   online: boolean;
@@ -98,7 +112,6 @@ type Room = {
 };
 
 const rooms = new Map<string, Room>();
-const KNOWN_CARDS = new Set(Object.keys(CARD_MAP));
 const MAX_ROOMS = 200;
 const MAX_MSG_BYTES = 120_000;
 const ROOM_TTL_MS = 2 * 60 * 60 * 1000;
@@ -126,6 +139,55 @@ function makeSeat(
     ready: Boolean(partial.ready),
     online: true,
     disconnectedAt: null,
+  };
+}
+
+function applyLoadout(seat: SeatPlayer, loadout: PvpLoadout) {
+  seat.deck = loadout.deck;
+  seat.heroId = loadout.heroId;
+  seat.level = loadout.level;
+  seat.skills = loadout.skills;
+  seat.cardUpgrades = loadout.cardUpgrades;
+}
+
+function loadoutForUser(
+  userId: string,
+): { ok: true; loadout: PvpLoadout; profile: PvpProfile } | { ok: false; error: string } {
+  if (!profileLookup) {
+    return { ok: false, error: "Сервер не читает сейв — дуэль закрыта" };
+  }
+  let profile: PvpProfile | null = null;
+  try {
+    profile = profileLookup(userId);
+  } catch (e) {
+    console.error("[pvp] profileLookup fail:", e);
+    return { ok: false, error: "Не удалось прочитать сейв" };
+  }
+  if (!profile) {
+    return { ok: false, error: "Нет сейва — зайди в игру ещё раз" };
+  }
+  const built = pvpLoadoutFromOwned(profile.owned);
+  if (!built.ok) return built;
+  return { ok: true, loadout: built.loadout, profile };
+}
+
+function refreshSeatFromSave(
+  seat: SeatPlayer,
+): { ok: true } | { ok: false; error: string } {
+  const built = loadoutForUser(seat.userId);
+  if (!built.ok) return built;
+  applyLoadout(seat, built.loadout);
+  return { ok: true };
+}
+
+function battleSeat(seat: SeatPlayer) {
+  return {
+    deck: seat.deck,
+    heroId: seat.heroId,
+    name: seat.name,
+    level: seat.level,
+    skills: seat.skills,
+    cardUpgrades: seat.cardUpgrades,
   };
 }
 
@@ -214,10 +276,17 @@ function requeuePlayer(p: SeatPlayer, queuedAt = Date.now()) {
       heroId: p.heroId,
       deck: p.deck,
       level: p.level,
+      skills: p.skills,
+      cardUpgrades: p.cardUpgrades,
       ready: false,
     }),
     queuedAt,
   };
+  const refreshed = refreshSeatFromSave(entry);
+  if (!refreshed.ok) {
+    send(entry.ws, { type: "error", message: refreshed.error });
+    return;
+  }
   matchQueue.push(entry);
   const band = pvpQueueBand(entry.level, 0);
   send(entry.ws, {
@@ -282,6 +351,7 @@ function pairIntoRoom(a: QueueEntry, b: QueueEntry): Room | null {
     deck: a.deck,
     level: a.level,
     skills: a.skills,
+    cardUpgrades: a.cardUpgrades,
     ready: true,
   });
   room.guest = makeSeat({
@@ -292,6 +362,7 @@ function pairIntoRoom(a: QueueEntry, b: QueueEntry): Room | null {
     deck: b.deck,
     level: b.level,
     skills: b.skills,
+    cardUpgrades: b.cardUpgrades,
     ready: true,
   });
   room.battle = null;
@@ -787,7 +858,7 @@ function d6(): number {
 }
 
 function finishOpeningDice(room: Room) {
-  if (!room.battle || room.openingPhase !== "wait") return;
+  if (!room.host || !room.guest || room.openingPhase !== "wait") return;
   if (room.diceRolls.host == null || room.diceRolls.guest == null) return;
   let host = room.diceRolls.host;
   let guest = room.diceRolls.guest;
@@ -806,12 +877,22 @@ function finishOpeningDice(room: Room) {
     first: host > guest ? "host" : "guest",
   };
   room.openingDice = dice;
-  room.battle = applyOpeningDice(
-    room.battle,
+  // Стол собираем уже после кубика: иначе гость ходит первым,
+  // а счётчик своих ходов и мана остаются от старта хоста.
+  const hostSave = refreshSeatFromSave(room.host);
+  const guestSave = refreshSeatFromSave(room.guest);
+  if (!hostSave.ok || !guestSave.ok) {
+    dissolveMatchRequeue(
+      room,
+      !hostSave.ok ? hostSave.error : guestSave.error,
+    );
+    return;
+  }
+  room.battle = startPvpBattle({
+    host: battleSeat(room.host),
+    guest: battleSeat(room.guest),
     dice,
-    room.host?.name ?? "Хост",
-    room.guest?.name ?? "Гость",
-  );
+  }).state;
   room.openingPhase = "reveal";
   room.openingLockedUntil = Date.now() + PVP_OPENING_MS;
   startOpeningPulse(room);
@@ -835,14 +916,14 @@ function finishOpeningDice(room: Room) {
 }
 
 function rollSeatDice(room: Room, seat: PvpSeat) {
-  if (!room.battle || room.openingPhase !== "wait") return;
+  if (room.openingPhase !== "wait") return;
   if (room.diceRolls[seat] != null) return;
   room.diceRolls[seat] = d6();
   if (room.diceRolls.host != null && room.diceRolls.guest != null) {
     finishOpeningDice(room);
     return;
   }
-  broadcastBattle(room);
+  if (room.battle) broadcastBattle(room);
 }
 
 function tryStart(room: Room) {
@@ -853,26 +934,9 @@ function tryStart(room: Room) {
     return;
   }
   try {
-    const started = startPvpBattle({
-      host: {
-        deck: room.host.deck,
-        heroId: room.host.heroId,
-        name: room.host.name,
-        level: room.host.level,
-        skills: room.host.skills,
-      },
-      guest: {
-        deck: room.guest.deck,
-        heroId: room.guest.heroId,
-        name: room.guest.name,
-        level: room.guest.level,
-        skills: room.guest.skills,
-      },
-      waitForDice: true,
-    });
-    room.battle = started.state;
     // Жребий мгновенно и без оверлея: иначе один уже ходит, у второго
     // навечно трясутся кубики (пакет reveal/done не дошёл).
+    // Стол собираем после кубика, чтобы первый ход совпал со счётчиком и маной.
     let hostRoll = d6();
     let guestRoll = d6();
     for (let i = 0; i < 24 && hostRoll === guestRoll; i++) {
@@ -888,14 +952,23 @@ function tryStart(room: Room) {
       guest: guestRoll,
       first: hostRoll > guestRoll ? "host" : "guest",
     };
+    const hostSave = refreshSeatFromSave(room.host);
+    const guestSave = refreshSeatFromSave(room.guest);
+    if (!hostSave.ok || !guestSave.ok) {
+      dissolveMatchRequeue(
+        room,
+        !hostSave.ok ? hostSave.error : guestSave.error,
+      );
+      return;
+    }
+    const started = startPvpBattle({
+      host: battleSeat(room.host),
+      guest: battleSeat(room.guest),
+      dice,
+    });
     room.diceRolls = { host: hostRoll, guest: guestRoll };
     room.openingDice = dice;
-    room.battle = applyOpeningDice(
-      room.battle,
-      dice,
-      room.host.name,
-      room.guest.name,
-    );
+    room.battle = started.state;
     room.openingPhase = "done";
     room.endedSent = false;
     room.finishedAt = null;
@@ -1032,39 +1105,6 @@ function getOrCreate(code: string): Room | null {
   return room;
 }
 
-function validateDeck(
-  deck: unknown,
-): { ok: true; deck: string[] } | { ok: false; error: string } {
-  if (!Array.isArray(deck)) return { ok: false, error: "Колода битая" };
-  if (deck.length < 4 || deck.length > 40) {
-    return { ok: false, error: "В колоде 4–40 карт" };
-  }
-  const out: string[] = [];
-  for (const id of deck) {
-    const s = String(id).slice(0, 64);
-    if (!KNOWN_CARDS.has(s)) {
-      return { ok: false, error: `Неизвестная карта: ${s}` };
-    }
-    out.push(s);
-  }
-  return { ok: true, deck: out };
-}
-
-function sanitizeSkills(raw: unknown): (string | null)[] | undefined {
-  if (!Array.isArray(raw)) return undefined;
-  const out: (string | null)[] = [];
-  for (let i = 0; i < 4; i++) {
-    const v = raw[i];
-    if (v == null || v === "") {
-      out.push(null);
-      continue;
-    }
-    const s = String(v).slice(0, 64);
-    out.push(/^[a-z0-9_]+$/i.test(s) ? s : null);
-  }
-  return out;
-}
-
 function gcRooms() {
   for (const [code, room] of rooms) {
     try {
@@ -1195,6 +1235,7 @@ export function attachPvp(
   opts: AttachPvpOpts = {},
 ): WebSocketServer {
   warZoneSchoolLookup = opts.warZoneSchool ?? null;
+  profileLookup = opts.profileLookup ?? null;
   // noServer: два WS на одном HTTP иначе бьются (чат ловил 400, PvP жил).
   const wss = new WebSocketServer({
     noServer: true,
@@ -1427,15 +1468,14 @@ export function attachPvp(
           send(ws, { type: "error", message: "Слишком много поисков" });
           return;
         }
-        const deckCheck = validateDeck(msg.deck);
-        if (!deckCheck.ok) {
-          send(ws, { type: "error", message: deckCheck.error });
+        const saved = loadoutForUser(user.id);
+        if (!saved.ok) {
+          send(ws, { type: "error", message: saved.error });
           return;
         }
-        const heroId =
-          sanitizeHeroId(msg.heroId) || sanitizeHeroId("hero_life")!;
         const name =
           sanitizeDisplayName(msg.name) ||
+          sanitizeDisplayName(saved.profile.displayName) ||
           sanitizeDisplayName(user.login) ||
           "Игрок";
         if (name.length < 2) {
@@ -1448,24 +1488,20 @@ export function attachPvp(
         removeFromQueue(ws);
         removeUserFromQueue(user.id);
 
-        const level = Math.max(
-          1,
-          Math.min(50, Math.floor(Number(msg.level) || 1)),
-        );
-        const skills = sanitizeSkills((msg as { skills?: unknown }).skills);
         const entry: QueueEntry = {
           ws,
           userId: user.id,
           name,
-          heroId,
-          deck: deckCheck.deck,
-          level,
-          skills,
+          heroId: saved.loadout.heroId,
+          deck: saved.loadout.deck,
+          level: saved.loadout.level,
+          skills: saved.loadout.skills,
+          cardUpgrades: saved.loadout.cardUpgrades,
           ready: false,
           queuedAt: Date.now(),
         };
         matchQueue.push(entry);
-        const band = pvpQueueBand(level, 0);
+        const band = pvpQueueBand(entry.level, 0);
         send(ws, {
           type: "queued",
           levelMin: band.levelMin,
@@ -1496,13 +1532,6 @@ export function attachPvp(
           return;
         }
         const mode = msg.mode === "create" ? "create" : "join";
-        const deckCheck = validateDeck(msg.deck);
-        if (!deckCheck.ok) {
-          send(ws, { type: "error", message: deckCheck.error });
-          return;
-        }
-        const heroId =
-          sanitizeHeroId(msg.heroId) || sanitizeHeroId("hero_life")!;
         const name =
           sanitizeDisplayName(msg.name) ||
           sanitizeDisplayName(user.login) ||
@@ -1653,14 +1682,24 @@ export function attachPvp(
           room.pausedAt = null;
         }
 
+        const saved = loadoutForUser(user.id);
+        if (!saved.ok) {
+          if (mode === "create" && room && !room.host && !room.guest) {
+            rooms.delete(code);
+          }
+          send(ws, { type: "error", message: saved.error });
+          return;
+        }
+
         const player = makeSeat({
           ws,
           userId: user.id,
           name,
-          heroId,
-          deck: deckCheck.deck,
-          level: Math.max(1, Math.min(50, Math.floor(Number(msg.level) || 1))),
-          skills: sanitizeSkills((msg as { skills?: unknown }).skills),
+          heroId: saved.loadout.heroId,
+          deck: saved.loadout.deck,
+          level: saved.loadout.level,
+          skills: saved.loadout.skills,
+          cardUpgrades: saved.loadout.cardUpgrades,
           ready: false,
         });
 
