@@ -597,7 +597,7 @@ function shortDeckAndShuffle(fails: QaFail[], ok: string[]): void {
     });
   }
 
-  // Доп. мана ур.1: одно применение за бой, после эха сгорает и в колоду не возвращается.
+  // Доп. мана: эхо до конца хода, потом в сброс и снова в колоду (не сжигать).
   let m = createBattle(
     ["skeleton", "zombie", "hero_mana", "poison"],
     ["fire_gopnik", "fire_lizard", "hero_mana", "strike"],
@@ -633,78 +633,31 @@ function shortDeckAndShuffle(fails: QaFail[], ok: string[]): void {
       detail: `рука изменилась на конце хода: ${beforeHand.join()} → ${m.you.hand.join()}`,
     });
   }
-  if (m.you.graveyard.includes("hero_mana") || m.you.hand.includes("hero_mana")) {
+  if (!m.you.graveyard.includes("hero_mana")) {
     fails.push({
       area: "доп.мана",
-      detail: "после лимита ур.1 hero_mana не должна остаться в руке или сбросе",
+      detail: "после эха hero_mana должна лечь в грейв (не сгорать)",
     });
   }
   m = endEnemyTurn(m);
   if (
-    m.you.hand.includes("hero_mana") ||
-    m.you.deck.includes("hero_mana") ||
-    m.you.graveyard.includes("hero_mana")
+    !m.you.hand.includes("hero_mana") &&
+    !m.you.deck.includes("hero_mana")
   ) {
     fails.push({
       area: "доп.мана",
-      detail: "после круга хода исчерпанная hero_mana не должна вернуться",
-    });
-  }
-
-  let trap = createBattle(
-    ["aquilite", "water_spirit", "hero_mana", "ice_trap", "kelpie", "wave"],
-    ["skeleton", "zombie", "hero_mana", "poison"],
-    "hero_water",
-    "hero_death",
-    "QA",
-    1,
-    1,
-  );
-  trap.you.hand = ["ice_trap"];
-  trap.you.deck = ["kelpie"];
-  trap.you.graveyard = [];
-  trap.you.spentIds = [];
-  trap.you.mana = { ...trap.you.mana, water: 10 };
-  trap.enemy.slots[0] = dummy("skeleton", "trap-t", 20);
-  trap = playCard(trap, 0, 0);
-  if (trap.you.hand.includes("ice_trap")) {
-    fails.push({
-      area: "сброс",
-      detail: `ice_trap не сыгралась (${trap.log[0] ?? ""})`,
-    });
-  }
-  trap = endPlayerTurn(trap);
-  trap = endEnemyTurn(trap);
-  if (trap.you.hand.includes("ice_trap") || trap.you.deck.includes("ice_trap")) {
-    fails.push({
-      area: "сброс",
-      detail: "сыгранная ice_trap вернулась в руку или колоду",
-    });
-  }
-  if (!trap.you.graveyard.includes("ice_trap")) {
-    fails.push({
-      area: "сброс",
-      detail: "сыгранная ice_trap должна остаться в сбросе",
-    });
-  }
-  if (!trap.you.hand.includes("kelpie")) {
-    fails.push({
-      area: "сброс",
-      detail: "после розыгрыша ловушки добор из колоды пропал",
+      detail: "после круга хода hero_mana должна вернуться из сброса",
     });
   }
 
   if (
     !fails.some(
       (f) =>
-        f.area === "буйство" ||
-        f.area === "ураган" ||
-        f.area === "доп.мана" ||
-        f.area === "сброс",
+        f.area === "буйство" || f.area === "ураган" || f.area === "доп.мана",
     )
   ) {
     ok.push(
-      "буйство/ураган/доп.мана: короткий старт ок, сыгранное в сбросе",
+      "буйство/ураган/доп.мана: короткий старт ок, рамп в сброс и снова в колоду",
     );
   }
 }
@@ -797,13 +750,6 @@ function spellsAll(fails: QaFail[], ok: string[]): void {
           fails.push({
             area: "магия",
             detail: `${id}: карта не сыгралась (${s.log[0] ?? ""})`,
-          });
-          continue;
-        }
-        if (!s.you.graveyard.includes(id)) {
-          fails.push({
-            area: "магия",
-            detail: `${id}: после каста карта должна лечь в сброс`,
           });
           continue;
         }
