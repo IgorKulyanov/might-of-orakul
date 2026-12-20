@@ -747,6 +747,7 @@ function makePlayer(
     hand,
     slots: [null, null, null, null, null],
     graveyard: [],
+    spentIds: [],
     activeSpells: [],
     bonusDrawTurns: 0,
     revealEnemyHandTurns: 0,
@@ -966,7 +967,7 @@ function reclaimLingeringSpell(
     sp.casterSide === "you" || sp.casterSide === "enemy"
       ? state[sp.casterSide]
       : boardFallback;
-  caster.graveyard.push(sp.cardId);
+  sendSpentToGrave(caster, sp.cardId);
 }
 
 function pruneLingering(state: BattleState): void {
@@ -1247,19 +1248,40 @@ function tickBloodFrenzy(state: BattleState): void {
   checkWinner(state);
 }
 
+function markCardSpent(p: PlayerState, cardId: string): void {
+  if (!cardId) return;
+  const cur = p.spentIds ?? [];
+  if (!cur.includes(cardId)) p.spentIds = [...cur, cardId];
+}
+
+function sendSpentToGrave(p: PlayerState, cardId: string): void {
+  p.graveyard.push(cardId);
+  markCardSpent(p, cardId);
+}
+
 function draw(p: PlayerState, n = 1, state?: BattleState): void {
   for (let i = 0; i < n; i++) {
     if (p.deck.length === 0) {
-      // Грейв → колода. Если пусто — просто нет добора.
-      // Буйство крови стартует в end*Turn через shouldStartBloodFrenzy
-      // (с учётом руки — короткая стартовая колода не считается «иссякшей»).
+      // В колоду возвращаются только несработавшие карты: сброс с полной руки,
+      // сброс из руки. Сыгранное и убитое остаётся в грейве.
       // Тропы: preserveGraveyard — могила для могильщика, не в руку.
       if (p.graveyard.length > 0 && !p.preserveGraveyard) {
-        const recycled = state
-          ? p.graveyard.filter((id) => !resourceSpellExhausted(state, p, id))
-          : p.graveyard.slice();
+        const spent = new Set(p.spentIds ?? []);
+        const stay: string[] = [];
+        const recycled: string[] = [];
+        for (const id of p.graveyard) {
+          if (
+            spent.has(id) ||
+            (state && resourceSpellExhausted(state, p, id))
+          ) {
+            stay.push(id);
+          } else {
+            recycled.push(id);
+          }
+        }
+        if (recycled.length === 0) continue;
         p.deck = shuffle(recycled);
-        p.graveyard = [];
+        p.graveyard = stay;
       } else {
         continue;
       }
@@ -1659,7 +1681,7 @@ function removeIfDead(
     );
   }
   log.unshift(`${getCard(deadCardId).name} уничтожен`);
-  owner.graveyard.push(deadCardId);
+  sendSpentToGrave(owner, deadCardId);
   owner.slots[slot] = null;
   if (refund) {
     for (const [f, n] of Object.entries(paid)) {
@@ -2984,7 +3006,7 @@ function applySpellEffects(
             `${caster.name}: ${getCard(id).name} убран с поля и из грейва`,
           );
         } else {
-          foe.graveyard.push(id);
+          sendSpentToGrave(foe, id);
           log.unshift(`${caster.name}: ${getCard(id).name} убран с поля`);
         }
         break;
@@ -3645,7 +3667,7 @@ function breakOneEnemySpell(
     if (idx < 0) continue;
     const sp = side.activeSpells.splice(idx, 1)[0]!;
     clearSpellEffectsOnBoard(state, sp);
-    foe.graveyard.push(sp.cardId);
+    sendSpentToGrave(foe, sp.cardId);
     log.unshift(
       `Разбито заклинание врага: ${getCard(sp.cardId).name}`,
     );
@@ -3665,7 +3687,7 @@ function breakAllEnemySpells(
     for (const sp of side.activeSpells) {
       if (isEnemyCastSpell(sp, foe)) {
         clearSpellEffectsOnBoard(state, sp);
-        foe.graveyard.push(sp.cardId);
+        sendSpentToGrave(foe, sp.cardId);
         n += 1;
       } else {
         keep.push(sp);
@@ -3817,7 +3839,7 @@ function clearEchoSpells(state: BattleState): void {
         // Рамп с оставшимися применениями — в грейв (вернётся в круг).
         // Исчерпанный лимит — вон из боя (не тасуем обратно).
         if (!resourceSpellExhausted(state, caster, sp.cardId)) {
-          caster.graveyard.push(sp.cardId);
+          sendSpentToGrave(caster, sp.cardId);
         }
         continue;
       }
@@ -4116,7 +4138,7 @@ export function playCard(
     );
     if (!ok) {
       // карта возвращается в руку? сейчас уже снята — в грейв
-      me.graveyard.push(cardId);
+      sendSpentToGrave(me, cardId);
       next.log = ["Цель не подходит", ...next.log].slice(0, 10);
       return next;
     }
@@ -5505,7 +5527,7 @@ function tickUnitStatuses(
         p.activeSpells = p.activeSpells.filter((sp) => {
           if (sp.kind === "bunker" && sp.targetUid === s.uid) {
             // бункер висит на своей стороне = кастер
-            p.graveyard.push(sp.cardId);
+            sendSpentToGrave(p, sp.cardId);
             return false;
           }
           return true;
@@ -5615,7 +5637,7 @@ function tickTraitorAfterCasterTurn(
       if (sp.turnsLeft != null) sp.turnsLeft -= 1;
       if (sp.turnsLeft != null && sp.turnsLeft <= 0) {
         clearSpellEffectsOnBoard(state, sp);
-        caster.graveyard.push(sp.cardId);
+        sendSpentToGrave(caster, sp.cardId);
         log.unshift(`Изменник (${getCard(sp.cardId).name}) спал`);
         continue;
       }
@@ -8839,6 +8861,7 @@ export function playMarionette(
   payMana(me.mana, cost);
   consumeOracleWaterDiscount(me, cardId, next.log);
   me.hand.splice(handIndex, 1);
+  sendSpentToGrave(me, cardId);
   const dmg = outgoingDamage(foe, puppet.attack);
 
   if (target.kind === "enemy_hero") {

@@ -59,7 +59,10 @@ import {
   STARTER_DECK_BY_FACTION,
   starterDeckForFaction,
 } from "./starterDecks";
-import { shardsNeededForUnlock } from "./cardUpgrades";
+import {
+  shardsNeededForUnlock,
+  tryUnlockCardFromShards,
+} from "./cardUpgrades";
 import {
   applyBattleResult,
   beginWithHero,
@@ -67,6 +70,7 @@ import {
   buyCardWithGold,
   buyDiamondPack,
   buyEpicHero,
+  canBuyShardsForCard,
   canSelectHero,
   exchangeDiamondsAmount,
   exchangeDiamondsForGold,
@@ -157,23 +161,28 @@ export function economyAll(fails: QaFail[], ok: string[]): void {
     const card = CARDS.find(
       (c) =>
         c.kind === "creature" &&
-        c.school === "death" &&
         (c.priceGold ?? 0) > 0 &&
-        !(o.unlocked ?? []).includes(c.id),
+        !(o.unlocked ?? []).includes(c.id) &&
+        canBuyShardsForCard(o, c.id),
     );
-    if (!card) return "нет платной карты смерти";
+    if (!card) return "нет платной карты для магазина";
     const g0 = o.gold ?? 0;
     const needUnlock = shardsNeededForUnlock(card.id) ?? 20;
     for (let i = 0; i < needUnlock; i++) o = buyCardWithGold(o, card.id);
-    if (!(o.unlocked ?? []).includes(card.id)) return "карта не открылась за золото";
+    const opened = tryUnlockCardFromShards(o, card.id);
+    if (!opened.ok) return opened.reason ?? "карта не открылась за золото";
+    o = opened.owned;
+    if (!(o.unlocked ?? []).includes(card.id) && (o.collection?.[card.id] ?? 0) < 1) {
+      return "карта не открылась за золото";
+    }
     if ((o.gold ?? 0) >= g0) return "золото не списалось";
     const other = CARDS.find(
       (c) =>
         c.kind === "creature" &&
-        c.school === "death" &&
         c.id !== card.id &&
         (c.priceDiamonds ?? 0) > 0 &&
-        !(o.unlocked ?? []).includes(c.id),
+        !(o.unlocked ?? []).includes(c.id) &&
+        canBuyShardsForCard(o, c.id),
     );
     if (other) {
       const d0 = o.diamonds ?? 0;
@@ -181,7 +190,10 @@ export function economyAll(fails: QaFail[], ok: string[]): void {
       const cost = (other.priceDiamonds ?? 0) * need;
       if ((o.diamonds ?? 0) < cost) return null;
       for (let i = 0; i < need; i++) o = buyCardWithDiamonds(o, other.id);
-      if (!(o.unlocked ?? []).includes(other.id)) return "карта не открылась за 💎";
+      const openedDia = tryUnlockCardFromShards(o, other.id);
+      if (!openedDia.ok) return openedDia.reason ?? "карта не открылась за 💎";
+      o = openedDia.owned;
+      if ((o.collection?.[other.id] ?? 0) < 1) return "карта не открылась за 💎";
       if ((o.diamonds ?? 0) >= d0) return "алмазы не списались";
     }
     return null;
@@ -321,14 +333,11 @@ export function economyAll(fails: QaFail[], ok: string[]): void {
     for (const f of ["life", "death", "water", "hell", "nature"] as const) {
       const o = seedOwned(f);
       const deck = o.decks.starter ?? [];
-      if (deck.length !== 4) {
-        return `${f}: стартовая колода ${deck.length}, надо 4`;
-      }
-      if (f === "death" && deck.includes("undead_strike")) {
-        return "смерть: в старте не должно быть «атаки нежити»";
+      if (deck.length < 4) {
+        return `${f}: стартовая колода ${deck.length}, надо хотя бы 4`;
       }
       const uniq = new Set(deck);
-      if (uniq.size !== 4) return `${f}: в старте должны быть 4 разные карты ×1`;
+      if (uniq.size !== deck.length) return `${f}: в старте должны быть разные карты ×1`;
       const col = o.collection ?? {};
       const counts: Record<string, number> = {};
       for (const id of deck) {
@@ -351,13 +360,22 @@ export function economyAll(fails: QaFail[], ok: string[]): void {
       return "тонкая колода без предупреждения";
     }
     // осколки → открытие в оракул (если скелета ещё нет)
-    const before = o.collection?.skeleton ?? 0;
-    if (before <= 0) {
+    const shopCard = CARDS.find(
+      (c) =>
+        c.kind === "creature" &&
+        c.school === "life" &&
+        (c.priceGold ?? 0) > 0 &&
+        (o.collection?.[c.id] ?? 0) < 1 &&
+        canBuyShardsForCard(o, c.id),
+    );
+    const before = shopCard ? (o.collection?.[shopCard.id] ?? 0) : 1;
+    if (shopCard && before <= 0) {
       let bought: OwnedState = { ...o, gold: 500_000 };
-      const need = shardsNeededForUnlock("skeleton") ?? 20;
-      for (let i = 0; i < need; i++) bought = buyCardWithGold(bought, "skeleton");
-      if ((bought.collection?.skeleton ?? 0) < 1) {
-        return "покупка осколками не открыла карту";
+      const need = shardsNeededForUnlock(shopCard.id) ?? 20;
+      for (let i = 0; i < need; i++) bought = buyCardWithGold(bought, shopCard.id);
+      const opened = tryUnlockCardFromShards(bought, shopCard.id);
+      if (!opened.ok || (opened.owned.collection?.[shopCard.id] ?? 0) < 1) {
+        return opened.reason ?? "покупка осколками не открыла карту";
       }
     }
     return null;
@@ -777,7 +795,7 @@ export function retailIntegrity(fails: QaFail[], ok: string[]): void {
   check("стартовые колоды валидны", () => {
     for (const f of FACTIONS) {
       const deck = starterDeckForFaction(f);
-      if (deck.length !== 4) return `${f}: длина ${deck.length}`;
+      if (deck.length !== 8) return `${f}: длина ${deck.length}`;
       for (const id of deck) {
         try {
           getCard(id);

@@ -57,6 +57,7 @@ import {
 import {
   NEUTRAL_CREATURE_IDS,
   NEUTRAL_STARTER_IDS,
+  isLegacyStarterDeck,
   neutralStarterCollection,
   neutralStarterDeck,
 } from "./starterDecks";
@@ -381,16 +382,25 @@ function withDefaults(parsed: OwnedState): OwnedState {
       ],
       collection,
     );
+  } else if (isLegacyStarterDeck(decks.starter, faction)) {
+    for (const id of starterDeckForFaction(faction)) {
+      if ((collection[id] ?? 0) < 1) collection[id] = 1;
+    }
+    decks.starter = normalizeDeck(starterDeckForFaction(faction), collection);
   } else {
     decks.starter = ensureTrailNeutralsInDeck(decks.starter, collection);
   }
+
+  const unlockedAfter = [
+    ...new Set([...syncedUnlocked, ...unlockedFromCollection(collection)]),
+  ];
 
   const progress = normalizeProgress({
     level: parsed.level,
     xp: parsed.xp,
   });
   const base = migrateCardUpgrades({
-    unlocked: syncedUnlocked,
+    unlocked: unlockedAfter,
     collection,
     decks,
     activeDeckId: parsed.activeDeckId ?? "starter",
@@ -547,12 +557,26 @@ export function loadOwned(): OwnedState {
         }
         const active = next.decks[next.activeDeckId] ?? [];
         if (active.length < MIN_DECK_SIZE) {
-          const faction =
-            next.homeFaction ?? getHero(next.heroId ?? "hero_life").faction;
-          next.decks[next.activeDeckId] = normalizeDeck(
-            starterDeckForFaction(faction),
-            next.collection,
-          );
+          if (!next.homeFaction) {
+            next.decks[next.activeDeckId] = normalizeDeck(
+              next.decks[next.activeDeckId]?.length
+                ? next.decks[next.activeDeckId]
+                : neutralStarterDeck(),
+              next.collection,
+            );
+            if ((next.decks[next.activeDeckId] ?? []).length < 1) {
+              next.decks[next.activeDeckId] = normalizeDeck(
+                neutralStarterDeck(),
+                next.collection,
+              );
+            }
+          } else {
+            const faction = next.homeFaction;
+            next.decks[next.activeDeckId] = normalizeDeck(
+              starterDeckForFaction(faction),
+              next.collection,
+            );
+          }
         }
         const repaired = applyWalletMigrations(repairOracleRace(next));
         saveOwned(repaired);

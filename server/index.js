@@ -47,6 +47,10 @@ import {
 } from "./shopCatalog.js";
 import { maybeAutoSnapshot } from "./ownedSnapshots.js";
 import {
+  telegramAuthConfigured,
+  verifyTelegramInitData,
+} from "./telegramAuth.js";
+import {
   mountFactionWarRoutes,
   syncDefenseSnapshot,
   tickFactionWarDaily,
@@ -522,6 +526,14 @@ function auth(req, res, next) {
     res.status(401).json({ error: "Нужен вход" });
     return;
   }
+  if (user.email && !userEmailVerified(user)) {
+    res.status(403).json({
+      error: "Подтверди почту кодом из письма",
+      code: "EMAIL_NOT_VERIFIED",
+      email: maskEmail(user.email),
+    });
+    return;
+  }
   req.user = user;
   next();
 }
@@ -791,9 +803,7 @@ app.post(
         const user = findUserByLoginOrEmail(db, identity);
         if (!user) return { missing: true };
         if (userEmailVerified(user)) {
-          if (!user.token) user.token = uuid();
-          persistLiveDb();
-          return { token: user.token, user: publicUser(user) };
+          return { alreadyVerified: true };
         }
         if (
           !user.emailVerifyCode ||
@@ -812,6 +822,13 @@ app.post(
       });
       if (result.missing) {
         res.status(404).json({ error: "Аккаунт не найден" });
+        return;
+      }
+      if (result.alreadyVerified) {
+        res.status(409).json({
+          error: "Почта уже подтверждена — войди с паролем",
+          code: "ALREADY_VERIFIED",
+        });
         return;
       }
       if (result.badCode) {
@@ -881,13 +898,14 @@ app.post(
   },
 );
 
-/** Заглушка Telegram: принимает initData / telegramId без полной валидации HMAC (для dev). */
+/** Telegram WebApp: пускаем только после проверки подписи initData. */
 app.post(
   "/api/telegram-auth",
   rateLimitMiddleware({ name: "tg-auth", maxN: 12, windowMs: 60_000 }),
   async (req, res) => {
     try {
-      const telegramId = String(
+      const initData = String(req.body?.initData || "");
+      let telegramId = String(
         req.body?.telegramId || req.body?.user?.id || "",
       )
         .trim()
@@ -896,6 +914,14 @@ app.post(
       const firstName = sanitizeDisplayName(
         req.body?.firstName || req.body?.user?.first_name || "Игрок",
       );
+      if (telegramAuthConfigured()) {
+        const checked = verifyTelegramInitData(initData, telegramId);
+        if (!checked.ok) {
+          res.status(401).json({ error: checked.error || "Telegram не подтверждён" });
+          return;
+        }
+        telegramId = checked.telegramId;
+      }
       if (!telegramId) {
         res.status(400).json({ error: "Нет telegramId" });
         return;

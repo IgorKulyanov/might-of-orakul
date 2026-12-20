@@ -459,6 +459,12 @@ export function clampOwnedShopGains(prev, next) {
   // Первый сейв коллекции (онбординг) — не режем.
   if (prevTotal <= 0) return next;
 
+  // Тропа уже записала 3 нейтрала. Выпуск со школы добавляет черновик —
+  // это первая выдача мира, не покупка.
+  const prevHome = base.homeFaction ? String(base.homeFaction) : "";
+  const nextHome = next.homeFaction ? String(next.homeFaction) : "";
+  if (!prevHome && nextHome && prevTotal <= 3) return next;
+
   const nextCol =
     next.collection && typeof next.collection === "object"
       ? { ...next.collection }

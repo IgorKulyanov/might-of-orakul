@@ -1,12 +1,12 @@
 import type { Faction } from "./types";
 
 /**
- * Старт новичка — ровно 4 карты, по 1 копии:
- * 2 существа I уровня своей школы + «Доп. мана» + 1 простой спелл.
- * Копии и остальное — только покупка. Колода крутится — учатся на малом.
+ * Старт новичка — 8 карт, по 1 копии.
+ * Открытие берёт 4, в колоде остаются карты на добор.
+ * Сыгранное и убитое в руку само не возвращается.
  */
 
-export const STARTER_DECK_SIZE = 4;
+export const STARTER_DECK_SIZE = 8;
 
 /** До выбора школы: только 3 нейтрала (без «доп. маны» в руке). */
 export const NEUTRAL_STARTER_IDS = [
@@ -33,12 +33,76 @@ function build(parts: string[]): string[] {
   return parts;
 }
 
+/** Старый старт из 4 карт — мигрируем колоду, если игрок его не менял. */
+export const LEGACY_STARTER_DECK_BY_FACTION: Record<Faction, string[]> = {
+  life: ["crossbowman", "tank", "hero_mana", "life_root"],
+  death: ["skeleton", "zombie", "hero_mana", "poison"],
+  water: ["aquilite", "water_spirit", "hero_mana", "ice_trap"],
+  hell: ["fire_lizard", "fire_gopnik", "hero_mana", "strike"],
+  nature: ["spider", "elf", "hero_mana", "slow_foe"],
+};
+
+export function isLegacyStarterDeck(
+  deck: string[] | undefined,
+  faction: Faction,
+): boolean {
+  const old = LEGACY_STARTER_DECK_BY_FACTION[faction];
+  if (!deck || deck.length !== old.length) return false;
+  const have = new Set(deck);
+  return old.every((id) => have.has(id));
+}
+
 export const STARTER_DECK_BY_FACTION: Record<Faction, string[]> = {
-  life: build(["crossbowman", "tank", "hero_mana", "life_root"]),
-  death: build(["skeleton", "zombie", "hero_mana", "poison"]),
-  water: build(["aquilite", "water_spirit", "hero_mana", "ice_trap"]),
-  hell: build(["fire_lizard", "fire_gopnik", "hero_mana", "strike"]),
-  nature: build(["spider", "elf", "hero_mana", "slow_foe"]),
+  life: build([
+    "crossbowman",
+    "tank",
+    "hero_mana",
+    "life_root",
+    "spearman",
+    "courier",
+    "antidote",
+    "shield",
+  ]),
+  death: build([
+    "skeleton",
+    "zombie",
+    "hero_mana",
+    "poison",
+    "vampire",
+    "undead_strike",
+    "gravedigger",
+    "funeral_priest",
+  ]),
+  water: build([
+    "aquilite",
+    "water_spirit",
+    "hero_mana",
+    "ice_trap",
+    "kelpie",
+    "water_golem",
+    "wave",
+    "manta",
+  ]),
+  hell: build([
+    "fire_lizard",
+    "fire_gopnik",
+    "hero_mana",
+    "strike",
+    "imp",
+    "motardo",
+    "hell_cuffs",
+    "to_attack",
+  ]),
+  nature: build([
+    "spider",
+    "elf",
+    "hero_mana",
+    "slow_foe",
+    "hornet_warrior",
+    "arch_orc",
+    "break_spell",
+    "swamp",
+  ]),
 };
 
 /** Сколько копий каждой карты выдаём в коллекцию при старте (из колоды). */

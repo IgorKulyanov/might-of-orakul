@@ -206,11 +206,15 @@ function loadStore() {
 function saveStore(store) {
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
-    fs.writeFileSync(ORDERS_FILE, JSON.stringify(store, null, 2), "utf8");
+    const tmp = `${ORDERS_FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(store, null, 2), "utf8");
+    fs.renameSync(tmp, ORDERS_FILE);
   } catch (e) {
     console.error("[pay] save orders fail:", e.message);
   }
 }
+
+let fulfillChain = Promise.resolve();
 
 async function ykRequest(method, pathName, body, idempotenceKey) {
   const headers = {
@@ -508,14 +512,17 @@ export function mountPaymentRoutes(app, deps) {
           res.status(400).json({ error: "no payment id" });
           return;
         }
-        // Перепроверяем платёж у ЮKassa (не доверяем телу вебхука слепо)
-        let payment = obj;
-        if (isYookassaConfigured()) {
-          try {
-            payment = await ykRequest("GET", `/payments/${paymentId}`);
-          } catch (e) {
-            console.warn("[pay] webhook fetch fail:", e.message);
-          }
+        if (!isYookassaConfigured()) {
+          res.status(503).json({ error: "payments off" });
+          return;
+        }
+        let payment;
+        try {
+          payment = await ykRequest("GET", `/payments/${paymentId}`);
+        } catch (e) {
+          console.warn("[pay] webhook fetch fail:", e.message);
+          res.status(502).json({ error: "payment lookup fail" });
+          return;
         }
         if (payment.status === "succeeded") {
           const store = loadStore();
@@ -564,6 +571,12 @@ function publicOrder(row) {
 }
 
 async function fulfillOrder(orderId, payment, deps) {
+  const run = fulfillChain.then(() => fulfillOrderLocked(orderId, payment, deps));
+  fulfillChain = run.catch(() => {});
+  return run;
+}
+
+async function fulfillOrderLocked(orderId, payment, deps) {
   const { withDb, persistLiveDb, flushPendingGrants } = deps;
   const store = loadStore();
   const row = store.orders[orderId];
@@ -600,7 +613,7 @@ async function fulfillOrder(orderId, payment, deps) {
   }
 
   const paid = Number(payment?.amount?.value);
-  if (expected != null && Number.isFinite(paid) && Math.abs(paid - expected) > 0.01) {
+  if (expected != null && (!Number.isFinite(paid) || Math.abs(paid - expected) > 0.01)) {
     console.error(
       `[pay] amount mismatch order=${orderId} expected=${expected} got=${paid}`,
     );

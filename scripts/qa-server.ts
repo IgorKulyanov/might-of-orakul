@@ -172,6 +172,20 @@ async function securitySuite(base: string) {
     );
   } else n += 1;
 
+  const unverifiedMe = await req(
+    base,
+    "GET",
+    "/api/me",
+    undefined,
+    String(reg.json.token),
+  );
+  if (unverifiedMe.status !== 403) {
+    fail(
+      "безопасность",
+      `токен до verify → ${unverifiedMe.status} (ждали 403)`,
+    );
+  } else n += 1;
+
   const verify = await req(base, "POST", "/api/verify-email", {
     email,
     code: reg.json.devCode,
@@ -182,6 +196,17 @@ async function securitySuite(base: string) {
   }
   n += 1;
   const token = verify.json.token as string;
+
+  const reverify = await req(base, "POST", "/api/verify-email", {
+    email,
+    code: "000000",
+  });
+  if (reverify.status !== 409 || reverify.json?.token) {
+    fail(
+      "безопасность",
+      `повторный verify без пароля → ${reverify.status} ${reverify.raw}`,
+    );
+  } else n += 1;
 
   const dup = await req(base, "POST", "/api/register", {
     password: "secret99",
