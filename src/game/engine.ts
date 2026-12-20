@@ -759,7 +759,6 @@ function makePlayer(
     oracleSkillUsed: {},
     oracleActiveUsedThisTurn: false,
     resourceSpellUses: {},
-    spentSpellCopies: {},
   };
 }
 
@@ -783,36 +782,6 @@ function resourceSpellExhausted(
 function purgeResourceFromPiles(p: PlayerState, cardId: string): void {
   p.deck = p.deck.filter((id) => id !== cardId);
   p.graveyard = p.graveyard.filter((id) => id !== cardId);
-}
-
-/** Сыгранная / убитая копия больше не крутится в колоду и руку. */
-function markCardSpent(p: PlayerState, cardId: string): void {
-  if (isResourceLimitedSpell(cardId)) return;
-  const cur = Math.max(0, Math.floor(p.spentSpellCopies?.[cardId] ?? 0));
-  p.spentSpellCopies = { ...(p.spentSpellCopies ?? {}), [cardId]: cur + 1 };
-}
-
-function markSpellSpent(p: PlayerState, cardId: string): void {
-  if (getCard(cardId).kind !== "spell") return;
-  markCardSpent(p, cardId);
-}
-
-function recycleGraveyard(p: PlayerState, state?: BattleState): void {
-  const spentLeft = { ...(p.spentSpellCopies ?? {}) };
-  const recycled: string[] = [];
-  const stay: string[] = [];
-  for (const id of p.graveyard) {
-    if (state && resourceSpellExhausted(state, p, id)) continue;
-    const left = spentLeft[id] ?? 0;
-    if (left > 0) {
-      spentLeft[id] = left - 1;
-      stay.push(id);
-      continue;
-    }
-    recycled.push(id);
-  }
-  p.deck = shuffle(recycled);
-  p.graveyard = stay;
 }
 
 function noteResourceSpellPlay(
@@ -998,7 +967,6 @@ function reclaimLingeringSpell(
       ? state[sp.casterSide]
       : boardFallback;
   caster.graveyard.push(sp.cardId);
-  markSpellSpent(caster, sp.cardId);
 }
 
 function pruneLingering(state: BattleState): void {
@@ -1282,14 +1250,16 @@ function tickBloodFrenzy(state: BattleState): void {
 function draw(p: PlayerState, n = 1, state?: BattleState): void {
   for (let i = 0; i < n; i++) {
     if (p.deck.length === 0) {
-      // В колоду возвращаются только несыгранные карты из сброса.
-      // Сыгранные заклинания и убитые существа остаются в грейве.
+      // Грейв → колода. Если пусто — просто нет добора.
       // Буйство крови стартует в end*Turn через shouldStartBloodFrenzy
       // (с учётом руки — короткая стартовая колода не считается «иссякшей»).
       // Тропы: preserveGraveyard — могила для могильщика, не в руку.
       if (p.graveyard.length > 0 && !p.preserveGraveyard) {
-        recycleGraveyard(p, state);
-        if (p.deck.length === 0) continue;
+        const recycled = state
+          ? p.graveyard.filter((id) => !resourceSpellExhausted(state, p, id))
+          : p.graveyard.slice();
+        p.deck = shuffle(recycled);
+        p.graveyard = [];
       } else {
         continue;
       }
@@ -1690,7 +1660,6 @@ function removeIfDead(
   }
   log.unshift(`${getCard(deadCardId).name} уничтожен`);
   owner.graveyard.push(deadCardId);
-  markCardSpent(owner, deadCardId);
   owner.slots[slot] = null;
   if (refund) {
     for (const [f, n] of Object.entries(paid)) {
@@ -3016,7 +2985,6 @@ function applySpellEffects(
           );
         } else {
           foe.graveyard.push(id);
-          markCardSpent(foe, id);
           log.unshift(`${caster.name}: ${getCard(id).name} убран с поля`);
         }
         break;
@@ -3096,7 +3064,6 @@ function applySpellEffects(
           if (hasAbility(u.cardId, "immune_spells", u)) return false;
           if (foe.hand.length >= MAX_HAND_SIZE) {
             foe.graveyard.push(u.cardId);
-            markCardSpent(foe, u.cardId);
           } else {
             foe.hand.push(u.cardId);
           }
@@ -3384,7 +3351,6 @@ function applySpellEffects(
         clearBondsForUnit(state, u.uid);
         if (caster.hand.length >= MAX_HAND_SIZE) {
           caster.graveyard.push(id);
-          markCardSpent(caster, id);
           log.unshift(
             `${caster.name}: предатель — рука полна, ${getCard(id).name} в сброс`,
           );
@@ -3852,7 +3818,6 @@ function clearEchoSpells(state: BattleState): void {
         // Исчерпанный лимит — вон из боя (не тасуем обратно).
         if (!resourceSpellExhausted(state, caster, sp.cardId)) {
           caster.graveyard.push(sp.cardId);
-          markSpellSpent(caster, sp.cardId);
         }
         continue;
       }
@@ -4152,7 +4117,6 @@ export function playCard(
     if (!ok) {
       // карта возвращается в руку? сейчас уже снята — в грейв
       me.graveyard.push(cardId);
-      markSpellSpent(me, cardId);
       next.log = ["Цель не подходит", ...next.log].slice(0, 10);
       return next;
     }
@@ -4167,7 +4131,6 @@ export function playCard(
       ].slice(0, 10);
     }
     noteResourceSpellPlay(next, me, cardId);
-    markSpellSpent(me, cardId);
     if (!linger) {
       // разовое: эхо на рейке; рамп маны — сразу в грейв (см. addSpellEcho)
       addSpellEcho(next, me, foe, cardId, effects);
@@ -7971,7 +7934,6 @@ export function takeAiStep(
       addMana(me.mana, manaSchoolOf(me), 1);
     }
     noteResourceSpellPlay(next, me, id);
-    markSpellSpent(me, id);
     addSpellEcho(next, me, foe, id, effects);
     next.log.unshift(`Соперник: ${card.name}`);
     next.log = next.log.slice(0, 10);
@@ -8127,7 +8089,6 @@ export function takeAiStep(
       );
     }
     noteResourceSpellPlay(next, me, id);
-    markSpellSpent(me, id);
     if (!linger) addSpellEcho(next, me, foe, id, effects);
     next.log = next.log.slice(0, 10);
     checkWinner(next);
@@ -8878,8 +8839,6 @@ export function playMarionette(
   payMana(me.mana, cost);
   consumeOracleWaterDiscount(me, cardId, next.log);
   me.hand.splice(handIndex, 1);
-  markSpellSpent(me, cardId);
-  me.graveyard.push(cardId);
   const dmg = outgoingDamage(foe, puppet.attack);
 
   if (target.kind === "enemy_hero") {
@@ -9000,7 +8959,6 @@ export function playGuardianBond(
   payMana(me.mana, cost);
   consumeOracleWaterDiscount(me, cardId, next.log);
   me.hand.splice(handIndex, 1);
-  markSpellSpent(me, cardId);
   const bond = resolveSpellEffects(
     cardId,
     card.spellEffects ?? [],

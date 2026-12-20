@@ -597,7 +597,7 @@ function shortDeckAndShuffle(fails: QaFail[], ok: string[]): void {
     });
   }
 
-  // Доп. мана: эхо до конца хода, потом в сброс. На ур.1 лимит 1 — обратно в колоду не идёт.
+  // Доп. мана: эхо до конца хода, потом в сброс и снова в колоду (не сжигать).
   let m = createBattle(
     ["skeleton", "zombie", "hero_mana", "poison"],
     ["fire_gopnik", "fire_lizard", "hero_mana", "strike"],
@@ -633,17 +633,20 @@ function shortDeckAndShuffle(fails: QaFail[], ok: string[]): void {
       detail: `рука изменилась на конце хода: ${beforeHand.join()} → ${m.you.hand.join()}`,
     });
   }
-  if (m.you.graveyard.includes("hero_mana")) {
+  if (!m.you.graveyard.includes("hero_mana")) {
     fails.push({
       area: "доп.мана",
-      detail: "после лимита ур.1 hero_mana не должна лежать в сбросе",
+      detail: "после эха hero_mana должна лечь в грейв (не сгорать)",
     });
   }
   m = endEnemyTurn(m);
-  if (m.you.hand.includes("hero_mana") || m.you.deck.includes("hero_mana")) {
+  if (
+    !m.you.hand.includes("hero_mana") &&
+    !m.you.deck.includes("hero_mana")
+  ) {
     fails.push({
       area: "доп.мана",
-      detail: "после лимита ур.1 hero_mana не должна вернуться из сброса",
+      detail: "после круга хода hero_mana должна вернуться из сброса",
     });
   }
 
@@ -654,7 +657,7 @@ function shortDeckAndShuffle(fails: QaFail[], ok: string[]): void {
     )
   ) {
     ok.push(
-      "буйство/ураган/доп.мана: короткий старт ок, рамп ур.1 после лимита не крутится",
+      "буйство/ураган/доп.мана: короткий старт ок, рамп в сброс и снова в колоду",
     );
   }
 }
@@ -1336,77 +1339,6 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
     }
     if (s.enemy.graveyard.includes("poison")) {
       return "яд ушёл в сброс врага";
-    }
-    s.you.deck = [];
-    s.you.hand = [];
-    s = endPlayerTurn(s);
-    s = endEnemyTurn(s);
-    if (s.you.hand.includes("poison") || s.you.deck.includes("poison")) {
-      return "сыгранный яд снова в круге колоды";
-    }
-    return null;
-  });
-
-  assert("played ice_trap does not return to hand", () => {
-    let s = createBattle(
-      ["ice_trap", "aquilite", "water_spirit", "neutral_fighter"],
-      ["tank", "skeleton", "zombie", "hero_mana"],
-      "hero_water",
-      "hero_hell",
-      "QA",
-      5,
-      5,
-    );
-    s.you.mana = { ...s.you.mana, water: 10 };
-    s.enemy.slots[0] = dummy("tank", "t1", 20);
-    s.you.hand = ["ice_trap"];
-    s.you.deck = [];
-    s.you.graveyard = [];
-    s = playCard(s, 0, 0);
-    if (s.you.hand.includes("ice_trap")) return "ловушка осталась в руке";
-    s = endPlayerTurn(s);
-    s = endEnemyTurn(s);
-    if (s.you.hand.includes("ice_trap") || s.you.deck.includes("ice_trap")) {
-      return "сыгранная ловушка снова в руке или колоде";
-    }
-    if (!s.you.graveyard.includes("ice_trap")) {
-      return "ловушка должна лежать в сбросе";
-    }
-    return null;
-  });
-
-  assert("killed creature does not return to hand", () => {
-    let s = boardForCreatures();
-    s.you.hand = ["ice_trap"];
-    s.you.deck = [];
-    s.you.graveyard = [];
-    s.you.mana = { ...s.you.mana, water: 10 };
-    s.enemy.hand = [];
-    s.enemy.deck = [];
-    s.enemy.graveyard = [];
-    s.enemy.slots[0] = dummy("crossbowman", "cb", 1);
-    s.enemy.slots[0]!.health = 1;
-    s = playCard(s, 0, 0);
-    if (s.enemy.slots[0]) return "арбалетчик должен был умереть от ловушки";
-    if (!s.enemy.graveyard.includes("crossbowman")) {
-      return "убитый арбалетчик не в сбросе врага";
-    }
-    if (s.you.hand.includes("crossbowman") || s.enemy.hand.includes("crossbowman")) {
-      return "убитый арбалетчик сразу в руке";
-    }
-    s = endPlayerTurn(s);
-    if (
-      s.enemy.hand.includes("crossbowman") ||
-      s.enemy.deck.includes("crossbowman")
-    ) {
-      return "убитый арбалетчик снова в руке или колоде врага";
-    }
-    if (!s.enemy.graveyard.includes("crossbowman")) {
-      return "убитый арбалетчик должен лежать в сбросе";
-    }
-    s = endEnemyTurn(s);
-    if (s.you.hand.includes("ice_trap") || s.you.deck.includes("ice_trap")) {
-      return "ловушка снова в руке после убийства";
     }
     return null;
   });
