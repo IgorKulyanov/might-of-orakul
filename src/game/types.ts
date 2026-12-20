@@ -480,6 +480,11 @@ export interface PlayerState {
    * Лимит = уровень прокачки карты (1…3).
    */
   resourceSpellUses?: Record<string, number>;
+  /**
+   * Сколько копий карты уже сыграли или потеряли со стола.
+   * Такие копии остаются в сбросе и больше не тасуются в колоду.
+   */
+  spentSpellCopies?: Record<string, number>;
   /** Страж для оракула (uid юнита). */
   heroGuardedByUid?: string;
   /** Доля урона оракула на стража. */
