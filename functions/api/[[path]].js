@@ -26,18 +26,22 @@ export async function onRequest(context) {
       };
       if (bodyBuf) init.body = bodyBuf;
       const res = await fetch(target, init);
+      // POST покупки нельзя повторять вслепую: сервер уже мог списать золото.
+      const safeRetry = raw.method === "GET" || raw.method === "HEAD";
       // Кратковременный 502/504 nginx при рестарте API — ещё раз
-      if (res.status >= 502 && attempt < 2) {
+      if (safeRetry && res.status >= 502 && attempt < 2) {
         await new Promise((r) => setTimeout(r, 350 * (attempt + 1)));
         continue;
       }
       return res;
     } catch (e) {
       lastErr = e;
-      if (attempt < 2) {
+      const safeRetry = raw.method === "GET" || raw.method === "HEAD";
+      if (safeRetry && attempt < 2) {
         await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
         continue;
       }
+      break;
     }
   }
 

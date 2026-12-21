@@ -349,11 +349,12 @@ export function apiShopBuy(
   token: string,
   cardId: string,
   currency: "gold" | "diamonds",
+  clientBuyId: string,
 ) {
   return request<{ user: ApiUser }>("/api/shop/buy", {
     method: "POST",
     token,
-    body: JSON.stringify({ cardId, currency }),
+    body: JSON.stringify({ cardId, currency, clientBuyId }),
     timeoutMs: 20_000,
     retries: 4,
   });

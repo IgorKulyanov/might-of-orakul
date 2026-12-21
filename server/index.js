@@ -1365,6 +1365,9 @@ app.post(
       const cardId = String(req.body?.cardId || "").slice(0, 64);
       const currency =
         req.body?.currency === "diamonds" ? "diamonds" : "gold";
+      const clientBuyId = String(req.body?.clientBuyId || "")
+        .replace(/[^a-zA-Z0-9_-]/g, "")
+        .slice(0, 80);
       if (!cardId) {
         res.status(400).json({ error: "Не указана карта" });
         return;
@@ -1382,6 +1385,15 @@ app.post(
             diamonds: 0,
           };
         }
+        const recent = Array.isArray(user.recentShopBuys)
+          ? user.recentShopBuys
+          : [];
+        if (
+          clientBuyId &&
+          recent.some((row) => row && String(row.id) === clientBuyId)
+        ) {
+          return { user: publicUser(user), replay: true };
+        }
         let buy;
         try {
           buy = applyShopBuy(user.owned, cardId, currency);
@@ -1390,6 +1402,12 @@ app.post(
           return { error: "Покупка не прошла — нажми ещё раз" };
         }
         if (!buy.ok) return { error: buy.error };
+        if (clientBuyId) {
+          user.recentShopBuys = [
+            ...recent.filter((row) => row && row.id),
+            { id: clientBuyId, at: Date.now() },
+          ].slice(-40);
+        }
         try {
           flushPendingGrants(user);
         } catch (err) {

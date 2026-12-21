@@ -32,6 +32,7 @@ import {
 } from "../game/progression";
 import {
   apiCreatePayment,
+  apiMe,
   apiShopBoxes,
   apiShopBuy,
   apiShopUnlock,
@@ -131,6 +132,47 @@ export function Collection({
   useEffect(() => {
     if (forcedTab) setTab(forcedTab);
   }, [forcedTab]);
+
+  const applyShopOwned = (userOwned: OwnedState, before: OwnedState): OwnedState => ({
+    ...before,
+    ...userOwned,
+    cardShards: userOwned.cardShards ?? before.cardShards,
+    cardUpgrades: userOwned.cardUpgrades ?? before.cardUpgrades,
+    decks: userOwned.decks ?? before.decks,
+    activeDeckId: userOwned.activeDeckId ?? before.activeDeckId,
+    homeFaction: before.homeFaction ?? userOwned.homeFaction,
+  });
+
+  const pullShopOwned = async (before: OwnedState): Promise<OwnedState | null> => {
+    if (!authToken) return null;
+    const { user } = await apiMe(authToken, { timeoutMs: 8000, retries: 2 });
+    if (!user.owned) return null;
+    const next = applyShopOwned(user.owned, before);
+    if (onApplyServerOwned) onApplyServerOwned(next);
+    else {
+      saveOwned(next);
+      onChange(next);
+    }
+    return next;
+  };
+
+  // Витрина должна показывать серверные осколки, а не вчерашний экран.
+  useEffect(() => {
+    if (!authToken) return;
+    let dead = false;
+    void pullShopOwned(owned)
+      .then(() => {
+        if (dead) return;
+      })
+      .catch(() => {
+        /* магазин остаётся на текущем сейве */
+      });
+    return () => {
+      dead = true;
+    };
+    // Только вход в магазин: owned специально не в зависимостях.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authToken]);
   const diaBalance = owned.diamonds ?? 0;
   const [exchangeAmt, setExchangeAmt] = useState(1);
 
@@ -446,20 +488,28 @@ export function Collection({
         flashAfter(next);
         return;
       }
-      const { user } = await apiShopBuy(authToken, cardId, currency);
+      const clientBuyId = `buy-${Date.now().toString(36)}-${Math.random()
+        .toString(36)
+        .slice(2, 10)}`;
+      const { user } = await apiShopBuy(
+        authToken,
+        cardId,
+        currency,
+        clientBuyId,
+      );
       if (!user.owned) {
+        const synced = await pullShopOwned(before);
+        if (synced && getCardShards(synced, cardId) > getCardShards(before, cardId)) {
+          trackShopBuyForDailies(1);
+          trackLifetimeShopBuy(1);
+          syncLifetimeFromOwned(synced);
+          flashAfter(synced);
+          return;
+        }
         alert("Сервер не вернул сейв после покупки");
         return;
       }
-      const next: OwnedState = {
-        ...before,
-        ...user.owned,
-        cardShards: user.owned.cardShards ?? before.cardShards,
-        cardUpgrades: user.owned.cardUpgrades ?? before.cardUpgrades,
-        decks: user.owned.decks ?? before.decks,
-        activeDeckId: user.owned.activeDeckId ?? before.activeDeckId,
-        homeFaction: before.homeFaction ?? user.owned.homeFaction,
-      };
+      const next = applyShopOwned(user.owned, before);
       // Сервер уже записал покупку — PUT /api/me тут только создаёт очередь и таймауты.
       if (onApplyServerOwned) onApplyServerOwned(next);
       else {
@@ -472,6 +522,21 @@ export function Collection({
       flashAfter(next);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Покупка не прошла";
+      try {
+        const synced = await pullShopOwned(before);
+        if (
+          synced &&
+          getCardShards(synced, cardId) > getCardShards(before, cardId)
+        ) {
+          trackShopBuyForDailies(1);
+          trackLifetimeShopBuy(1);
+          syncLifetimeFromOwned(synced);
+          flashAfter(synced);
+          return;
+        }
+      } catch {
+        /* сервер тоже молчит — покажем исходную ошибку */
+      }
       alert(msg);
       say(msg);
     } finally {
