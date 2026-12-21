@@ -757,6 +757,55 @@ export function applyShardUnlockCard(owned, cardId) {
 }
 
 /**
+ * Прокачать карту в оракуле за осколки (L1→L2 / L2→L3).
+ * Мутирует owned. Списание осколков только здесь — PUT /api/me их не трогает.
+ */
+export function applyShardUpgradeCard(owned, cardId) {
+  if (!owned || typeof owned !== "object") {
+    return { ok: false, error: "Нет сейва" };
+  }
+  const id = String(cardId || "");
+  const card = getShopCard(id);
+  if (!card) return { ok: false, error: "Нет такой карты" };
+  const col =
+    owned.collection && typeof owned.collection === "object"
+      ? owned.collection
+      : {};
+  if ((Math.floor(Number(col[id])) || 0) <= 0) {
+    return { ok: false, error: "Сначала открой карту в оракуле" };
+  }
+  const upgrades =
+    owned.cardUpgrades && typeof owned.cardUpgrades === "object"
+      ? { ...owned.cardUpgrades }
+      : {};
+  const lv = Math.min(
+    3,
+    Math.max(1, Math.floor(Number(upgrades[id])) || 1),
+  );
+  if (lv >= 3) {
+    return { ok: false, error: `«${card.name}» уже максимальный уровень` };
+  }
+  const need =
+    lv <= 1
+      ? Math.max(1, Math.floor(Number(card.needTo2)) || 1)
+      : Math.max(1, Math.floor(Number(card.needTo3)) || 1);
+  const shards =
+    owned.cardShards && typeof owned.cardShards === "object"
+      ? { ...owned.cardShards }
+      : {};
+  const have = Math.floor(Number(shards[id])) || 0;
+  if (have < need) {
+    return { ok: false, error: `Нужно ${need} осколков (есть ${have})` };
+  }
+  shards[id] = have - need;
+  if (shards[id] <= 0) delete shards[id];
+  upgrades[id] = lv + 1;
+  owned.cardShards = shards;
+  owned.cardUpgrades = upgrades;
+  return { ok: true, level: lv + 1 };
+}
+
+/**
  * Покупка эпического облика. Мутирует owned.
  */
 export function applyHeroBuy(owned, heroId, currency) {

@@ -44,6 +44,7 @@ import {
   applyHeroBuy,
   applyShopBuy,
   applyShardUnlockCard,
+  applyShardUpgradeCard,
 } from "./shopCatalog.js";
 import { maybeAutoSnapshot } from "./ownedSnapshots.js";
 import {
@@ -1245,12 +1246,15 @@ app.put(
             if (wipeId > 0 && prevBlank && incLevel > 1 && !legitGraduate) {
               incoming = { ...incoming, level: 1, xp: 0 };
             }
-            // Тратить алмазы через сейв можно только от суммы, которую клиент
-            // видел с сервера. Иначе это старая вкладка/кэш — откат покупок/доната.
+            // Валюту через сейв меняет только свежая вкладка, которая видела
+            // текущий кошелёк сервера. Иначе shop/buy откатывается старым PUT.
             const baseDia = Math.floor(Number(body.ownedBase?.diamonds));
+            const baseGold = Math.floor(Number(body.ownedBase?.gold));
             const prevDia = Math.max(0, Math.floor(Number(prev?.diamonds) || 0));
+            const prevGold = Math.max(0, Math.floor(Number(prev?.gold) || 0));
             user.owned = sanitizeOwned(incoming, user.owned, {
               allowDiamondDrop: Number.isFinite(baseDia) && baseDia === prevDia,
+              allowGoldMutate: Number.isFinite(baseGold) && baseGold === prevGold,
             });
             if (user.owned?.heroId) {
               const h = sanitizeHeroId(user.owned.heroId);
@@ -1392,7 +1396,24 @@ app.post(
           clientBuyId &&
           recent.some((row) => row && String(row.id) === clientBuyId)
         ) {
-          return { user: publicUser(user), replay: true };
+          const prevBuy = recent.find(
+            (row) => row && String(row.id) === clientBuyId,
+          );
+          const shardsNow = Math.floor(
+            Number(user.owned?.cardShards?.[cardId]) || 0,
+          );
+          return {
+            user: publicUser(user),
+            replay: true,
+            bought: {
+              cardId,
+              shards: shardsNow,
+              shardsAdded: 0,
+              gold: Math.floor(Number(user.owned?.gold) || 0),
+              diamonds: Math.floor(Number(user.owned?.diamonds) || 0),
+              replayOf: prevBuy?.at ?? null,
+            },
+          };
         }
         let buy;
         try {
@@ -1405,7 +1426,12 @@ app.post(
         if (clientBuyId) {
           user.recentShopBuys = [
             ...recent.filter((row) => row && row.id),
-            { id: clientBuyId, at: Date.now() },
+            {
+              id: clientBuyId,
+              cardId,
+              at: Date.now(),
+              shards: Math.floor(Number(user.owned?.cardShards?.[cardId]) || 0),
+            },
           ].slice(-40);
         }
         try {
@@ -1414,7 +1440,19 @@ app.post(
           console.error("[shop/buy] flush fail", err);
         }
         persistLiveDb();
-        return { user: publicUser(user) };
+        const shardsNow = Math.floor(
+          Number(user.owned?.cardShards?.[cardId]) || 0,
+        );
+        return {
+          user: publicUser(user),
+          bought: {
+            cardId,
+            shards: shardsNow,
+            shardsAdded: buy.shardsAdded ?? 1,
+            gold: Math.floor(Number(user.owned?.gold) || 0),
+            diamonds: Math.floor(Number(user.owned?.diamonds) || 0),
+          },
+        };
       });
       if (!result) {
         res.status(401).json({ error: "Нужен вход" });
@@ -1475,6 +1513,51 @@ app.post(
     } catch (e) {
       console.error(e);
       res.status(500).json({ error: "Ошибка открытия карты" });
+    }
+  },
+);
+
+/** Прокачать карту в оракуле за осколки (кнопка ур.2/3). */
+app.post(
+  "/api/shop/upgrade",
+  auth,
+  rateLimitMiddleware({
+    name: "shop-upgrade",
+    maxN: 40,
+    windowMs: 60_000,
+    keyFn: (req) => `shop-upgrade:${req.user?.id || clientIp(req)}`,
+  }),
+  async (req, res) => {
+    try {
+      const cardId = String(req.body?.cardId || "").slice(0, 64);
+      if (!cardId) {
+        res.status(400).json({ error: "Не указана карта" });
+        return;
+      }
+      const result = await withDb((db) => {
+        const user = db.users.find((u) => u.id === req.user.id);
+        if (!user) return null;
+        if (!user.owned || typeof user.owned !== "object") {
+          return { error: "Нет сейва" };
+        }
+        const up = applyShardUpgradeCard(user.owned, cardId);
+        if (!up.ok) return { error: up.error };
+        flushPendingGrants(user);
+        persistLiveDb();
+        return { user: publicUser(user), level: up.level };
+      });
+      if (!result) {
+        res.status(401).json({ error: "Нужен вход" });
+        return;
+      }
+      if (result.error) {
+        res.status(400).json({ error: result.error });
+        return;
+      }
+      res.json(result);
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ error: "Ошибка прокачки карты" });
     }
   },
 );

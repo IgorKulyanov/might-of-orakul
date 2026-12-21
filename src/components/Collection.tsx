@@ -36,6 +36,7 @@ import {
   apiShopBoxes,
   apiShopBuy,
   apiShopUnlock,
+  apiShopUpgrade,
   type ShopBoxDto,
 } from "../game/api";
 import { trackShopBuyForDailies } from "../game/dailies";
@@ -398,22 +399,52 @@ export function Collection({
   };
 
   const upgrade = (id: string) => {
-    const res = tryUpgradeCard(shopOwned, id);
-    if (!res.ok) {
-      say(res.reason ?? "Нельзя улучшить");
-      return;
-    }
-    shopEpoch.current += 1;
-    showShopOwned(res.owned);
-    onChange(res.owned);
-    const cardName = CARDS.find((c) => c.id === id)?.name ?? id;
-    const lv = getCardUpgradeLevel(res.owned, id);
-    showUnlockReveal(id, cardName, lv <= 1 ? 2 : lv);
-    say(
-      lv >= 3
-        ? `«${cardName}» — максимум, ур.3!`
-        : `«${cardName}» прокачана до ур.${lv}`,
-    );
+    void (async () => {
+      if (shopBusy.current || unlockBusy.current) {
+        say("Подожди — идёт другая операция");
+        return;
+      }
+      const cardName = CARDS.find((c) => c.id === id)?.name ?? id;
+      if (authToken) {
+        armShopBusy();
+        try {
+          const { user } = await apiShopUpgrade(authToken, id);
+          if (!user.owned) {
+            say("Сервер не вернул сейв");
+            return;
+          }
+          const next = applyShopOwned(user.owned, shopOwnedRef.current);
+          commitShopOwned(next);
+          const lv = getCardUpgradeLevel(next, id);
+          showUnlockReveal(id, cardName, lv <= 1 ? 2 : lv);
+          say(
+            lv >= 3
+              ? `«${cardName}» — максимум, ур.3!`
+              : `«${cardName}» прокачана до ур.${lv}`,
+          );
+        } catch (e) {
+          say(e instanceof Error ? e.message : "Нельзя улучшить");
+        } finally {
+          clearShopBusy();
+        }
+        return;
+      }
+      const res = tryUpgradeCard(shopOwnedRef.current, id);
+      if (!res.ok) {
+        say(res.reason ?? "Нельзя улучшить");
+        return;
+      }
+      shopEpoch.current += 1;
+      showShopOwned(res.owned);
+      onChange(res.owned);
+      const lv = getCardUpgradeLevel(res.owned, id);
+      showUnlockReveal(id, cardName, lv <= 1 ? 2 : lv);
+      say(
+        lv >= 3
+          ? `«${cardName}» — максимум, ур.3!`
+          : `«${cardName}» прокачана до ур.${lv}`,
+      );
+    })();
   };
 
   const shopBusy = useRef(false);
@@ -436,12 +467,14 @@ export function Collection({
     if (shopBusyTimer.current != null) {
       window.clearTimeout(shopBusyTimer.current);
     }
-    // Замок снимает только конец запроса. Иначе второй клик покупает ещё раз,
-    // а поздний ответ откатывает счётчик любой карты.
+    // Жёсткий предохранитель: сеть без abort не должна навсегда глушить витрину.
     shopBusyTimer.current = window.setTimeout(() => {
       shopBusyTimer.current = null;
-      if (shopBusy.current) say("Покупка ещё идёт — жди ответ сервера");
-    }, 20_000);
+      if (!shopBusy.current) return;
+      shopBusy.current = false;
+      shopHold.current = false;
+      say("Сеть зависла — нажми покупку ещё раз");
+    }, 35_000);
   };
 
   /** Золото / алмазы: ровно 1 осколок за клик. В оракул — только после порога ур.1. */
@@ -486,17 +519,37 @@ export function Collection({
       }
     }
     armShopBusy();
-    const localBuy = () =>
-      withDiamonds
-        ? buyShardsWithDiamonds(shopOwnedRef.current, id)
-        : buyShardsWithGold(shopOwnedRef.current, id);
-    void commitBuy(id, currency, localBuy, shardN);
+    void commitBuy(id, currency, withDiamonds, shardN);
+  };
+
+  /** Только для экрана: без saveOwned/PUT. */
+  const previewShardBuy = (
+    bag: OwnedState,
+    cardId: string,
+    withDiamonds: boolean,
+  ): OwnedState | null => {
+    const card = CARDS.find((c) => c.id === cardId);
+    if (!card || !canBuyShardsForCard(bag, cardId)) return null;
+    if (withDiamonds) {
+      const price = card.priceDiamonds ?? 0;
+      const dia = bag.diamonds ?? 0;
+      if (!price || dia < price) return null;
+      const shards = { ...(bag.cardShards ?? {}) };
+      shards[cardId] = (shards[cardId] ?? 0) + shardsPerShopBuy(cardId);
+      return { ...bag, diamonds: dia - price, cardShards: shards };
+    }
+    const price = card.priceGold ?? 0;
+    const gold = bag.gold ?? 0;
+    if (gold < price) return null;
+    const shards = { ...(bag.cardShards ?? {}) };
+    shards[cardId] = (shards[cardId] ?? 0) + shardsPerShopBuy(cardId);
+    return { ...bag, gold: gold - price, cardShards: shards };
   };
 
   const commitBuy = async (
     cardId: string,
     currency: "gold" | "diamonds",
-    localBuy: () => OwnedState,
+    withDiamonds: boolean,
     shardN: number,
   ) => {
     const cardName =
@@ -516,13 +569,30 @@ export function Collection({
         say(`«${cardName}» +${shardN} осколок · ${have}/${need} до оракула`);
         return;
       }
+      const lv = getCardUpgradeLevel(next, cardId);
+      const need = shardsNeededForNext(cardId, lv);
+      const have = getCardShards(next, cardId);
+      if (need != null) {
+        say(`«${cardName}» +${shardN} осколок · ${have}/${need} до ур.${lv + 1}`);
+        return;
+      }
       say(`«${cardName}» +${shardN} осколок`);
+    };
+    const markBought = (next: OwnedState) => {
+      commitShopOwned(next);
+      trackShopBuyForDailies(1);
+      trackLifetimeShopBuy(1);
+      syncLifetimeFromOwned(next);
+      flashAfter(next);
     };
     try {
       // Офлайн: только локально. Онлайн: только API — иначе PUT сейва + POST покупки
       // начисляют осколок дважды за один клик.
       if (!authToken) {
-        const next = localBuy();
+        const next = withDiamonds
+          ? buyShardsWithDiamonds(before, cardId)
+          : buyShardsWithGold(before, cardId);
+        showShopOwned(next);
         onChange(next);
         trackShopBuyForDailies(1);
         trackLifetimeShopBuy(1);
@@ -530,50 +600,65 @@ export function Collection({
         flashAfter(next);
         return;
       }
+      // Сразу рисуем +1 без записи в localStorage: иначе откат врёт сейв.
+      const optimistic = previewShardBuy(before, cardId, withDiamonds);
+      if (optimistic) showShopOwned(optimistic);
       const clientBuyId = `buy-${Date.now().toString(36)}-${Math.random()
         .toString(36)
         .slice(2, 10)}`;
-      const { user } = await apiShopBuy(
+      const res = await apiShopBuy(
         authToken,
         cardId,
         currency,
         clientBuyId,
       );
-      if (!user.owned) {
-        const synced = await pullShopOwned();
-        if (synced && getCardShards(synced, cardId) > getCardShards(before, cardId)) {
-          trackShopBuyForDailies(1);
-          trackLifetimeShopBuy(1);
-          syncLifetimeFromOwned(synced);
-          flashAfter(synced);
-          return;
-        }
-        alert("Сервер не вернул сейв после покупки");
-        return;
-      }
-      const next = applyShopOwned(user.owned, before);
-      // Сервер обязан прибавить осколок этой карты. Иначе витрина врёт.
-      if (getCardShards(next, cardId) <= getCardShards(before, cardId)) {
+      if (!res.user?.owned) {
         const synced = await pullShopOwned();
         if (
           synced &&
           getCardShards(synced, cardId) > getCardShards(before, cardId)
         ) {
-          trackShopBuyForDailies(1);
-          trackLifetimeShopBuy(1);
-          syncLifetimeFromOwned(synced);
-          flashAfter(synced);
+          markBought(synced);
           return;
         }
+        showShopOwned(before);
+        alert("Сервер не вернул сейв после покупки");
+        return;
+      }
+      let next = applyShopOwned(res.user.owned, before);
+      if (res.bought && typeof res.bought.shards === "number") {
+        next = {
+          ...next,
+          cardShards: {
+            ...(next.cardShards ?? {}),
+            [cardId]: Math.max(0, Math.floor(res.bought.shards)),
+          },
+          gold:
+            typeof res.bought.gold === "number" ? res.bought.gold : next.gold,
+          diamonds:
+            typeof res.bought.diamonds === "number"
+              ? res.bought.diamonds
+              : next.diamonds,
+        };
+      }
+      // Повтор того же клика (replay) тоже успех: сервер уже записал покупку.
+      if (
+        !res.replay &&
+        getCardShards(next, cardId) < getCardShards(before, cardId) + 1
+      ) {
+        const synced = await pullShopOwned();
+        if (
+          synced &&
+          getCardShards(synced, cardId) > getCardShards(before, cardId)
+        ) {
+          markBought(synced);
+          return;
+        }
+        showShopOwned(before);
         alert("Сервер не записал осколок — нажми ещё раз");
         return;
       }
-      // Сервер уже записал покупку — PUT /api/me тут только создаёт очередь и таймауты.
-      commitShopOwned(next);
-      trackShopBuyForDailies(1);
-      trackLifetimeShopBuy(1);
-      syncLifetimeFromOwned(next);
-      flashAfter(next);
+      markBought(next);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Покупка не прошла";
       try {
@@ -582,14 +667,12 @@ export function Collection({
           synced &&
           getCardShards(synced, cardId) > getCardShards(before, cardId)
         ) {
-          trackShopBuyForDailies(1);
-          trackLifetimeShopBuy(1);
-          syncLifetimeFromOwned(synced);
-          flashAfter(synced);
+          markBought(synced);
           return;
         }
+        showShopOwned(before);
       } catch {
-        /* сервер тоже молчит — покажем исходную ошибку */
+        showShopOwned(before);
       }
       alert(msg);
       say(msg);

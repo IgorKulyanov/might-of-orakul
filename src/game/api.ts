@@ -115,17 +115,40 @@ function sleep(ms: number) {
 }
 
 /**
- * Алмазы из последнего ответа сервера в ЭТОЙ вкладке (не localStorage —
- * он общий у вкладок). По ним сервер отличает старую вкладку от свежей.
+ * Кошелёк из последнего ответа сервера в ЭТОЙ вкладке (не localStorage —
+ * он общий у вкладок). По ним сервер отличает старую вкладку от свежей:
+ * иначе PUT после shop/buy возвращает золото/алмазы и витрина врёт.
  */
 let lastServerDiamonds: number | null = null;
+let lastServerGold: number | null = null;
 
 function rememberServerOwned(path: string, data: unknown): void {
   if (path.startsWith("/api/admin/")) return;
-  const user = (data as { user?: { owned?: { diamonds?: unknown } | null } })
-    ?.user;
+  const user = (
+    data as {
+      user?: { owned?: { diamonds?: unknown; gold?: unknown } | null };
+    }
+  )?.user;
   if (!user || typeof user !== "object" || !("owned" in user)) return;
-  lastServerDiamonds = Math.max(0, Math.floor(Number(user.owned?.diamonds) || 0));
+  lastServerDiamonds = Math.max(
+    0,
+    Math.floor(Number(user.owned?.diamonds) || 0),
+  );
+  lastServerGold = Math.max(0, Math.floor(Number(user.owned?.gold) || 0));
+}
+
+function abortAfter(ms: number): AbortSignal | undefined {
+  if (typeof AbortSignal !== "undefined") {
+    if (typeof AbortSignal.timeout === "function") {
+      return AbortSignal.timeout(ms);
+    }
+    if (typeof AbortController !== "undefined") {
+      const ac = new AbortController();
+      globalThis.setTimeout(() => ac.abort(), ms);
+      return ac.signal;
+    }
+  }
+  return undefined;
 }
 
 function isTransientNetworkError(e: unknown): boolean {
@@ -192,11 +215,7 @@ export async function request<T>(
   for (let attempt = 0; attempt < attempts; attempt++) {
     const base = bases[Math.min(attempt, bases.length - 1)] ?? "";
     try {
-      const timed =
-        typeof AbortSignal !== "undefined" &&
-        typeof AbortSignal.timeout === "function"
-          ? AbortSignal.timeout(timeoutMs)
-          : undefined;
+      const timed = abortAfter(timeoutMs);
       const res = await fetch(`${base}${path}`, {
         ...init,
         signal: init.signal ?? timed,
@@ -331,9 +350,12 @@ export function apiUpdateMe(
   },
   opts?: { timeoutMs?: number; retries?: number },
 ) {
+  const ownedBase: { diamonds?: number; gold?: number } = {};
+  if (lastServerDiamonds != null) ownedBase.diamonds = lastServerDiamonds;
+  if (lastServerGold != null) ownedBase.gold = lastServerGold;
   const payload =
-    body.owned && lastServerDiamonds != null
-      ? { ...body, ownedBase: { diamonds: lastServerDiamonds } }
+    body.owned && Object.keys(ownedBase).length > 0
+      ? { ...body, ownedBase }
       : body;
   return request<{ user: ApiUser }>("/api/me", {
     method: "PUT",
@@ -344,6 +366,18 @@ export function apiUpdateMe(
   });
 }
 
+export type ShopBuyResult = {
+  user: ApiUser;
+  replay?: boolean;
+  bought?: {
+    cardId: string;
+    shards: number;
+    shardsAdded: number;
+    gold: number;
+    diamonds: number;
+  };
+};
+
 /** Серверная покупка карты (списание валюты на API). */
 export function apiShopBuy(
   token: string,
@@ -351,11 +385,11 @@ export function apiShopBuy(
   currency: "gold" | "diamonds",
   clientBuyId: string,
 ) {
-  return request<{ user: ApiUser }>("/api/shop/buy", {
+  return request<ShopBuyResult>("/api/shop/buy", {
     method: "POST",
     token,
     body: JSON.stringify({ cardId, currency, clientBuyId }),
-    timeoutMs: 20_000,
+    timeoutMs: 12_000,
     // Повтор той же покупки безопасен: сервер узнаёт clientBuyId и не списывает второй раз.
     retries: 3,
   });
@@ -367,8 +401,19 @@ export function apiShopUnlock(token: string, cardId: string) {
     method: "POST",
     token,
     body: JSON.stringify({ cardId }),
-    timeoutMs: 20_000,
-    retries: 4,
+    timeoutMs: 12_000,
+    retries: 3,
+  });
+}
+
+/** Прокачать карту в оракуле за осколки (ур.2/3). */
+export function apiShopUpgrade(token: string, cardId: string) {
+  return request<{ user: ApiUser; level?: number }>("/api/shop/upgrade", {
+    method: "POST",
+    token,
+    body: JSON.stringify({ cardId }),
+    timeoutMs: 12_000,
+    retries: 3,
   });
 }
 

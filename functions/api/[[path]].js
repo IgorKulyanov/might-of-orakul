@@ -16,12 +16,17 @@ export async function onRequest(context) {
       ? await raw.arrayBuffer()
       : null;
 
+  // Не пробрасываем Host pages.dev на VPS — иначе nginx/API путают маршрут.
+  const headers = new Headers(raw.headers);
+  headers.delete("host");
+  headers.set("host", new URL(ORIGIN).host);
+
   let lastErr = null;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const init = {
         method: raw.method,
-        headers: raw.headers,
+        headers,
         redirect: raw.redirect,
       };
       if (bodyBuf) init.body = bodyBuf;

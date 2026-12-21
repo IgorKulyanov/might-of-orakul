@@ -203,10 +203,13 @@ function sanitizeCardRentals(base, next) {
  * Урезать owned: потолки валюты/уровня, колоды только строками-id.
  * opts.allowDiamondDrop=false — клиент не видел текущих алмазов сервера
  * (старая вкладка/кэш): списать алмазы ему нельзя.
+ * opts.allowGoldMutate=false — то же для золота: старый сейв не откатывает
+ * покупку осколков и не возвращает списанное золото.
  */
 export function sanitizeOwned(raw, prev, opts = {}) {
   if (!isPlainObj(raw)) return prev ?? null;
   const allowDiamondDrop = opts.allowDiamondDrop !== false;
+  const allowGoldMutate = opts.allowGoldMutate !== false;
   const base = isPlainObj(prev) ? { ...prev } : {};
   const next = { ...base, ...raw };
   // Битый тип поля (строка/массив вместо карты) не должен обнулять прогресс.
@@ -227,22 +230,25 @@ export function sanitizeOwned(raw, prev, opts = {}) {
   // Алмазы с ЮKassa/админки приходят через pendingGrants ПОСЛЕ sanitizeOwned.
   const prevGold = Number(base.gold) || 0;
   const prevDia = Number(base.diamonds) || 0;
-  // Обмен 💎→🪙 и награды боя — до ~5–10к за сейв; 15к с запасом.
-  if (next.gold > prevGold + 15_000) next.gold = prevGold + 15_000;
+  if (!allowGoldMutate) {
+    // Старая вкладка после shop/buy иначе возвращает золото и путает витрину.
+    next.gold = prevGold;
+  } else {
+    // Обмен 💎→🪙 и награды боя — до ~5–10к за сейв; 15к с запасом.
+    if (next.gold > prevGold + 15_000) next.gold = prevGold + 15_000;
+    // Золото через PUT нельзя СНИЖАТЬ. Списание — только shop/buy|buy-hero.
+    if (next.gold < prevGold) {
+      console.warn(
+        "[orakul] blocked gold drop via PUT owned",
+        prevGold,
+        "→",
+        next.gold,
+      );
+      next.gold = prevGold;
+    }
+  }
   // Дейлики/арена/апы — единицы алмазов. +40/сейв режет «телепорт пакета» с клиента.
   if (next.diamonds > prevDia + 40) next.diamonds = prevDia + 40;
-
-  // Золото через PUT /api/me нельзя СНИЖАТЬ. Списание — только shop/buy|buy-hero.
-  // Иначе багнутый клиент (миграция кошелька / старый кэш) заливает обрезок всем.
-  if (next.gold < prevGold) {
-    console.warn(
-      "[orakul] blocked gold drop via PUT owned",
-      prevGold,
-      "→",
-      next.gold,
-    );
-    next.gold = prevGold;
-  }
   if (!allowDiamondDrop && next.diamonds < prevDia) {
     console.warn(
       "[orakul] blocked stale diamonds drop via PUT owned",
