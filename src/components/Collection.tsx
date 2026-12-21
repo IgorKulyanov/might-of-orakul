@@ -35,6 +35,7 @@ import {
   apiMe,
   apiShopBoxes,
   apiShopBuy,
+  apiShopExchange,
   apiShopUnlock,
   apiShopUpgrade,
   type ShopBoxDto,
@@ -1392,12 +1393,35 @@ export function Collection({
               className="primary large exchange-confirm"
               disabled={diaBalance < 1 || exchangeAmt > diaBalance}
               onClick={() => {
+                if (diaBalance < exchangeAmt) {
+                  say(`Нужно ${diamondText(exchangeAmt)}`);
+                  return;
+                }
+                const gained = goldForDiamonds(exchangeAmt);
+                if (authToken) {
+                  void apiShopExchange(authToken, exchangeAmt)
+                    .then(({ user, goldGain }) => {
+                      if (!user.owned) {
+                        say("Сервер не вернул сейв");
+                        return;
+                      }
+                      const next = applyShopOwned(user.owned, shopOwnedRef.current);
+                      commitShopOwned(next);
+                      say(
+                        `Обмен: −${diamondText(exchangeAmt)} → +${goldText(goldGain ?? gained)}`,
+                      );
+                      setExchangeAmt(1);
+                    })
+                    .catch((e) => {
+                      say(e instanceof Error ? e.message : "Обмен не прошёл");
+                    });
+                  return;
+                }
                 const next = exchangeDiamondsAmount(owned, exchangeAmt);
                 if (next === owned) {
                   say(`Нужно ${diamondText(exchangeAmt)}`);
                   return;
                 }
-                const gained = goldForDiamonds(exchangeAmt);
                 onChange(next);
                 say(`Обмен: −${diamondText(exchangeAmt)} → +${goldText(gained)}`);
                 setExchangeAmt(1);

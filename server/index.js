@@ -46,6 +46,11 @@ import {
   applyShardUnlockCard,
   applyShardUpgradeCard,
 } from "./shopCatalog.js";
+import {
+  applyBattleReward,
+  applyClaimReward,
+  applyDiamondExchange,
+} from "./battleRewards.js";
 import { maybeAutoSnapshot } from "./ownedSnapshots.js";
 import {
   telegramAuthConfigured,
@@ -1246,16 +1251,8 @@ app.put(
             if (wipeId > 0 && prevBlank && incLevel > 1 && !legitGraduate) {
               incoming = { ...incoming, level: 1, xp: 0 };
             }
-            // Валюту через сейв меняет только свежая вкладка, которая видела
-            // текущий кошелёк сервера. Иначе shop/buy откатывается старым PUT.
-            const baseDia = Math.floor(Number(body.ownedBase?.diamonds));
-            const baseGold = Math.floor(Number(body.ownedBase?.gold));
-            const prevDia = Math.max(0, Math.floor(Number(prev?.diamonds) || 0));
-            const prevGold = Math.max(0, Math.floor(Number(prev?.gold) || 0));
-            user.owned = sanitizeOwned(incoming, user.owned, {
-              allowDiamondDrop: Number.isFinite(baseDia) && baseDia === prevDia,
-              allowGoldMutate: Number.isFinite(baseGold) && baseGold === prevGold,
-            });
+            // Валюта в sanitizeOwned заморожена: только shop/rewards/pendingGrants.
+            user.owned = sanitizeOwned(incoming, user.owned);
             if (user.owned?.heroId) {
               const h = sanitizeHeroId(user.owned.heroId);
               if (h) user.heroId = h;
@@ -1558,6 +1555,188 @@ app.post(
     } catch (e) {
       console.error(e);
       res.status(500).json({ error: "Ошибка прокачки карты" });
+    }
+  },
+);
+
+/** Награда боя: XP/золото/алмазы/осколки только здесь. */
+app.post(
+  "/api/rewards/battle",
+  auth,
+  rateLimitMiddleware({
+    name: "rewards-battle",
+    maxN: 60,
+    windowMs: 60_000,
+    keyFn: (req) => `reward-battle:${req.user?.id || clientIp(req)}`,
+  }),
+  async (req, res) => {
+    try {
+      const clientRewardId = String(req.body?.clientRewardId || "")
+        .replace(/[^a-zA-Z0-9_-]/g, "")
+        .slice(0, 80);
+      const won = Boolean(req.body?.won);
+      const mode = String(req.body?.mode || "bot").slice(0, 16);
+      const xpOnly = Boolean(req.body?.xpOnly);
+      const bonusGold = Math.floor(Number(req.body?.bonusGold) || 0);
+      const bonusDiamonds = Math.floor(Number(req.body?.bonusDiamonds) || 0);
+      const shardGains = Array.isArray(req.body?.shardGains)
+        ? req.body.shardGains
+        : [];
+      const result = await withDb((db) => {
+        const user = db.users.find((u) => u.id === req.user.id);
+        if (!user) return null;
+        if (!user.owned || typeof user.owned !== "object") {
+          return { error: "Нет сейва" };
+        }
+        const recent = Array.isArray(user.recentRewardIds)
+          ? user.recentRewardIds
+          : [];
+        if (
+          clientRewardId &&
+          recent.some((row) => row && String(row.id) === clientRewardId)
+        ) {
+          return { user: publicUser(user), replay: true };
+        }
+        const reward = applyBattleReward(user.owned, {
+          won,
+          mode,
+          xpOnly,
+          bonusGold,
+          bonusDiamonds,
+          shardGains,
+          heroId: user.heroId || user.owned.heroId,
+        });
+        if (!reward.ok) return { error: reward.error };
+        if (clientRewardId) {
+          user.recentRewardIds = [
+            ...recent.filter((row) => row && row.id),
+            { id: clientRewardId, at: Date.now(), kind: "battle" },
+          ].slice(-60);
+        }
+        flushPendingGrants(user);
+        persistLiveDb();
+        return { user: publicUser(user), reward: reward.summary };
+      });
+      if (!result) {
+        res.status(401).json({ error: "Нужен вход" });
+        return;
+      }
+      if (result.error) {
+        res.status(400).json({ error: result.error });
+        return;
+      }
+      res.json(result);
+    } catch (e) {
+      console.error("[rewards/battle]", e);
+      res.status(500).json({ error: "Награда боя не записалась" });
+    }
+  },
+);
+
+/** Обмен алмазов на золото. */
+app.post(
+  "/api/shop/exchange",
+  auth,
+  rateLimitMiddleware({
+    name: "shop-exchange",
+    maxN: 40,
+    windowMs: 60_000,
+    keyFn: (req) => `shop-exchange:${req.user?.id || clientIp(req)}`,
+  }),
+  async (req, res) => {
+    try {
+      const amount = Math.floor(Number(req.body?.amount) || 0);
+      const result = await withDb((db) => {
+        const user = db.users.find((u) => u.id === req.user.id);
+        if (!user) return null;
+        if (!user.owned || typeof user.owned !== "object") {
+          return { error: "Нет сейва" };
+        }
+        const ex = applyDiamondExchange(user.owned, amount);
+        if (!ex.ok) return { error: ex.error };
+        flushPendingGrants(user);
+        persistLiveDb();
+        return {
+          user: publicUser(user),
+          goldGain: ex.goldGain,
+          spent: ex.spent,
+        };
+      });
+      if (!result) {
+        res.status(401).json({ error: "Нужен вход" });
+        return;
+      }
+      if (result.error) {
+        res.status(400).json({ error: result.error });
+        return;
+      }
+      res.json(result);
+    } catch (e) {
+      console.error("[shop/exchange]", e);
+      res.status(500).json({ error: "Обмен не прошёл" });
+    }
+  },
+);
+
+/** Дейлик / ачивка: фиксированная выдача с потолком. */
+app.post(
+  "/api/rewards/claim",
+  auth,
+  rateLimitMiddleware({
+    name: "rewards-claim",
+    maxN: 60,
+    windowMs: 60_000,
+    keyFn: (req) => `reward-claim:${req.user?.id || clientIp(req)}`,
+  }),
+  async (req, res) => {
+    try {
+      const clientRewardId = String(req.body?.clientRewardId || "")
+        .replace(/[^a-zA-Z0-9_-]/g, "")
+        .slice(0, 80);
+      const kind = String(req.body?.kind || "daily").slice(0, 24);
+      const result = await withDb((db) => {
+        const user = db.users.find((u) => u.id === req.user.id);
+        if (!user) return null;
+        if (!user.owned || typeof user.owned !== "object") {
+          return { error: "Нет сейва" };
+        }
+        const recent = Array.isArray(user.recentRewardIds)
+          ? user.recentRewardIds
+          : [];
+        if (
+          clientRewardId &&
+          recent.some((row) => row && String(row.id) === clientRewardId)
+        ) {
+          return { user: publicUser(user), replay: true };
+        }
+        const claim = applyClaimReward(user.owned, {
+          gold: req.body?.gold,
+          diamonds: req.body?.diamonds,
+          xp: req.body?.xp,
+        });
+        if (!claim.ok) return { error: claim.error };
+        if (clientRewardId) {
+          user.recentRewardIds = [
+            ...recent.filter((row) => row && row.id),
+            { id: clientRewardId, at: Date.now(), kind },
+          ].slice(-60);
+        }
+        flushPendingGrants(user);
+        persistLiveDb();
+        return { user: publicUser(user), claim };
+      });
+      if (!result) {
+        res.status(401).json({ error: "Нужен вход" });
+        return;
+      }
+      if (result.error) {
+        res.status(400).json({ error: result.error });
+        return;
+      }
+      res.json(result);
+    } catch (e) {
+      console.error("[rewards/claim]", e);
+      res.status(500).json({ error: "Награду не выдали" });
     }
   },
 );

@@ -200,16 +200,11 @@ function sanitizeCardRentals(base, next) {
 }
 
 /**
- * Урезать owned: потолки валюты/уровня, колоды только строками-id.
- * opts.allowDiamondDrop=false — клиент не видел текущих алмазов сервера
- * (старая вкладка/кэш): списать алмазы ему нельзя.
- * opts.allowGoldMutate=false — то же для золота: старый сейв не откатывает
- * покупку осколков и не возвращает списанное золото.
+ * Урезать owned: потолки уровня/колод.
+ * Золото и алмазы через PUT не меняются — только shop / rewards / pendingGrants.
  */
-export function sanitizeOwned(raw, prev, opts = {}) {
+export function sanitizeOwned(raw, prev, _opts = {}) {
   if (!isPlainObj(raw)) return prev ?? null;
-  const allowDiamondDrop = opts.allowDiamondDrop !== false;
-  const allowGoldMutate = opts.allowGoldMutate !== false;
   const base = isPlainObj(prev) ? { ...prev } : {};
   const next = { ...base, ...raw };
   // Битый тип поля (строка/массив вместо карты) не должен обнулять прогресс.
@@ -220,44 +215,12 @@ export function sanitizeOwned(raw, prev, opts = {}) {
     if (k in raw && !Array.isArray(raw[k])) next[k] = base[k];
   }
 
-  next.gold = clampInt(next.gold, 0, MAX_GOLD, base.gold ?? 0);
-  next.diamonds = clampInt(next.diamonds, 0, MAX_DIAMONDS, base.diamonds ?? 0);
-  next.level = clampInt(next.level, 1, MAX_LEVEL, base.level ?? 1);
-  next.xp = clampInt(next.xp, 0, MAX_XP, base.xp ?? 0);
+  // Валюта / уровень / XP через PUT не минтятся — только rewards API.
+  next.gold = clampInt(base.gold, 0, MAX_GOLD, 0);
+  next.diamonds = clampInt(base.diamonds, 0, MAX_DIAMONDS, 0);
+  next.level = clampInt(base.level, 1, MAX_LEVEL, 1);
+  next.xp = clampInt(base.xp, 0, MAX_XP, 0);
   sanitizeCardRentals(base, next);
-
-  // Анти-накрутка: клиент не может резко накинуть валюту.
-  // Алмазы с ЮKassa/админки приходят через pendingGrants ПОСЛЕ sanitizeOwned.
-  const prevGold = Number(base.gold) || 0;
-  const prevDia = Number(base.diamonds) || 0;
-  if (!allowGoldMutate) {
-    // Старая вкладка после shop/buy иначе возвращает золото и путает витрину.
-    next.gold = prevGold;
-  } else {
-    // Обмен 💎→🪙 и награды боя — до ~5–10к за сейв; 15к с запасом.
-    if (next.gold > prevGold + 15_000) next.gold = prevGold + 15_000;
-    // Золото через PUT нельзя СНИЖАТЬ. Списание — только shop/buy|buy-hero.
-    if (next.gold < prevGold) {
-      console.warn(
-        "[orakul] blocked gold drop via PUT owned",
-        prevGold,
-        "→",
-        next.gold,
-      );
-      next.gold = prevGold;
-    }
-  }
-  // Дейлики/арена/апы — единицы алмазов. +40/сейв режет «телепорт пакета» с клиента.
-  if (next.diamonds > prevDia + 40) next.diamonds = prevDia + 40;
-  if (!allowDiamondDrop && next.diamonds < prevDia) {
-    console.warn(
-      "[orakul] blocked stale diamonds drop via PUT owned",
-      prevDia,
-      "→",
-      next.diamonds,
-    );
-    next.diamonds = prevDia;
-  }
 
   if (typeof next.heroId === "string") {
     const h = sanitizeHeroId(next.heroId);

@@ -417,6 +417,72 @@ export function apiShopUpgrade(token: string, cardId: string) {
   });
 }
 
+/** Награда боя — валюта/XP/осколки только здесь. */
+export function apiRewardsBattle(
+  token: string,
+  body: {
+    clientRewardId: string;
+    won: boolean;
+    mode: "bot" | "campaign" | "arena" | "pvp";
+    xpOnly?: boolean;
+    bonusGold?: number;
+    bonusDiamonds?: number;
+    shardGains?: Array<{ cardId: string; amount: number }>;
+  },
+) {
+  return request<{
+    user: ApiUser;
+    replay?: boolean;
+    reward?: {
+      xpGained: number;
+      gainedLevels: number;
+      goldReward: number;
+      diamondReward: number;
+      shardGains: Array<{ cardId: string; amount: number }>;
+    };
+  }>("/api/rewards/battle", {
+    method: "POST",
+    token,
+    body: JSON.stringify(body),
+    timeoutMs: 12_000,
+    retries: 3,
+  });
+}
+
+/** Обмен алмазов на золото. */
+export function apiShopExchange(token: string, amount: number) {
+  return request<{ user: ApiUser; goldGain: number; spent: number }>(
+    "/api/shop/exchange",
+    {
+      method: "POST",
+      token,
+      body: JSON.stringify({ amount }),
+      timeoutMs: 12_000,
+      retries: 2,
+    },
+  );
+}
+
+/** Дейлик / ачивка. */
+export function apiRewardsClaim(
+  token: string,
+  body: {
+    clientRewardId: string;
+    kind?: string;
+    gold?: number;
+    diamonds?: number;
+    xp?: number;
+  },
+) {
+  return request<{ user: ApiUser; replay?: boolean }>("/api/rewards/claim", {
+    method: "POST",
+    token,
+    body: JSON.stringify(body),
+    timeoutMs: 12_000,
+    retries: 2,
+  });
+}
+
 /** Серверная покупка эпического облика. */
 export function apiShopBuyHero(
   token: string,

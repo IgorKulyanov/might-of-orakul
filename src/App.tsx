@@ -112,6 +112,8 @@ import {
   apiPaymentOrder,
   apiPresence,
   apiTelegramAuth,
+  apiRewardsBattle,
+  apiRewardsClaim,
   apiUpdateMe,
   type ApiUser,
 } from "./game/api";
@@ -2118,6 +2120,11 @@ export default function App() {
     }
 
     // Тропа: только XP (+ вехи). Арена: своя таблица. PvP: повышенные XP/золото (без алмазов).
+    const beforeWallet = {
+      gold: Math.floor(Number(ownedRef.current.gold) || 0),
+      diamonds: Math.floor(Number(ownedRef.current.diamonds) || 0),
+      shards: { ...(ownedRef.current.cardShards ?? {}) },
+    };
     let res = applyBattleResult(ownedRef.current, won, {
       xpOnly: isCampaign,
       pvp: isPvp,
@@ -2136,6 +2143,8 @@ export default function App() {
     let resultTitle: string | null = null;
     let resultLead: string | null = null;
     let celebration = false;
+    let bonusGold = 0;
+    let bonusDiamonds = 0;
 
     if (isCampaign) {
       if (won) {
@@ -2146,6 +2155,8 @@ export default function App() {
         );
         setCampaign(camp.campaign);
         res = { ...res, owned: camp.owned };
+        bonusGold += camp.milestoneGold;
+        bonusDiamonds += camp.milestoneDiamonds;
         goldReward += camp.milestoneGold;
         diamondReward += camp.milestoneDiamonds;
         trackCampaignClearedForDailies(camp.campaign.cleared);
@@ -2190,6 +2201,8 @@ export default function App() {
         );
         setArena(ar.arena);
         res = { ...res, owned: ar.owned };
+        bonusGold += ar.gold;
+        bonusDiamonds += ar.diamonds;
         goldReward += ar.gold;
         diamondReward += ar.diamonds;
         if (ar.arena.cleared >= ARENA_ROUNDS) {
@@ -2243,7 +2256,49 @@ export default function App() {
         : `Сетевая дуэль: поражение · утешительные награды${bonus}`;
     }
 
-    void persistOwned(res.owned);
+    // Экран сразу, кошелёк закрепляет сервер (PUT валюту больше не минтит).
+    saveOwned(res.owned);
+    setOwned(res.owned);
+    ownedRef.current = res.owned;
+
+    const t = token ?? getToken();
+    if (t) {
+      const afterShards = res.owned.cardShards ?? {};
+      const shardGains: Array<{ cardId: string; amount: number }> = [];
+      for (const [cardId, raw] of Object.entries(afterShards)) {
+        const now = Math.floor(Number(raw) || 0);
+        const was = Math.floor(Number(beforeWallet.shards[cardId]) || 0);
+        if (now > was) shardGains.push({ cardId, amount: now - was });
+      }
+      const clientRewardId = `br-${Date.now().toString(36)}-${Math.random()
+        .toString(36)
+        .slice(2, 10)}`;
+      void apiRewardsBattle(t, {
+        clientRewardId,
+        won,
+        mode: isPvp
+          ? "pvp"
+          : isArena
+            ? "arena"
+            : isCampaign
+              ? "campaign"
+              : "bot",
+        xpOnly: isCampaign,
+        bonusGold,
+        bonusDiamonds,
+        shardGains,
+      })
+        .then(({ user: me }) => {
+          if (!me.owned) return;
+          updateCachedUser(me);
+          setUser(me);
+          applyServerOwned(me.owned);
+        })
+        .catch((e) => {
+          console.warn("[rewards/battle]", e);
+        });
+    }
+
     return {
       won,
       xpGained: res.xpGained,
@@ -3168,13 +3223,57 @@ export default function App() {
             owned={owned}
             onClaim={(id) => {
               const res = claimDailyQuest(ownedRef.current, id);
-              if (res.ok) void persistOwned(res.owned);
+              if (res.ok) {
+                saveOwned(res.owned);
+                setOwned(res.owned);
+                ownedRef.current = res.owned;
+                const t = token ?? getToken();
+                if (t) {
+                  const clientRewardId = `daily-${id}-${Date.now().toString(36)}`;
+                  void apiRewardsClaim(t, {
+                    clientRewardId,
+                    kind: "daily",
+                    gold: res.gold,
+                    diamonds: res.diamonds,
+                    xp: res.xp,
+                  })
+                    .then(({ user: me }) => {
+                      if (!me.owned) return;
+                      updateCachedUser(me);
+                      setUser(me);
+                      applyServerOwned(me.owned);
+                    })
+                    .catch(() => undefined);
+                }
+              }
               return res;
             }}
             onClaimLifetime={(id) => {
               syncLifetimeFromOwned(ownedRef.current);
               const res = claimLifetimeQuestReward(ownedRef.current, id);
-              if (res.ok) void persistOwned(res.owned);
+              if (res.ok) {
+                saveOwned(res.owned);
+                setOwned(res.owned);
+                ownedRef.current = res.owned;
+                const t = token ?? getToken();
+                if (t) {
+                  const clientRewardId = `life-${id}-${Date.now().toString(36)}`;
+                  void apiRewardsClaim(t, {
+                    clientRewardId,
+                    kind: "lifetime",
+                    gold: res.gold,
+                    diamonds: res.diamonds,
+                    xp: res.xp,
+                  })
+                    .then(({ user: me }) => {
+                      if (!me.owned) return;
+                      updateCachedUser(me);
+                      setUser(me);
+                      applyServerOwned(me.owned);
+                    })
+                    .catch(() => undefined);
+                }
+              }
               return res;
             }}
           />

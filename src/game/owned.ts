@@ -1407,9 +1407,10 @@ export function claimDailyQuest(
   return {
     owned: next,
     ok: true,
+    // База квеста — сервер сам добавит золото за апы от XP.
     xp: claim.xp,
-    gold: claim.gold + granted.totalGold,
-    diamonds: claim.diamonds + granted.totalDiamonds,
+    gold: claim.gold,
+    diamonds: claim.diamonds,
   };
 }
 
@@ -1452,8 +1453,8 @@ export function claimLifetimeQuestReward(
     owned: next,
     ok: true,
     xp: claim.xp,
-    gold: claim.gold + granted.totalGold,
-    diamonds: claim.diamonds + granted.totalDiamonds,
+    gold: claim.gold,
+    diamonds: claim.diamonds,
   };
 }
 
