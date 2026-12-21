@@ -308,6 +308,33 @@ export function apiResendEmailCode(identity: string) {
   });
 }
 
+export function apiPasswordResetRequest(identity: string) {
+  return request<{
+    ok: boolean;
+    email?: string;
+    devCode?: string;
+  }>("/api/password-reset/request", {
+    method: "POST",
+    body: JSON.stringify({ email: identity, login: identity }),
+  });
+}
+
+export function apiPasswordResetConfirm(
+  identity: string,
+  code: string,
+  password: string,
+) {
+  return request<AuthResponse>("/api/password-reset/confirm", {
+    method: "POST",
+    body: JSON.stringify({
+      email: identity,
+      login: identity,
+      code,
+      password,
+    }),
+  });
+}
+
 export function apiTelegramAuth(payload: {
   telegramId: string;
   firstName?: string;

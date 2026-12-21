@@ -1960,29 +1960,43 @@ export default function App() {
         giftLine: "🧪 Тест — прогресс не изменён",
       };
     }
-    // Война фракций: исход на сервер; XP/лут боя не дублируем.
+    // Война фракций (бот): победителя пишет сервер — ждём ответ API.
     if (screenRef.current === "battle_war") {
       const wb = warBattleRef.current;
       const t = getToken();
-      if (wb && t) {
-        void apiWarBattleResult(
-          t,
-          wb.battleId,
-          won ? "attacker" : "defender",
-        ).catch((e) => {
-          console.warn("[war] battle-result", e);
-        });
-      }
-      return {
-        won,
+      const pack = (serverWon: boolean, note?: string) => ({
+        won: serverWon,
         xpGained: 0,
         gainedLevels: 0,
         goldReward: 0,
         diamondReward: 0,
-        giftLine: won
-          ? "Точка войны: защитник выбит"
-          : "Точка удержана защитником",
-      };
+        giftLine: note
+          ? note
+          : serverWon
+            ? "Точка войны: защитник выбит"
+            : "Точка удержана защитником",
+      });
+      if (!wb || !t) return pack(won);
+      return apiWarBattleResult(
+        t,
+        wb.battleId,
+        won ? "attacker" : "defender",
+      )
+        .then((res) => {
+          const serverWon = String(res.winner || "") === "attacker";
+          return pack(
+            serverWon,
+            serverWon !== won
+              ? serverWon
+                ? "По серверу: точка взята"
+                : "По серверу: точка удержана"
+              : undefined,
+          );
+        })
+        .catch((e) => {
+          console.warn("[war] battle-result", e);
+          return pack(won, "Сервер не ответил — показан исход боя на экране");
+        });
     }
     // Тропы вкуса: без XP/лута, только прогресс шага
     if (screenRef.current === "battle_school_trail") {

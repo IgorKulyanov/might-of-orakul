@@ -247,7 +247,9 @@ type Props = {
   } | null;
   onExit: () => void;
   /** Верни награды — покажем в окне результата. */
-  onBattleEnd?: (won: boolean) => BattleEndInfo | void;
+  onBattleEnd?: (
+    won: boolean,
+  ) => BattleEndInfo | void | Promise<BattleEndInfo | void>;
   /** Перед поражением из‑за выхода (тропа/арена). */
   onForfeitExit?: () => void;
   /**
@@ -1885,43 +1887,59 @@ export function Battle({
     if (!state.winner || rewarded.current) return;
     // PvP: оверлей по server winner; ended желателен, но не обязателен.
     rewarded.current = true;
-    const won = state.winner === "you";
-    let skipToExit = false;
-    try {
-      const spells = spellsCastRef.current;
-      if (spells > 0) {
-        trackSpellCastsForDailies(spells);
-        trackLifetimeSpellCasts(spells);
+    const localWon = state.winner === "you";
+    let cancelled = false;
+    let exitTimer: number | undefined;
+    let fallbackTimer: number | undefined;
+
+    void (async () => {
+      let skipToExit = false;
+      let displayWon = localWon;
+      try {
+        const spells = spellsCastRef.current;
+        if (spells > 0) {
+          trackSpellCastsForDailies(spells);
+          trackDailySpellCasts(spells);
+        }
+        const info = await onBattleEndRef.current?.(localWon);
+        if (cancelled) return;
+        if (info?.skipResultToExit) {
+          skipToExit = true;
+        } else if (info) {
+          displayWon = Boolean(info.won);
+          setReward(info);
+        }
+      } catch {
+        /* награды не должны блокировать табличку */
       }
-      const info = onBattleEndRef.current?.(won);
-      if (info?.skipResultToExit) {
-        skipToExit = true;
-      } else if (info) {
-        setReward(info);
+      if (cancelled) return;
+      if (skipToExit) {
+        if (displayWon) sfxWin();
+        else sfxLose();
+        exitTimer = window.setTimeout(() => onExitRef.current(), 700);
+        void fadeOutBattleMusic(500);
+        return;
       }
-    } catch {
-      /* награды не должны блокировать табличку */
-    }
-    if (skipToExit) {
-      if (won) sfxWin();
-      else sfxLose();
-      const go = window.setTimeout(() => onExitRef.current(), 700);
-      void fadeOutBattleMusic(500);
-      return () => window.clearTimeout(go);
-    }
-    let shown = false;
-    const reveal = () => {
-      if (shown) return;
-      shown = true;
-      setShowResult(true);
-      if (won) sfxWin();
-      else sfxLose();
+      let shown = false;
+      const reveal = () => {
+        if (shown || cancelled) return;
+        shown = true;
+        setShowResult(true);
+        if (displayWon) sfxWin();
+        else sfxLose();
+      };
+      fallbackTimer = window.setTimeout(reveal, 1400);
+      void fadeOutBattleMusic(900).finally(() => {
+        if (fallbackTimer != null) window.clearTimeout(fallbackTimer);
+        reveal();
+      });
+    })();
+
+    return () => {
+      cancelled = true;
+      if (exitTimer != null) window.clearTimeout(exitTimer);
+      if (fallbackTimer != null) window.clearTimeout(fallbackTimer);
     };
-    const fallback = window.setTimeout(reveal, 1400);
-    void fadeOutBattleMusic(900).finally(() => {
-      window.clearTimeout(fallback);
-      reveal();
-    });
   }, [state.winner, network?.ended]);
 
   // Жребий больше не блокирует руку/ход — только лог на столе.

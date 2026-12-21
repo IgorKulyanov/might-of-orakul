@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
 import {
   apiLogin,
+  apiPasswordResetConfirm,
+  apiPasswordResetRequest,
   apiRegister,
   apiResendEmailCode,
   apiVerifyEmail,
@@ -18,7 +20,7 @@ type Props = {
   forceVerifyEmail?: string | null;
 };
 
-type Mode = "login" | "register" | "verify";
+type Mode = "login" | "register" | "verify" | "reset" | "reset_code";
 
 export function AuthScreen({
   onAuthed,
@@ -57,6 +59,9 @@ export function AuthScreen({
       setAcceptedTerms(false);
     } else if (next === "login") {
       setIdentity(getLastLogin());
+    } else if (next === "reset") {
+      setIdentity((v) => v || getLastLogin());
+      setMaskedEmail(null);
     }
   };
 
@@ -73,6 +78,23 @@ export function AuthScreen({
       devCode
         ? `Dev-режим: код ${devCode}`
         : `Код отправлен на ${mailHint || "почту"}. Проверь «Входящие» и «Спам».`,
+    );
+  };
+
+  const goResetCode = (
+    id: string,
+    mailHint?: string | null,
+    devCode?: string,
+  ) => {
+    setIdentity(id);
+    setMaskedEmail(mailHint ?? null);
+    setMode("reset_code");
+    setCode(devCode ?? "");
+    setPassword("");
+    setHint(
+      devCode
+        ? `Dev-режим: код ${devCode}`
+        : `Код сброса отправлен на ${mailHint || "почту"}. Проверь «Входящие» и «Спам».`,
     );
   };
 
@@ -96,6 +118,20 @@ export function AuthScreen({
         const res = await apiVerifyEmail(id, code.trim());
         alog("auth", "verify.ok");
         finish(res.token, res.user, id.includes("@") ? id : getLastLogin() || id);
+        return;
+      }
+
+      if (mode === "reset") {
+        const res = await apiPasswordResetRequest(id);
+        alog("auth", "pw-reset.request");
+        goResetCode(id, res.email, res.devCode);
+        return;
+      }
+
+      if (mode === "reset_code") {
+        const res = await apiPasswordResetConfirm(id, code.trim(), password);
+        alog("auth", "pw-reset.ok");
+        finish(res.token, res.user, id);
         return;
       }
 
@@ -158,6 +194,16 @@ export function AuthScreen({
     setError(null);
     setBusy(true);
     try {
+      if (mode === "reset_code") {
+        const res = await apiPasswordResetRequest(identity.trim());
+        setHint(
+          res.devCode
+            ? `Dev-режим: код ${res.devCode}`
+            : `Код снова отправлен на ${res.email || maskedEmail || "почту"}`,
+        );
+        if (res.devCode) setCode(res.devCode);
+        return;
+      }
       const res = await apiResendEmailCode(identity.trim());
       setHint(
         res.devCode
@@ -206,7 +252,20 @@ export function AuthScreen({
   };
 
   const modeTitle =
-    mode === "login" ? "Вход" : mode === "verify" ? "Код" : "Регистрация";
+    mode === "login"
+      ? "Вход"
+      : mode === "verify"
+        ? "Код"
+        : mode === "reset"
+          ? "Сброс пароля"
+          : mode === "reset_code"
+            ? "Новый пароль"
+            : "Регистрация";
+
+  const showIdentity = mode === "login" || mode === "register" || mode === "reset";
+  const showPasswordField =
+    mode === "login" || mode === "register" || mode === "reset_code";
+  const showCode = mode === "verify" || mode === "reset_code";
 
   return (
     <div
@@ -222,9 +281,13 @@ export function AuthScreen({
       <div className="auth-card">
         <h1 className="sr-only">{modeTitle}</h1>
         <form className="auth-form" onSubmit={submit}>
-          {mode !== "verify" && (
+          {showIdentity && (
             <label>
-              {mode === "register" ? "Почта" : "Почта или старый логин"}
+              {mode === "register"
+                ? "Почта"
+                : mode === "reset"
+                  ? "Почта или логин"
+                  : "Почта или старый логин"}
               <input
                 type={mode === "register" ? "email" : "text"}
                 autoComplete={mode === "register" ? "email" : "username"}
@@ -232,7 +295,9 @@ export function AuthScreen({
                 onChange={(e) => setIdentity(e.target.value)}
                 required
                 placeholder={
-                  mode === "register" ? "you@mail.ru" : "you@mail.ru или старый_логин"
+                  mode === "register"
+                    ? "you@mail.ru"
+                    : "you@mail.ru или старый_логин"
                 }
                 inputMode="email"
                 autoCapitalize="none"
@@ -241,14 +306,18 @@ export function AuthScreen({
               />
             </label>
           )}
-          {mode !== "verify" && (
+          {showPasswordField && (
             <label>
-              Пароль
+              {mode === "reset_code" ? "Новый пароль" : "Пароль"}
               <div className="auth-password-row">
                 <input
                   type={showPassword ? "text" : "password"}
                   autoComplete={
-                    mode === "login" ? "current-password" : "new-password"
+                    mode === "login"
+                      ? "current-password"
+                      : mode === "reset_code"
+                        ? "new-password"
+                        : "new-password"
                   }
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -267,7 +336,7 @@ export function AuthScreen({
               </div>
             </label>
           )}
-          {mode === "verify" && (
+          {showCode && (
             <label>
               Код из письма
               <input
@@ -319,6 +388,11 @@ export function AuthScreen({
               .
             </p>
           )}
+          {mode === "reset" && (
+            <p className="hint">
+              Пришлём код на почту аккаунта. Если почты нет — сброс недоступен.
+            </p>
+          )}
           {hint && <p className="hint">{hint}</p>}
           {error && <p className="auth-error">{error}</p>}
           <button
@@ -332,9 +406,13 @@ export function AuthScreen({
                 ? "Войти"
                 : mode === "verify"
                   ? "Подтвердить"
-                  : "Создать аккаунт"}
+                  : mode === "reset"
+                    ? "Выслать код"
+                    : mode === "reset_code"
+                      ? "Сменить пароль"
+                      : "Создать аккаунт"}
           </button>
-          {mode === "verify" && (
+          {(mode === "verify" || mode === "reset_code") && (
             <button
               type="button"
               className="ghost large"
@@ -355,7 +433,7 @@ export function AuthScreen({
             </button>
           )}
         </form>
-        {mode === "verify" ? (
+        {mode === "verify" || mode === "reset" || mode === "reset_code" ? (
           <button
             type="button"
             className="ghost"
@@ -364,17 +442,28 @@ export function AuthScreen({
             Назад ко входу
           </button>
         ) : (
-          <button
-            type="button"
-            className="ghost"
-            onClick={() =>
-              switchMode(mode === "login" ? "register" : "login")
-            }
-          >
-            {mode === "login"
-              ? "Нет аккаунта? Регистрация"
-              : "Уже есть аккаунт? Вход"}
-          </button>
+          <>
+            {mode === "login" && (
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => switchMode("reset")}
+              >
+                Забыл пароль
+              </button>
+            )}
+            <button
+              type="button"
+              className="ghost"
+              onClick={() =>
+                switchMode(mode === "login" ? "register" : "login")
+              }
+            >
+              {mode === "login"
+                ? "Нет аккаунта? Регистрация"
+                : "Уже есть аккаунт? Вход"}
+            </button>
+          </>
         )}
       </div>
     </div>
