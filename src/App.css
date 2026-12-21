@@ -13079,12 +13079,6 @@ html.is-hand-dragging .oracle-folio {
   cursor: default;
 }
 
-.oracle-book-abs-slot.in-deck .oracle-book-slot-frame {
-  /* без filter на родителе — иначе ломается stacking рамки */
-  outline: 2px solid rgba(82, 183, 136, 0.75);
-  outline-offset: 2px;
-}
-
 /* в руке — карта в книге бледнее (арт), рамка без filter */
 .oracle-book-abs-slot.in-deck .oracle-book-card-core {
   opacity: 0.38 !important;
@@ -13099,6 +13093,17 @@ html.is-hand-dragging .oracle-folio {
 
 .oracle-book-abs-slot.in-deck .oracle-book-stat-hud {
   opacity: 0.55;
+}
+
+/* На компе арт сидит между полоской статов и именем, голова остаётся целой. */
+@media (min-width: 721px) {
+  .oracle-book-abs-slot .oracle-book-card-core {
+    top: calc(var(--ob-hole-top) + 10%);
+    height: calc(var(--ob-hole-h) - 23%);
+    background-size: cover;
+    background-position: center top;
+    background-repeat: no-repeat;
+  }
 }
 
 .oracle-book-pages {
@@ -13415,9 +13420,7 @@ html.is-hand-dragging .oracle-folio {
 }
 
 .oracle-book-slot.in-deck .oracle-book-slot-frame {
-  box-shadow:
-    inset 0 0 0 1px rgba(232, 197, 71, 0.35),
-    0 0 0 2px rgba(82, 183, 136, 0.75);
+  box-shadow: inset 0 0 0 1px rgba(232, 197, 71, 0.35);
 }
 
 .oracle-book-slot-frame {
