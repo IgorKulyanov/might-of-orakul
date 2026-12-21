@@ -135,6 +135,7 @@ import {
   loadOwned,
   loadOwnedBackup,
   playerLevel,
+  restoreHomeGrantedCopies,
   saveOwned,
   setHero,
   stripAccidentalHomeFaction,
@@ -800,6 +801,7 @@ function mergeOwnedFromServer(user: ApiUser): OwnedState {
   next = stripAccidentalHomeFaction(next);
   // Уже на 15+ без осколков нового тира — разовый догон (старый дроп их топил).
   next = catchUpShopTierShardsIfNeeded(next).owned;
+  next = restoreHomeGrantedCopies(next);
   saveOwned(next);
   if (user.login) backupOwnedForLogin(user.login, next);
   return next;
@@ -1751,13 +1753,14 @@ export default function App() {
 
   const persistOwnedChainRef = useRef(Promise.resolve());
   const persistOwned = async (next: OwnedState) => {
-    saveOwned(next);
-    setOwned(next);
-    ownedRef.current = next;
+    const ready = restoreHomeGrantedCopies(next);
+    saveOwned(ready);
+    setOwned(ready);
+    ownedRef.current = ready;
     const t = token ?? getToken();
     if (!t) return;
     // Очередь: параллельные PUT не должны откатывать более новый сейв ответом старше.
-    const snap = next;
+    const snap = ready;
     const run = async () => {
       try {
         const { user: me } = await apiUpdateMe(t, {
@@ -1786,10 +1789,12 @@ export default function App() {
               me.owned.cardUpgrades,
             ),
           };
-          saveOwned(synced);
-          setOwned(synced);
-          ownedRef.current = synced;
-          if (me.login) backupOwnedForLogin(me.login, synced);
+          const syncedReady = restoreHomeGrantedCopies(synced);
+          saveOwned(syncedReady);
+          setOwned(syncedReady);
+          ownedRef.current = syncedReady;
+          if (me.login) backupOwnedForLogin(me.login, syncedReady);
+          return;
         }
       } catch {
         /* offline */
@@ -1809,11 +1814,12 @@ export default function App() {
 
   /** Ответ shop/buy|unlock|buy-hero уже на сервере — только локально, без PUT. */
   const applyServerOwned = (o: OwnedState) => {
-    saveOwned(o);
-    setOwned(o);
-    ownedRef.current = o;
+    const ready = restoreHomeGrantedCopies(o);
+    saveOwned(ready);
+    setOwned(ready);
+    ownedRef.current = ready;
     const login = user?.login ?? getCachedUser()?.login;
-    if (login) backupOwnedForLogin(login, o);
+    if (login) backupOwnedForLogin(login, ready);
   };
 
   const onAuthed = (t: string, u: ApiUser) => {

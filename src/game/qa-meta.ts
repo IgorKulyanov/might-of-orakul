@@ -72,6 +72,8 @@ import {
   exchangeDiamondsForGold,
   homeFactionOf,
   repairOracleRace,
+  restoreHomeGrantedCopies,
+  saveDeck,
   setHero,
 } from "./owned";
 import { battleGold, battleXp, grantXp } from "./progression";
@@ -715,6 +717,60 @@ export function progressIntegrity(fails: QaFail[], ok: string[]): void {
       }
     });
     if (starters.length < 2) return "мало стартовых воды";
+    return null;
+  });
+
+  check("water starters return to deck", () => {
+    const broken: OwnedState = {
+      unlocked: [
+        "neutral_fighter",
+        "neutral_wall",
+        "neutral_archer",
+        "aquilite",
+        "water_spirit",
+      ],
+      collection: {
+        neutral_fighter: 1,
+        neutral_wall: 1,
+        neutral_archer: 1,
+      },
+      decks: {
+        starter: ["neutral_fighter", "neutral_wall", "neutral_archer"],
+      },
+      activeDeckId: "starter",
+      heroId: "hero_water",
+      homeFaction: "water",
+      gold: 500,
+      diamonds: 25,
+      level: 1,
+      xp: 0,
+      purchased: [],
+      unlockedHeroes: [],
+      schoolTrailDrafts: {
+        water: ["hero_mana", "aquilite", "ice_trap", "water_spirit"],
+      },
+    };
+    const dropped = saveDeck(broken, "starter", [
+      ...broken.decks.starter,
+      "aquilite",
+    ]);
+    if ((dropped.decks.starter ?? []).includes("aquilite")) {
+      return "сейв без копии всё же принял акулита";
+    }
+    const fixed = restoreHomeGrantedCopies(broken);
+    if ((fixed.collection?.aquilite ?? 0) < 1) return "акулит без копии";
+    if ((fixed.collection?.water_spirit ?? 0) < 1) return "дух воды без копии";
+    const withAq = saveDeck(fixed, "starter", [
+      ...fixed.decks.starter,
+      "aquilite",
+    ]);
+    const withBoth = saveDeck(withAq, "starter", [
+      ...withAq.decks.starter,
+      "water_spirit",
+    ]);
+    const deck = withBoth.decks.starter ?? [];
+    if (!deck.includes("aquilite")) return "акулит не встал в колоду";
+    if (!deck.includes("water_spirit")) return "дух воды не встал в колоду";
     return null;
   });
 

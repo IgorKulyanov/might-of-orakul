@@ -724,6 +724,38 @@ export function ownedCopies(owned: OwnedState, cardId: string): number {
   return owned.collection?.[cardId] ?? (owned.unlocked.includes(cardId) ? 1 : 0);
 }
 
+/**
+ * Вернуть бесплатные копии мира: нейтралы, старт школы и черновик тропы.
+ * Книга показывает карту по unlocked, а колода берёт копии из collection.
+ */
+export function restoreHomeGrantedCopies(owned: OwnedState): OwnedState {
+  const home = owned.homeFaction;
+  if (!home) return owned;
+  const grants = new Set<string>([
+    ...NEUTRAL_CREATURE_IDS,
+    ...starterDeckForFaction(home),
+    ...((owned.schoolTrailDrafts?.[home] ?? []).map(String).filter(Boolean)),
+  ]);
+  const collection = { ...(owned.collection ?? {}) };
+  let changed = false;
+  for (const id of grants) {
+    if ((collection[id] ?? 0) < 1) {
+      collection[id] = 1;
+      changed = true;
+    }
+  }
+  const unlocked = [
+    ...new Set([
+      ...(owned.unlocked ?? []),
+      ...[...grants].filter((id) => (collection[id] ?? 0) > 0),
+    ]),
+  ];
+  if (!changed && unlocked.length === (owned.unlocked ?? []).length) {
+    return owned;
+  }
+  return { ...owned, collection, unlocked };
+}
+
 export function isUnlocked(owned: OwnedState, cardId: string): boolean {
   if (ownedCopies(owned, cardId) > 0) return true;
   const exp = Math.floor(Number(owned.cardRentals?.[cardId]) || 0);

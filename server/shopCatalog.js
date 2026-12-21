@@ -439,10 +439,44 @@ export function knownShopCardIds() {
   return new Set(CATALOG.keys());
 }
 
+/** Нейтралы тропы и стартовые колоды школ — бесплатная выдача мира. */
+const TRAIL_NEUTRAL_IDS = [
+  "neutral_fighter",
+  "neutral_wall",
+  "neutral_archer",
+];
+const STARTER_IDS_BY_FACTION = {
+  life: ["crossbowman", "tank", "hero_mana", "life_root"],
+  death: ["skeleton", "zombie", "hero_mana", "poison"],
+  water: ["aquilite", "water_spirit", "hero_mana", "ice_trap"],
+  hell: ["fire_lizard", "fire_gopnik", "hero_mana", "strike"],
+  nature: ["spider", "elf", "hero_mana", "slow_foe"],
+};
+
+function grantedWorldCardIds(prev, next) {
+  const home = String(next?.homeFaction || prev?.homeFaction || "");
+  const ids = new Set(TRAIL_NEUTRAL_IDS);
+  for (const id of STARTER_IDS_BY_FACTION[home] ?? []) ids.add(id);
+  const drafts = [
+    prev?.schoolTrailDrafts?.[home],
+    next?.schoolTrailDrafts?.[home],
+  ];
+  for (const list of drafts) {
+    if (!Array.isArray(list)) continue;
+    for (const id of list) {
+      const cardId = String(id || "").slice(0, 64);
+      if (cardId) ids.add(cardId);
+    }
+  }
+  return ids;
+}
+
 /**
  * Запретить рост коллекции/purchased через PUT /api/me.
  * Первичный посев (пустая коллекция → стартовый набор) разрешён.
  * Покупки — только POST /api/shop/buy.
+ * Стартовые карты школы и черновик тропы можно вернуть: иначе книга
+ * показывает духа воды и акулита, а в колоду их уже не положить.
  */
 export function clampOwnedShopGains(prev, next) {
   if (!next || typeof next !== "object") return next;
@@ -465,6 +499,7 @@ export function clampOwnedShopGains(prev, next) {
   const nextHome = next.homeFaction ? String(next.homeFaction) : "";
   if (!prevHome && nextHome && prevTotal <= 3) return next;
 
+  const granted = grantedWorldCardIds(base, next);
   const nextCol =
     next.collection && typeof next.collection === "object"
       ? { ...next.collection }
@@ -474,6 +509,13 @@ export function clampOwnedShopGains(prev, next) {
     const n = Math.floor(Number(rawN)) || 0;
     const prevN = Math.floor(Number(prevCol[id])) || 0;
     if (n > prevN) {
+      if (granted.has(id)) {
+        const kept = Math.min(n, Math.max(prevN, 1));
+        stripped += n - kept;
+        if (kept > 0) nextCol[id] = kept;
+        else delete nextCol[id];
+        continue;
+      }
       stripped += n - prevN;
       if (prevN > 0) nextCol[id] = prevN;
       else delete nextCol[id];

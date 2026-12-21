@@ -65,6 +65,7 @@ import {
   skillsForFaction,
 } from "../game/oracleSkills";
 import { startManaBonus, xpToNextLevel } from "../game/progression";
+import { useAdminDebugSession } from "../game/useAdminDebugSession";
 import type { CardDef, OwnedState, School } from "../game/types";
 import { SkillIcon } from "./SkillIcon";
 import { XpBar } from "./XpBar";
@@ -136,6 +137,8 @@ export function Cabinet({
   const [mobileBook, setMobileBook] = useState(false);
   const [bookLayout, setBookLayout] = useState<BookLayout>(() => loadBookLayout());
   const [calibrating, setCalibrating] = useState(false);
+  const adminDebug = useAdminDebugSession();
+  const bookToolsOn = adminDebug.active;
   const folioCoverRef = useRef<HTMLDivElement>(null);
   const handScrollRef = useRef<HTMLDivElement>(null);
   const carryGhostRef = useRef<HTMLDivElement>(null);
@@ -179,6 +182,10 @@ export function Cabinet({
   useEffect(() => {
     if (!calibrating) saveBookLayout(bookLayout);
   }, [bookLayout, calibrating]);
+
+  useEffect(() => {
+    if (!bookToolsOn) setCalibrating(false);
+  }, [bookToolsOn]);
 
   useEffect(() => {
     setBookSchool(homeSchool);
@@ -1239,14 +1246,16 @@ export function Cabinet({
             onDrop={onDropToCase}
           >
             <div className="oracle-folio" aria-label="Фолиант оракула">
-              <button
-                type="button"
-                className={`ob-cal-toggle ${calibrating ? "primary" : "ghost"}`}
-                onClick={() => setCalibrating((v) => !v)}
-                title="Подогнать книгу мышкой, как в Paint"
-              >
-                {calibrating ? "Калибровка: вкл" : "Подогнать мышкой"}
-              </button>
+              {bookToolsOn ? (
+                <button
+                  type="button"
+                  className={`ob-cal-toggle ${calibrating ? "primary" : "ghost"}`}
+                  onClick={() => setCalibrating((v) => !v)}
+                  title="Подогнать книгу мышкой, как в Paint"
+                >
+                  {calibrating ? "Калибровка: вкл" : "Подогнать мышкой"}
+                </button>
+              ) : null}
               <div
                 ref={folioCoverRef}
                 className={`oracle-folio-cover ${calibrating ? "is-calibrating" : ""}`}
