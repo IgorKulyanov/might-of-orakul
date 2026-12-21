@@ -47,14 +47,24 @@ type ProfileLookup = (userId: string) => PvpProfile | null;
 /** Война фракций: школа земли по коду комнаты W… */
 type WarZoneSchoolLookup = (pvpCode: string) => string | null;
 
+/** Живой бой войны закончился — записать захват точки на сервере. */
+type WarPvpEnded = (
+  pvpCode: string,
+  winnerSeat: PvpSeat,
+  hostUserId: string | null,
+  guestUserId: string | null,
+) => void;
+
 type AttachPvpOpts = {
   warZoneSchool?: WarZoneSchoolLookup;
   profileLookup?: ProfileLookup;
+  onWarPvpEnded?: WarPvpEnded;
 };
 
 /** Ставится из attachPvp — tryStart живёт снаружи замыкания. */
 let warZoneSchoolLookup: WarZoneSchoolLookup | null = null;
 let profileLookup: ProfileLookup | null = null;
+let onWarPvpEnded: WarPvpEnded | null = null;
 
 type SeatPlayer = {
   ws: WebSocket;
@@ -74,6 +84,8 @@ type SeatPlayer = {
 };
 
 type Room = {
+  /** Исход войны W… уже записан в factionWar. */
+  warResolved?: boolean;
   code: string;
   host: SeatPlayer | null;
   guest: SeatPlayer | null;
@@ -673,6 +685,23 @@ function endMessage(
   };
 }
 
+function notifyWarPvpEnded(room: Room, win: PvpSeat) {
+  if (!onWarPvpEnded) return;
+  if (!String(room.code || "").toUpperCase().startsWith("W")) return;
+  if (room.warResolved) return;
+  room.warResolved = true;
+  try {
+    onWarPvpEnded(
+      room.code,
+      win,
+      room.host?.userId ?? null,
+      room.guest?.userId ?? null,
+    );
+  } catch (e) {
+    console.warn("[pvp] war resolve:", e instanceof Error ? e.message : e);
+  }
+}
+
 function broadcastBattle(room: Room) {
   if (!room.battle) return;
   room.battleSeq += 1;
@@ -693,7 +722,10 @@ function broadcastBattle(room: Room) {
     }
     send(p.ws, battlePayload(room, seat));
   }
-  if (win) room.endedSent = true;
+  if (win) {
+    room.endedSent = true;
+    notifyWarPvpEnded(room, win);
+  }
   // Мёртвый сокет больше не = мгновенный forfeit: ждём soft-reconnect (gcRooms).
   if (!win && dead.length === 1 && room.openingPhase === "done") {
     const gone = dead[0]!;
@@ -1236,6 +1268,7 @@ export function attachPvp(
 ): WebSocketServer {
   warZoneSchoolLookup = opts.warZoneSchool ?? null;
   profileLookup = opts.profileLookup ?? null;
+  onWarPvpEnded = opts.onWarPvpEnded ?? null;
   // noServer: два WS на одном HTTP иначе бьются (чат ловил 400, PvP жил).
   const wss = new WebSocketServer({
     noServer: true,
@@ -1431,6 +1464,7 @@ export function attachPvp(
           const win = winnerSeat(room.battle)!;
           send(ws, endMessage(reclaimSeat, win, room.endReason ?? "combat"));
           room.endedSent = true;
+          notifyWarPvpEnded(room, win);
         }
         const peer = reclaimSeat === "host" ? room.guest : room.host;
         if (peer && isWsOpen(peer.ws)) {
@@ -1666,6 +1700,7 @@ export function attachPvp(
                 endMessage(reclaimSeat, win, room.endReason ?? "combat"),
               );
               room.endedSent = true;
+              notifyWarPvpEnded(room, win);
             }
             return;
           }
@@ -1677,6 +1712,7 @@ export function attachPvp(
           room.endReason = null;
           room.endedSent = false;
           room.finishedAt = null;
+          room.warResolved = false;
           room.turnPausedForReconnect = false;
           room.pausedTurnLeftMs = null;
           room.pausedAt = null;

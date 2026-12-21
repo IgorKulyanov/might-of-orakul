@@ -591,7 +591,53 @@ export function warRespondChallenge(db, user, battleId, accept) {
   };
 }
 
-export function warBattleResult(db, user, battleId, winner) {
+/**
+ * Живой PvP войны: исход с комнаты (host/guest), не с клиента.
+ * hostUserId/guestUserId — кто сидел в креслах комнаты W…
+ */
+export function warResolveFromPvpRoom(
+  db,
+  pvpCode,
+  winnerSeat,
+  hostUserId,
+  guestUserId,
+) {
+  const code = String(pvpCode || "")
+    .trim()
+    .toUpperCase();
+  if (!code.startsWith("W")) return { ok: false, reason: "not-war" };
+  const w = ensureWar(db);
+  let battle = null;
+  for (const b of Object.values(w.battles || {})) {
+    if (!b) continue;
+    if (String(b.pvpCode || "").toUpperCase() === code) {
+      battle = b;
+      break;
+    }
+  }
+  if (!battle) return { ok: false, reason: "no-battle" };
+  if (battle.resolved) return { ok: true, already: true };
+  if (battle.mode === "bot") return { ok: false, reason: "bot-mode" };
+
+  const winUser =
+    winnerSeat === "host"
+      ? String(hostUserId || "")
+      : winnerSeat === "guest"
+        ? String(guestUserId || "")
+        : "";
+  let winner = null;
+  if (winUser && winUser === battle.attackerId) winner = "attacker";
+  else if (winUser && winUser === battle.defenderId) winner = "defender";
+  if (!winner) return { ok: false, reason: "seat-mismatch" };
+
+  const actor =
+    db.users.find((u) => u.id === battle.attackerId) ||
+    db.users.find((u) => u.id === battle.defenderId);
+  if (!actor) return { ok: false, reason: "no-user" };
+  return warBattleResult(db, actor, battle.id, winner, { fromServer: true });
+}
+
+export function warBattleResult(db, user, battleId, winner, opts = {}) {
   const w = ensureWar(db);
   const b = w.battles[battleId];
   if (!b) return { error: "Бой не найден", status: 404 };
@@ -603,6 +649,17 @@ export function warBattleResult(db, user, battleId, winner) {
   }
   if (winner !== "attacker" && winner !== "defender") {
     return { error: "Некорректный исход", status: 400 };
+  }
+  // Живой бой: клиентский POST не двигает карту — только PvP-комната.
+  if (!opts.fromServer && b.mode === "live" && b.pvpCode) {
+    return {
+      error: "Исход живого боя войны фиксирует сервер комнаты",
+      status: 409,
+    };
+  }
+  // Бот на точке: сдавать результат может только атакующий.
+  if (!opts.fromServer && b.mode === "bot" && user.id !== b.attackerId) {
+    return { error: "Исход бота сдаёт атакующий", status: 403 };
   }
 
   const list = w.garrison[b.nodeId] || [];

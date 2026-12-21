@@ -584,8 +584,14 @@ async function fulfillOrderLocked(orderId, payment, deps) {
     console.warn("[pay] fulfill: no order", orderId);
     return;
   }
-  if (row.status === "paid") {
-    return; // идемпотентность
+  // Уже выдали — стоп. paid без granted = дожать выдачу после сбоя.
+  if (row.status === "paid" && row.granted) {
+    return;
+  }
+
+  if (String(payment?.status || "") !== "succeeded") {
+    console.warn("[pay] fulfill skip: payment not succeeded", orderId);
+    return;
   }
 
   const isBox = row.kind === "box" || Boolean(row.boxId);
@@ -623,6 +629,19 @@ async function fulfillOrderLocked(orderId, payment, deps) {
     console.error(`[pay] user mismatch order=${orderId}`);
     return;
   }
+
+  // Сначала фиксируем оплату, потом выдаём — иначе повтор webhook даёт двойной грант.
+  if (row.status !== "paid") {
+    row.status = "paid";
+    row.paidAt = new Date().toISOString();
+    row.paymentId = payment.id || row.paymentId;
+    row.granted = false;
+    store.orders[orderId] = row;
+    if (row.paymentId) store.byPaymentId[row.paymentId] = orderId;
+    saveStore(store);
+  }
+
+  if (row.granted) return;
 
   await withDb((db) => {
     const user = db.users.find((u) => u.id === row.userId);
@@ -672,10 +691,15 @@ async function fulfillOrderLocked(orderId, payment, deps) {
     persistLiveDb();
   });
 
-  row.status = "paid";
-  row.paidAt = new Date().toISOString();
-  row.paymentId = payment.id || row.paymentId;
-  store.orders[orderId] = row;
-  if (row.paymentId) store.byPaymentId[row.paymentId] = orderId;
-  saveStore(store);
+  const fresh = loadStore();
+  const locked = fresh.orders[orderId];
+  if (locked) {
+    locked.granted = true;
+    locked.status = "paid";
+    locked.paidAt = locked.paidAt || new Date().toISOString();
+    locked.paymentId = payment.id || locked.paymentId;
+    fresh.orders[orderId] = locked;
+    if (locked.paymentId) fresh.byPaymentId[locked.paymentId] = orderId;
+    saveStore(fresh);
+  }
 }

@@ -187,7 +187,7 @@ function flushPendingGrants(user) {
   }
   user.pendingGrants = { gold: 0, diamonds: 0, cards: [] };
 }
-const MAX_BACKUPS = 20;
+const MAX_BACKUPS = 48;
 /** Не плодить бэкап на каждый клик — иначе 1000 входов = 1000 копий и тормоз. */
 let lastBackupAt = 0;
 const BACKUP_MIN_INTERVAL_MS = 60_000;
@@ -348,6 +348,29 @@ function getLiveDb() {
 function persistLiveDb() {
   atomicWriteUsers(liveDb);
   void pushRemoteUsers(liveDb);
+}
+
+/**
+ * Принудительный локальный снимок + Redis-зеркало (часовой тик).
+ * Игнорирует BACKUP_MIN_INTERVAL — для страховки от sleep/краша диска.
+ */
+function forceUsersBackup(reason = "tick") {
+  if (!liveDb || !Array.isArray(liveDb.users) || liveDb.users.length === 0) {
+    return { ok: false, reason: "empty" };
+  }
+  try {
+    const raw = JSON.stringify(liveDb, null, 2);
+    rotateBackup(raw);
+    lastBackupAt = Date.now();
+    void pushRemoteUsers(liveDb);
+    console.log(
+      `[orakul] backup ok (${reason}) users=${liveDb.users.length} remote=${hasRemoteDb()}`,
+    );
+    return { ok: true, users: liveDb.users.length };
+  } catch (e) {
+    console.warn("[orakul] forceUsersBackup:", e?.message || e);
+    return { ok: false, reason: String(e?.message || e) };
+  }
 }
 
 /**
@@ -1849,8 +1872,10 @@ export {
   app,
   PORT,
   findByToken,
+  forceUsersBackup,
   getLiveDb,
   hydrateUsersFromRemote,
   persistLiveDb,
   tickFactionWarDaily,
+  withDb,
 };

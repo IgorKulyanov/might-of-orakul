@@ -4,14 +4,19 @@ import {
   app,
   PORT,
   findByToken,
+  forceUsersBackup,
   getLiveDb,
   hydrateUsersFromRemote,
   markDormantUsers,
   persistLiveDb,
   pruneEmptyShellAccounts,
   tickFactionWarDaily,
+  withDb,
 } from "./index.js";
-import { warZoneSchoolForPvpCode } from "./factionWar.js";
+import {
+  warResolveFromPvpRoom,
+  warZoneSchoolForPvpCode,
+} from "./factionWar.js";
 import { attachLobbyChat, pruneChatLog } from "./lobbyChat.ts";
 import { startPvpCanaryWatchdog } from "./pvpCanary.ts";
 import { attachPvp } from "./pvpRooms.ts";
@@ -84,6 +89,29 @@ const wssPvp = attachPvp(
         console.error("[orakul] pvp profileLookup:", e);
         return null;
       }
+    },
+    onWarPvpEnded: (pvpCode, winnerSeat, hostUserId, guestUserId) => {
+      void withDb((db) => {
+        const out = warResolveFromPvpRoom(
+          db,
+          pvpCode,
+          winnerSeat,
+          hostUserId,
+          guestUserId,
+        );
+        if (out?.error) {
+          console.warn("[orakul] war pvp resolve error:", out.error, pvpCode);
+          return out;
+        }
+        if (out?.ok === false) {
+          console.warn("[orakul] war pvp resolve:", out.reason, pvpCode);
+          return out;
+        }
+        if (out?.ok && !out.already) persistLiveDb();
+        return out;
+      }).catch((e) => {
+        console.error("[orakul] war pvp resolve fail:", e);
+      });
     },
   },
 );
@@ -194,11 +222,21 @@ setInterval(() => {
   }
 }, 24 * 60 * 60 * 1000).unref?.();
 
+/** Часовой снимок users.json + Redis-зеркало. */
+setInterval(() => {
+  try {
+    forceUsersBackup("hourly");
+  } catch (e) {
+    console.error("[orakul] hourly backup fail:", e);
+  }
+}, 60 * 60 * 1000).unref?.();
+
 // Первый проход через минуту после старта
 setTimeout(() => {
   try {
     markDormantUsers();
     pruneChatLog();
+    forceUsersBackup("boot+1m");
   } catch {
     /* ignore */
   }
