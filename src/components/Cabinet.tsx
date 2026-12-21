@@ -7,6 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { CardView } from "./CardView";
+import { FloatingBackButton } from "./FloatingBackButton";
 import {
   bookLayoutToCssVars,
   loadBookLayout,
@@ -1409,6 +1410,8 @@ export function Cabinet({
           }
         />
       ) : null}
+
+      <FloatingBackButton onBack={onBack} />
     </div>
   );
 }

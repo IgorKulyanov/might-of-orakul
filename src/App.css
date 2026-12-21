@@ -7975,6 +7975,10 @@ html.is-hand-dragging .oracle-folio {
   transform: translateY(1px);
 }
 
+.cabinet .mode-sticky-back {
+  z-index: 50;
+}
+
 .hero-screen {
   --desk-img: url("/ui/oracle-desk-bg-c.jpg");
   --desk-pos: 68% 52%;
