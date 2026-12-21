@@ -369,15 +369,19 @@ export function mountPaymentRoutes(app, deps) {
           },
         };
 
-        // Чек 54-ФЗ — если в кабинете включена фискализация и передали контакт
+        // Чек 54-ФЗ — при YOOKASSA_SEND_RECEIPT=1; контакт из тела или с аккаунта.
         if (process.env.YOOKASSA_SEND_RECEIPT === "1") {
-          const email = String(req.body?.email || "")
+          let email = String(req.body?.email || "")
             .trim()
+            .toLowerCase()
             .slice(0, 120);
           const phone = String(req.body?.phone || "")
             .trim()
             .replace(/[^\d+]/g, "")
             .slice(0, 20);
+          if (!email && req.user?.email) {
+            email = String(req.user.email).trim().toLowerCase().slice(0, 120);
+          }
           if (email || phone) {
             payload.receipt = {
               customer: {

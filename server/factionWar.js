@@ -50,6 +50,56 @@ function battleId() {
   return `wb_${Date.now().toString(36)}_${crypto.randomBytes(4).toString("hex")}`;
 }
 
+/** Сила снимка для серверного исхода бота (без доверия клиенту). */
+function snapshotFightPower(snap) {
+  if (!snap || typeof snap !== "object") return 1;
+  const level = Math.max(1, Math.floor(Number(snap.level) || 1));
+  const deckN = Array.isArray(snap.deck) ? snap.deck.length : 0;
+  const ups =
+    snap.cardUpgrades && typeof snap.cardUpgrades === "object"
+      ? Object.values(snap.cardUpgrades).reduce(
+          (s, n) => s + Math.max(0, Math.floor(Number(n) || 0)),
+          0,
+        )
+      : 0;
+  const skills = Array.isArray(snap.oracleSkills)
+    ? snap.oracleSkills.filter(Boolean).length
+    : 0;
+  return Math.max(1, level * 10 + deckN * 2 + ups * 3 + skills * 4);
+}
+
+/** Детерминированный исход по id боя — повтор POST не перекидывает победителя. */
+function pickBotWinner(battleId, atkPower, defPower) {
+  const total = Math.max(1, atkPower + defPower);
+  const pAtk = atkPower / total;
+  const h = crypto.createHash("sha256").update(String(battleId || "")).digest();
+  const roll = (h[0] * 256 + h[1]) / 65535;
+  return roll < pAtk ? "attacker" : "defender";
+}
+
+function resolveBotWinnerForBattle(db, battle) {
+  if (battle.serverWinner === "attacker" || battle.serverWinner === "defender") {
+    return battle.serverWinner;
+  }
+  const atkUser = db.users.find((u) => u.id === battle.attackerId);
+  const atkSnap = atkUser
+    ? buildDefenseSnapshot(atkUser)
+    : { level: 1, deck: [], cardUpgrades: {}, oracleSkills: [] };
+  const defSnap = battle.snapshot || {
+    level: 1,
+    deck: [],
+    cardUpgrades: {},
+    oracleSkills: [],
+  };
+  const winner = pickBotWinner(
+    battle.id,
+    snapshotFightPower(atkSnap),
+    snapshotFightPower(defSnap),
+  );
+  battle.serverWinner = winner;
+  return winner;
+}
+
 /** Из owned игрока — публичный снимок для честного бота. */
 export function buildDefenseSnapshot(user) {
   const owned = user?.owned && typeof user.owned === "object" ? user.owned : {};
@@ -449,7 +499,8 @@ export function warAttack(db, user, nodeId, defenderId) {
     defender.kind !== "npc" && isUserOnline(defender.userId);
   const challengeExpiresAt = nowMs() + WAR_CHALLENGE_MS;
 
-  w.battles[id] = {
+  const mode = defenderOnline ? "challenge" : "bot";
+  const battleRow = {
     id,
     nodeId,
     attackerId: user.id,
@@ -464,12 +515,22 @@ export function warAttack(db, user, nodeId, defenderId) {
     expiresAt: lockUntil,
     resolved: false,
     winner: null,
-    mode: defenderOnline ? "challenge" : "bot",
+    mode,
     challengeStatus: defenderOnline ? "pending" : "skipped",
     challengeExpiresAt: defenderOnline ? challengeExpiresAt : null,
     pvpCode: null,
     snapshot: publicSnapshot(snapshot),
+    serverWinner: null,
   };
+  if (mode === "bot") {
+    const atkSnap = buildDefenseSnapshot(user);
+    battleRow.serverWinner = pickBotWinner(
+      id,
+      snapshotFightPower(atkSnap),
+      snapshotFightPower(battleRow.snapshot),
+    );
+  }
+  w.battles[id] = battleRow;
 
   if (defenderOnline) {
     const defUser = db.users.find((u) => u.id === defender.userId);
@@ -582,6 +643,7 @@ export function warRespondChallenge(db, user, battleId, accept) {
   }
   b.challengeStatus = "refused";
   b.mode = "bot";
+  b.serverWinner = resolveBotWinnerForBattle(db, b);
   return {
     ok: true,
     challengeStatus: "refused",
@@ -657,9 +719,12 @@ export function warBattleResult(db, user, battleId, winner, opts = {}) {
       status: 409,
     };
   }
-  // Бот на точке: сдавать результат может только атакующий.
-  if (!opts.fromServer && b.mode === "bot" && user.id !== b.attackerId) {
-    return { error: "Исход бота сдаёт атакующий", status: 403 };
+  // Бот: атакующий может дернуть POST, но победителя выбирает сервер.
+  if (!opts.fromServer && b.mode === "bot") {
+    if (user.id !== b.attackerId) {
+      return { error: "Исход бота сдаёт атакующий", status: 403 };
+    }
+    winner = resolveBotWinnerForBattle(db, b);
   }
 
   const list = w.garrison[b.nodeId] || [];

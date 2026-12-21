@@ -535,29 +535,20 @@ export function clampOwnedShopGains(prev, next) {
     Array.isArray(base.purchased) ? base.purchased.map(String) : [],
   );
   next.purchased = [...prevPurchased].slice(0, 500);
+  // unlocked / герои растут только через shop/* на сервере — PUT не дописывает.
   const prevUnlocked = Array.isArray(base.unlocked)
-    ? base.unlocked.map(String)
+    ? base.unlocked.map((c) => String(c).slice(0, 64))
     : [];
-  const nextUnlocked = Array.isArray(next.unlocked)
-    ? next.unlocked.map(String)
-    : [];
-  next.unlocked = [...new Set([...prevUnlocked, ...nextUnlocked])].slice(0, 500);
-
-  const prevHeroes = new Set(
-    Array.isArray(base.unlockedHeroes)
-      ? base.unlockedHeroes.map(String)
-      : [],
-  );
-  if (Array.isArray(next.unlockedHeroes)) {
-    next.unlockedHeroes = next.unlockedHeroes
-      .map(String)
-      .filter((id) => {
-        if (prevHeroes.has(id)) return true;
-        if (/^hero_[a-z0-9_]+_epic$/i.test(id)) return false;
-        return /^hero_[a-z0-9_]+$/i.test(id);
-      })
-      .slice(0, 50);
+  const unlockKeep = new Set(prevUnlocked);
+  for (const id of granted) {
+    if ((Math.floor(Number(nextCol[id])) || 0) > 0) unlockKeep.add(id);
   }
+  next.unlocked = [...unlockKeep].slice(0, 500);
+
+  const prevHeroes = Array.isArray(base.unlockedHeroes)
+    ? base.unlockedHeroes.map((c) => String(c).slice(0, 64))
+    : [];
+  next.unlockedHeroes = [...new Set(prevHeroes)].slice(0, 50);
 
   if (stripped > 0) {
     console.warn(

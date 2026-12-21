@@ -89,19 +89,14 @@ async function sendViaSmtp(to, subject, text) {
   return true;
 }
 
-/** @returns {{ ok: true, devCode?: string } | { ok: false, error: string }} */
-export async function sendVerifyEmail(toRaw, code) {
+async function sendMailMessage(toRaw, subject, text) {
   const to = sanitizeEmail(toRaw);
   if (!to) return { ok: false, error: "Некорректный email" };
 
-  const subject = "Might of Orakul — код подтверждения";
-  const text =
-    `Код подтверждения: ${code}\n\n` +
-    `Действует 15 минут. Если это не ты — просто игнорируй письмо.\n`;
-
   if (mailDevMode()) {
-    console.log(`[mail:dev] → ${to} code=${code}`);
-    return { ok: true, devCode: code };
+    console.log(`[mail:dev] → ${to} subject=${subject} text=${text.slice(0, 120)}`);
+    const m = text.match(/\b(\d{6})\b/);
+    return { ok: true, ...(m ? { devCode: m[1] } : {}) };
   }
 
   if (!mailConfigured()) {
@@ -125,4 +120,24 @@ export async function sendVerifyEmail(toRaw, code) {
       error: "Не удалось отправить письмо. Попробуй позже.",
     };
   }
+}
+
+/** @returns {{ ok: true, devCode?: string } | { ok: false, error: string }} */
+export async function sendVerifyEmail(toRaw, code) {
+  return sendMailMessage(
+    toRaw,
+    "Might of Orakul — код подтверждения",
+    `Код подтверждения: ${code}\n\n` +
+      `Действует 15 минут. Если это не ты — просто игнорируй письмо.\n`,
+  );
+}
+
+/** @returns {{ ok: true, devCode?: string } | { ok: false, error: string }} */
+export async function sendPasswordResetEmail(toRaw, code) {
+  return sendMailMessage(
+    toRaw,
+    "Might of Orakul — сброс пароля",
+    `Код сброса пароля: ${code}\n\n` +
+      `Действует 15 минут. Если ты не просил сброс — игнорируй письмо.\n`,
+  );
 }

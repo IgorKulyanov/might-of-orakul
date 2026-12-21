@@ -20,6 +20,7 @@ import {
   mailDevMode,
   makeVerifyCode,
   sanitizeEmail,
+  sendPasswordResetEmail,
   sendVerifyEmail,
 } from "./mail.js";
 import {
@@ -54,6 +55,7 @@ import {
 import { maybeAutoSnapshot } from "./ownedSnapshots.js";
 import {
   telegramAuthConfigured,
+  telegramDevBypass,
   verifyTelegramInitData,
 } from "./telegramAuth.js";
 import {
@@ -875,6 +877,111 @@ app.post(
   },
 );
 
+/** Сброс пароля: код на почту аккаунта. */
+app.post(
+  "/api/password-reset/request",
+  rateLimitMiddleware({
+    name: "pw-reset-req",
+    maxN: 6,
+    windowMs: 60_000,
+    keyFn: (req) => `pw-reset-req:${clientIp(req)}`,
+  }),
+  async (req, res) => {
+    try {
+      const identity = String(req.body?.email || req.body?.login || "").trim();
+      if (!identity) {
+        res.status(400).json({ error: "Укажи почту или логин" });
+        return;
+      }
+      if (!mailConfigured()) {
+        res.status(503).json({ error: "Почта на сервере не настроена" });
+        return;
+      }
+      const found = findUserByLoginOrEmail(getLiveDb(), identity);
+      // Не светим, есть ли аккаунт.
+      if (!found?.email) {
+        res.json({ ok: true });
+        return;
+      }
+      const code = makeVerifyCode();
+      await withDb((db) => {
+        const u = db.users.find((x) => x.id === found.id);
+        if (!u) return;
+        u.passwordResetCode = code;
+        u.passwordResetExpires = Date.now() + VERIFY_TTL_MS;
+        persistLiveDb();
+      });
+      const sent = await sendPasswordResetEmail(found.email, code);
+      if (!sent.ok) {
+        res.status(502).json({ error: sent.error || "Не удалось отправить код" });
+        return;
+      }
+      res.json({
+        ok: true,
+        email: maskEmail(found.email),
+        ...(sent.devCode ? { devCode: sent.devCode } : {}),
+      });
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ error: "Ошибка сброса пароля" });
+    }
+  },
+);
+
+app.post(
+  "/api/password-reset/confirm",
+  rateLimitMiddleware({
+    name: "pw-reset-ok",
+    maxN: 12,
+    windowMs: 60_000,
+    keyFn: (req) => `pw-reset-ok:${clientIp(req)}`,
+  }),
+  async (req, res) => {
+    try {
+      const identity = String(req.body?.email || req.body?.login || "").trim();
+      const code = String(req.body?.code || "")
+        .replace(/\D/g, "")
+        .slice(0, 8);
+      const password = String(req.body?.password || "").slice(0, 72);
+      if (!identity || code.length < 4 || password.length < 4) {
+        res.status(400).json({ error: "Нужны почта/логин, код и новый пароль" });
+        return;
+      }
+      const passwordHash = await bcrypt.hash(password, 10);
+      const result = await withDb((db) => {
+        const user = findUserByLoginOrEmail(db, identity);
+        if (!user) return { missing: true };
+        if (
+          !user.passwordResetCode ||
+          String(user.passwordResetCode) !== code ||
+          Number(user.passwordResetExpires || 0) < Date.now()
+        ) {
+          return { badCode: true };
+        }
+        user.passwordHash = passwordHash;
+        user.passwordResetCode = null;
+        user.passwordResetExpires = 0;
+        user.token = uuid();
+        touchSeen(user);
+        persistLiveDb();
+        return { token: user.token, user: publicUser(user) };
+      });
+      if (result.missing) {
+        res.status(404).json({ error: "Аккаунт не найден" });
+        return;
+      }
+      if (result.badCode) {
+        res.status(400).json({ error: "Неверный или просроченный код" });
+        return;
+      }
+      res.json(result);
+    } catch (e) {
+      console.error(e);
+      res.status(500).json({ error: "Ошибка смены пароля" });
+    }
+  },
+);
+
 app.post(
   "/api/resend-email-code",
   rateLimitMiddleware({ name: "resend-email", maxN: 6, windowMs: 60_000 }),
@@ -950,6 +1057,13 @@ app.post(
           return;
         }
         telegramId = checked.telegramId;
+      } else if (!telegramDevBypass()) {
+        // Без токена бота любой telegramId = бесплатный аккаунт. В проде — стоп.
+        res.status(503).json({
+          error: "Telegram login не настроен на сервере",
+          code: "TG_NOT_CONFIGURED",
+        });
+        return;
       }
       if (!telegramId) {
         res.status(400).json({ error: "Нет telegramId" });

@@ -269,27 +269,6 @@ export function sanitizeOwned(raw, prev, _opts = {}) {
     ].slice(0, 50);
   }
 
-  // Прокачка карт: max(клиент, сервер) — телефон с пустым {} не затирает покупки с ПК.
-  {
-    const prevUp =
-      base.cardUpgrades && typeof base.cardUpgrades === "object"
-        ? base.cardUpgrades
-        : {};
-    const nextUp =
-      next.cardUpgrades && typeof next.cardUpgrades === "object"
-        ? next.cardUpgrades
-        : {};
-    const up = {};
-    for (const src of [prevUp, nextUp]) {
-      for (const [k, v] of Object.entries(src)) {
-        const n = Math.floor(Number(v));
-        if (!Number.isFinite(n) || n < 1) continue;
-        const id = String(k).slice(0, 64);
-        up[id] = Math.min(3, Math.max(up[id] || 1, n));
-      }
-    }
-    next.cardUpgrades = up;
-  }
   {
     // Осколки меняют только shop/buy и shop/unlock. PUT сейва их не трогает:
     // иначе старая вкладка откатывает или накручивает счётчик любой карты.
@@ -305,6 +284,20 @@ export function sanitizeOwned(raw, prev, _opts = {}) {
       sh[id] = Math.min(50_000, n);
     }
     next.cardShards = sh;
+  }
+  {
+    // Прокачка карт — только POST /api/shop/upgrade. PUT не поднимает уровень.
+    const prevUp =
+      base.cardUpgrades && typeof base.cardUpgrades === "object"
+        ? base.cardUpgrades
+        : {};
+    const up = {};
+    for (const [k, v] of Object.entries(prevUp)) {
+      const n = Math.floor(Number(v));
+      if (!Number.isFinite(n) || n < 1) continue;
+      up[String(k).slice(0, 64)] = Math.min(3, n);
+    }
+    next.cardUpgrades = up;
   }
 
   // Умения оракула: union — ПК со старым сейвом не затирает покупки с телефона.
@@ -532,6 +525,20 @@ export function sanitizeOwned(raw, prev, _opts = {}) {
 
   const clamped = clampOwnedShopGains(base, next);
   /* Открытие в оракул — только POST /api/shop/unlock (кнопка осколков). */
+  {
+    const unlockedSet = new Set(
+      Array.isArray(clamped.unlocked) ? clamped.unlocked.map(String) : [],
+    );
+    if (clamped.decks && typeof clamped.decks === "object") {
+      for (const [deckId, cards] of Object.entries(clamped.decks)) {
+        if (!Array.isArray(cards)) continue;
+        clamped.decks[deckId] = cards
+          .map((id) => String(id || "").slice(0, 64))
+          .filter((id) => id && unlockedSet.has(id))
+          .slice(0, 40);
+      }
+    }
+  }
   return clamped;
 }
 
