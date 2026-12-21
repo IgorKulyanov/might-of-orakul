@@ -14366,17 +14366,17 @@ html.is-hand-dragging .oracle-folio {
   position: relative;
   width: 100%;
   height: 100dvh;
-  max-width: 520px;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
   display: flex;
   flex-direction: column;
-  background: #0a0c12;
+  background: #083044;
   color: #f1faee;
   overflow: hidden;
 }
 
 .faction-war-screen.is-placing {
-  max-width: min(720px, 100%);
+  max-width: none;
 }
 
 .faction-war-top {
@@ -14433,16 +14433,13 @@ html.is-hand-dragging .oracle-folio {
   position: relative;
   touch-action: none;
   overflow: hidden;
-  background: #061018;
+  background: #083044;
 }
 
 .faction-war-world {
   position: absolute;
   inset: 0;
-  transform-origin: center center;
-  transform: translate3d(0, 0, 0) scale(1);
-  will-change: transform;
-  backface-visibility: hidden;
+  transform: none;
 }
 
 .faction-war-plane {
@@ -14488,8 +14485,8 @@ html.is-hand-dragging .oracle-folio {
 .faction-war-node {
   position: absolute;
   transform: translate(-50%, -50%);
-  width: 2.35rem;
-  height: 2.35rem;
+  width: 2.55rem;
+  height: 2.55rem;
   padding: 0;
   border: none;
   background: transparent;
@@ -14499,8 +14496,8 @@ html.is-hand-dragging .oracle-folio {
 
 .faction-war-node.is-citadel,
 .faction-war-node.is-center {
-  width: 2.85rem;
-  height: 2.85rem;
+  width: 3.05rem;
+  height: 3.05rem;
 }
 
 .faction-war-node-icon {
@@ -14580,16 +14577,20 @@ html.is-hand-dragging .oracle-folio {
 .faction-war-node-name {
   position: absolute;
   left: 50%;
-  top: 115%;
+  top: calc(100% + 0.18rem);
   transform: translateX(-50%);
-  max-width: 6.5rem;
-  white-space: normal;
+  max-width: 6.2rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   text-align: center;
-  line-height: 1.15;
-  font-size: 0.58rem;
-  padding: 0.1rem 0.25rem;
+  line-height: 1.2;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.08rem 0.32rem;
   border-radius: 4px;
-  background: rgba(0, 0, 0, 0.65);
+  color: #f7f1e4;
+  background: rgba(8, 12, 18, 0.82);
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.12s ease;
@@ -14615,7 +14616,8 @@ html.is-hand-dragging .oracle-folio {
   opacity: 0;
 }
 
-.faction-war-node.is-near .faction-war-node-name {
+.faction-war-node.is-near .faction-war-node-name,
+.faction-war-node.is-selected .faction-war-node-name {
   opacity: 1;
 }
 

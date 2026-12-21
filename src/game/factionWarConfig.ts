@@ -43,14 +43,14 @@ export const WAR_MAP_H = 1672;
 export const WAR_MAP_ASPECT = WAR_MAP_W / WAR_MAP_H;
 
 /** LOD: дальше этого scale — только маркеры. */
-export const WAR_LOD_FAR = 1.15;
+export const WAR_LOD_FAR = 1.12;
 
-/** LOD: ближе — полные иконки и названия. */
-export const WAR_LOD_NEAR = 1.85;
+/** LOD: ближе — названия точек обычным размером, без растягивания. */
+export const WAR_LOD_NEAR = 1.45;
 
 /** Мин/макс зум камеры. */
 export const WAR_ZOOM_MIN = 1;
-export const WAR_ZOOM_MAX = 3.2;
+export const WAR_ZOOM_MAX = 2.6;
 /** В режиме расстановки можно чуть отдалить. */
 export const WAR_ZOOM_MIN_PLACE = 0.72;
 

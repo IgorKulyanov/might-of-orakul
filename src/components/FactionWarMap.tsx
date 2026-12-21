@@ -27,7 +27,6 @@ import { MAP_NODES, type WarMapNode } from "../game/mapNodes";
 import {
   canAttackFromYourPost,
   emptyWarState,
-  frontNodeIds,
   resolvedNode,
   savePlaceOverrides,
   tickActions,
@@ -69,6 +68,28 @@ type Cam = { x: number; y: number; scale: number };
 
 function clamp(n: number, a: number, b: number) {
   return Math.max(a, Math.min(b, n));
+}
+
+/** Карта закрывает окно целиком: края не открывают пустой фон. */
+function coverSize(vw: number, vh: number) {
+  let w = vw;
+  let h = w / WAR_MAP_ASPECT;
+  if (h < vh) {
+    h = vh;
+    w = h * WAR_MAP_ASPECT;
+  }
+  return { w, h };
+}
+
+/** Вся карта видна целиком — только для админской расстановки точек. */
+function containSize(vw: number, vh: number) {
+  let w = vw;
+  let h = w / WAR_MAP_ASPECT;
+  if (h > vh) {
+    h = vh;
+    w = h * WAR_MAP_ASPECT;
+  }
+  return { w, h };
 }
 
 function factionColor(f: Faction | null | undefined): string {
@@ -214,27 +235,37 @@ export function FactionWarMap({
   const placeModeRef = useRef(placeMode);
   placeModeRef.current = placeMode;
   const nodesRef = useRef<WarMapNode[]>([]);
-  const [planeBox, setPlaneBox] = useState({ w: 0, h: 0 });
+  const [viewBox, setViewBox] = useState({ w: 0, h: 0 });
+
+  const baseSize = useCallback((vw: number, vh: number) => {
+    if (placeModeRef.current) return containSize(vw, vh);
+    return coverSize(vw, vh);
+  }, []);
 
   const paintCam = useCallback(() => {
-    const el = worldRef.current;
-    if (!el) return;
+    const plane = planeRef.current;
+    const vp = viewportRef.current;
+    if (!plane || !vp) return;
+    const vw = Math.max(1, vp.clientWidth);
+    const vh = Math.max(1, vp.clientHeight);
     const { x, y, scale } = camRef.current;
-    el.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`;
-  }, []);
+    const base = baseSize(vw, vh);
+    const pw = base.w * scale;
+    const ph = base.h * scale;
+    plane.style.width = `${pw}px`;
+    plane.style.height = `${ph}px`;
+    plane.style.left = `calc(50% + ${x}px)`;
+    plane.style.top = `calc(50% + ${y}px)`;
+    if (worldRef.current) worldRef.current.style.transform = "none";
+  }, [baseSize]);
 
   const fitPlane = useCallback(() => {
     const el = viewportRef.current;
     if (!el) return;
-    const vw = Math.max(1, el.clientWidth);
-    const vh = Math.max(1, el.clientHeight);
-    let w = vw;
-    let h = w / WAR_MAP_ASPECT;
-    if (h > vh) {
-      h = vh;
-      w = h * WAR_MAP_ASPECT;
-    }
-    setPlaneBox({ w, h });
+    setViewBox({
+      w: Math.max(1, el.clientWidth),
+      h: Math.max(1, el.clientHeight),
+    });
   }, []);
 
   useEffect(() => {
@@ -262,26 +293,26 @@ export function FactionWarMap({
     if (!el) return { x: x0, y: y0, scale };
     const w = Math.max(1, el.clientWidth);
     const h = Math.max(1, el.clientHeight);
-    const pw = Math.max(1, planeBox.w || w);
-    const ph = Math.max(1, planeBox.h || h);
+    const base = baseSize(w, h);
+    const pw = base.w * scale;
+    const ph = base.h * scale;
     if (placeModeRef.current) {
-      // Можно утащить любой край плоскости в центр экрана (+ запас).
-      const maxPanX = (pw * scale) / 2 + w * 0.2;
-      const maxPanY = (ph * scale) / 2 + h * 0.35;
+      const maxPanX = Math.max(0, (pw - w) / 2) + w * 0.08;
+      const maxPanY = Math.max(0, (ph - h) / 2) + h * 0.08;
       return {
         scale,
         x: clamp(x0, -maxPanX, maxPanX),
         y: clamp(y0, -maxPanY, maxPanY),
       };
     }
-    const maxPanX = ((scale - 1) * w) / 2 + w * 0.12;
-    const maxPanY = ((scale - 1) * h) / 2 + h * 0.12;
+    const maxPanX = Math.max(0, (pw - w) / 2);
+    const maxPanY = Math.max(0, (ph - h) / 2);
     return {
       scale,
       x: clamp(x0, -maxPanX, maxPanX),
       y: clamp(y0, -maxPanY, maxPanY),
     };
-  }, [planeBox.w, planeBox.h]);
+  }, [baseSize]);
 
   const applyCam = useCallback(
     (next: Cam, syncLod = false) => {
@@ -297,8 +328,8 @@ export function FactionWarMap({
   );
 
   useEffect(() => {
-    paintCam();
-  }, [paintCam]);
+    applyCam(camRef.current, true);
+  }, [applyCam, viewBox.w, viewBox.h, placeMode]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -365,37 +396,33 @@ export function FactionWarMap({
 
   const dailyLeftMs = Math.max(0, war.nextDailyAt - now);
 
-  const focusNode = useCallback(
-    (id: string) => {
-      const n = nodeById.get(id);
-      if (!n) return;
-      const pw = Math.max(1, planeBox.w || viewportRef.current?.clientWidth || 1);
-      const ph = Math.max(1, planeBox.h || viewportRef.current?.clientHeight || 1);
+  const zoomAt = useCallback(
+    (clientX: number, clientY: number, nextScale: number, syncLod: boolean) => {
+      const vp = viewportRef.current;
+      const plane = planeRef.current;
+      if (!vp || !plane) {
+        applyCam({ ...camRef.current, scale: nextScale }, syncLod);
+        return;
+      }
+      const vr = vp.getBoundingClientRect();
+      const pr = plane.getBoundingClientRect();
+      const px = pr.width > 1 ? (clientX - pr.left) / pr.width : 0.5;
+      const py = pr.height > 1 ? (clientY - pr.top) / pr.height : 0.5;
       const zMin = placeModeRef.current ? WAR_ZOOM_MIN_PLACE : WAR_ZOOM_MIN;
       const scale = clamp(
-        Math.max(camRef.current.scale, placeModeRef.current ? 1 : 1.6),
+        Number.isFinite(nextScale) ? nextScale : camRef.current.scale,
         zMin,
         WAR_ZOOM_MAX,
       );
-      const x = (0.5 - n.x / 100) * pw * scale;
-      const y = (0.5 - n.y / 100) * ph * scale;
-      applyCam({ x, y, scale }, true);
-      if (!placeModeRef.current) setSelectedId(id);
+      const base = baseSize(Math.max(1, vp.clientWidth), Math.max(1, vp.clientHeight));
+      const pw = base.w * scale;
+      const ph = base.h * scale;
+      const x = clientX - vr.left - (vr.width - pw) / 2 - px * pw;
+      const y = clientY - vr.top - (vr.height - ph) / 2 - py * ph;
+      applyCam({ x, y, scale }, syncLod);
     },
-    [nodeById, applyCam, planeBox],
+    [applyCam, baseSize],
   );
-
-  const goFront = () => {
-    const front = frontNodeIds(war, faction);
-    if (!front.length) {
-      const home = nodes.find(
-        (n) => n.homeFaction === faction && n.kind === "citadel",
-      );
-      if (home) focusNode(home.id);
-      return;
-    }
-    focusNode(front[0]!);
-  };
 
   const placeNodeAt = useCallback((id: string, pctX: number, pctY: number) => {
     setWar((s) => {
@@ -516,7 +543,7 @@ export function FactionWarMap({
       const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
       const nextScale = pinch0.current.scale * (dist / pinch0.current.dist);
       if (!Number.isFinite(nextScale)) return;
-      applyCam({ ...camRef.current, scale: nextScale }, false);
+      zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, nextScale, false);
       moved.current = true;
       return;
     }
@@ -566,10 +593,7 @@ export function FactionWarMap({
   const onWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     e.preventDefault();
     const factor = e.deltaY > 0 ? 0.9 : 1.1;
-    applyCam(
-      { ...camRef.current, scale: camRef.current.scale * factor },
-      true,
-    );
+    zoomAt(e.clientX, e.clientY, camRef.current.scale * factor, true);
   };
 
   const onMapClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -591,8 +615,8 @@ export function FactionWarMap({
         best = n;
       }
     }
-    const hitR = (lodFar ? 36 : 28) * Math.max(0.75, camRef.current.scale);
-    if (best && bestD <= hitR) focusNode(best.id);
+    const hitR = lodFar ? 34 : 28;
+    if (best && bestD <= hitR) setSelectedId(best.id);
     else setSelectedId(null);
   };
 
@@ -789,11 +813,6 @@ export function FactionWarMap({
           <div
             className="faction-war-plane"
             ref={planeRef}
-            style={
-              planeBox.w > 0
-                ? { width: planeBox.w, height: planeBox.h }
-                : undefined
-            }
           >
             <img
               className="faction-war-bg"
@@ -869,11 +888,6 @@ export function FactionWarMap({
       </div>
 
       <div className="faction-war-fab-col">
-        {!placeMode ? (
-          <button type="button" className="faction-war-fab" onClick={goFront}>
-            На фронт
-          </button>
-        ) : null}
         {warToolsOn ? (
           <button
             type="button"
@@ -901,8 +915,12 @@ export function FactionWarMap({
               className="faction-war-fab ghost"
               onClick={() => {
                 const scale = Math.max(camRef.current.scale, 1.35);
-                const ph = Math.max(1, planeBox.h || 400);
-                applyCam({ x: 0, y: (0.5 - 0.92) * ph * scale, scale }, true);
+                const vp = viewportRef.current;
+                const base = baseSize(
+                  Math.max(1, vp?.clientWidth || 400),
+                  Math.max(1, vp?.clientHeight || 400),
+                );
+                applyCam({ x: 0, y: (0.5 - 0.92) * base.h * scale, scale }, true);
               }}
             >
               К низу
@@ -912,8 +930,12 @@ export function FactionWarMap({
               className="faction-war-fab ghost"
               onClick={() => {
                 const scale = Math.max(camRef.current.scale, 1.35);
-                const ph = Math.max(1, planeBox.h || 400);
-                applyCam({ x: 0, y: (0.5 - 0.08) * ph * scale, scale }, true);
+                const vp = viewportRef.current;
+                const base = baseSize(
+                  Math.max(1, vp?.clientWidth || 400),
+                  Math.max(1, vp?.clientHeight || 400),
+                );
+                applyCam({ x: 0, y: (0.5 - 0.08) * base.h * scale, scale }, true);
               }}
             >
               К верху
