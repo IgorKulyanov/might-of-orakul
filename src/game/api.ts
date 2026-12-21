@@ -356,7 +356,8 @@ export function apiShopBuy(
     token,
     body: JSON.stringify({ cardId, currency, clientBuyId }),
     timeoutMs: 20_000,
-    retries: 4,
+    // Повтор той же покупки безопасен: сервер узнаёт clientBuyId и не списывает второй раз.
+    retries: 3,
   });
 }
 

@@ -521,17 +521,27 @@ export function clampOwnedShopGains(prev, next) {
       else delete nextCol[id];
     }
   }
+  // Старый сейв не снимает карту, которую сервер уже открыл.
+  for (const [id, rawN] of Object.entries(prevCol)) {
+    const prevN = Math.min(20, Math.floor(Number(rawN)) || 0);
+    if (prevN <= 0) continue;
+    const key = String(id).slice(0, 64);
+    const now = Math.floor(Number(nextCol[key])) || 0;
+    if (now < prevN) nextCol[key] = prevN;
+  }
   next.collection = nextCol;
 
   const prevPurchased = new Set(
     Array.isArray(base.purchased) ? base.purchased.map(String) : [],
   );
-  if (Array.isArray(next.purchased)) {
-    next.purchased = next.purchased
-      .map(String)
-      .filter((id) => prevPurchased.has(id))
-      .slice(0, 500);
-  }
+  next.purchased = [...prevPurchased].slice(0, 500);
+  const prevUnlocked = Array.isArray(base.unlocked)
+    ? base.unlocked.map(String)
+    : [];
+  const nextUnlocked = Array.isArray(next.unlocked)
+    ? next.unlocked.map(String)
+    : [];
+  next.unlocked = [...new Set([...prevUnlocked, ...nextUnlocked])].slice(0, 500);
 
   const prevHeroes = new Set(
     Array.isArray(base.unlockedHeroes)
@@ -670,7 +680,11 @@ export function applyShopBuy(owned, cardId, currency) {
     owned.cardShards && typeof owned.cardShards === "object"
       ? { ...owned.cardShards }
       : {};
-  shards[cardId] = (Math.floor(Number(shards[cardId])) || 0) + add;
+  const beforeSh = Math.floor(Number(shards[cardId])) || 0;
+  shards[cardId] = beforeSh + add;
+  if (shards[cardId] !== beforeSh + 1) {
+    return { ok: false, error: "Покупка не записала осколок" };
+  }
   owned.cardShards = shards;
 
   /* В оракул — POST /api/shop/unlock, не автоматом при покупке осколка. */

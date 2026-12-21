@@ -133,21 +133,55 @@ export function Collection({
     if (forcedTab) setTab(forcedTab);
   }, [forcedTab]);
 
+  const shopEpoch = useRef(0);
+  const shopHold = useRef(false);
+  const shopOwnedRef = useRef(owned);
+  const [shopOwned, setShopOwned] = useState(owned);
+
   const applyShopOwned = (userOwned: OwnedState, before: OwnedState): OwnedState => ({
     ...before,
     ...userOwned,
-    cardShards: userOwned.cardShards ?? before.cardShards,
+    // Серверный словарь осколков — правда для любой карты, включая нули после открытия.
+    cardShards:
+      userOwned.cardShards && typeof userOwned.cardShards === "object"
+        ? userOwned.cardShards
+        : before.cardShards,
     cardUpgrades: userOwned.cardUpgrades ?? before.cardUpgrades,
+    collection: userOwned.collection ?? before.collection,
+    unlocked: userOwned.unlocked ?? before.unlocked,
+    purchased: userOwned.purchased ?? before.purchased,
     decks: userOwned.decks ?? before.decks,
     activeDeckId: userOwned.activeDeckId ?? before.activeDeckId,
     homeFaction: before.homeFaction ?? userOwned.homeFaction,
+    gold: userOwned.gold ?? before.gold,
+    diamonds: userOwned.diamonds ?? before.diamonds,
   });
 
-  const pullShopOwned = async (before: OwnedState): Promise<OwnedState | null> => {
+  const showShopOwned = (next: OwnedState) => {
+    shopOwnedRef.current = next;
+    setShopOwned(next);
+  };
+
+  const commitShopOwned = (next: OwnedState) => {
+    shopEpoch.current += 1;
+    showShopOwned(next);
+    if (onApplyServerOwned) onApplyServerOwned(next);
+    else {
+      saveOwned(next);
+      onChange(next);
+    }
+  };
+
+  const pullShopOwned = async (
+    epoch = shopEpoch.current,
+  ): Promise<OwnedState | null> => {
     if (!authToken) return null;
     const { user } = await apiMe(authToken, { timeoutMs: 8000, retries: 2 });
     if (!user.owned) return null;
-    const next = applyShopOwned(user.owned, before);
+    // Поздний /api/me не откатывает покупку любой карты.
+    if (epoch !== shopEpoch.current) return shopOwnedRef.current;
+    const next = applyShopOwned(user.owned, shopOwnedRef.current);
+    showShopOwned(next);
     if (onApplyServerOwned) onApplyServerOwned(next);
     else {
       saveOwned(next);
@@ -156,24 +190,34 @@ export function Collection({
     return next;
   };
 
+  const refreshShopFromServer = () => {
+    if (!authToken || shopHold.current) return;
+    const epoch = shopEpoch.current;
+    void pullShopOwned(epoch).catch(() => {
+      /* магазин остаётся на текущем сейве */
+    });
+  };
+
+  // Пока магазин не в покупке, подтягиваем сейв родителя. Во время покупки
+  // старый owned не должен вернуть счётчик любой карты назад.
+  useEffect(() => {
+    if (shopHold.current) return;
+    shopOwnedRef.current = owned;
+    setShopOwned(owned);
+  }, [owned]);
+
   // Витрина должна показывать серверные осколки, а не вчерашний экран.
   useEffect(() => {
-    if (!authToken) return;
-    let dead = false;
-    void pullShopOwned(owned)
-      .then(() => {
-        if (dead) return;
-      })
-      .catch(() => {
-        /* магазин остаётся на текущем сейве */
-      });
-    return () => {
-      dead = true;
+    refreshShopFromServer();
+    const onVis = () => {
+      if (document.visibilityState === "visible") refreshShopFromServer();
     };
-    // Только вход в магазин: owned специально не в зависимостях.
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+    // Только вход в магазин и возврат во вкладку.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authToken]);
-  const diaBalance = owned.diamonds ?? 0;
+  const diaBalance = shopOwned.diamonds ?? 0;
   const [exchangeAmt, setExchangeAmt] = useState(1);
 
   useEffect(() => {
@@ -268,6 +312,8 @@ export function Collection({
       return;
     }
     unlockBusy.current = true;
+    shopHold.current = true;
+    shopEpoch.current += 1;
     const cardName = CARDS.find((c) => c.id === id)?.name ?? id;
     try {
       if (authToken) {
@@ -276,26 +322,14 @@ export function Collection({
           say("Сервер не вернул сейв");
           return;
         }
-        const next: OwnedState = {
-          ...owned,
-          ...user.owned,
-          cardShards: user.owned.cardShards ?? owned.cardShards,
-          cardUpgrades: user.owned.cardUpgrades ?? owned.cardUpgrades,
-          decks: user.owned.decks ?? owned.decks,
-          activeDeckId: user.owned.activeDeckId ?? owned.activeDeckId,
-          homeFaction: owned.homeFaction ?? user.owned.homeFaction,
-        };
-        if (onApplyServerOwned) onApplyServerOwned(next);
-        else {
-          saveOwned(next);
-          onChange(next);
-        }
+        const next = applyShopOwned(user.owned, shopOwnedRef.current);
+        commitShopOwned(next);
         syncLifetimeFromOwned(next);
         showUnlockReveal(id, cardName);
         say(`«${cardName}» открыта в оракуле`);
         return;
       }
-      const res = tryUnlockCardFromShards(owned, id);
+      const res = tryUnlockCardFromShards(shopOwnedRef.current, id);
       if (!res.ok) {
         say(res.reason ?? "Нельзя открыть");
         return;
@@ -309,6 +343,7 @@ export function Collection({
       say(e instanceof Error ? e.message : "Не удалось открыть");
     } finally {
       unlockBusy.current = false;
+      if (!shopBusy.current) shopHold.current = false;
     }
   };
 
@@ -363,11 +398,13 @@ export function Collection({
   };
 
   const upgrade = (id: string) => {
-    const res = tryUpgradeCard(owned, id);
+    const res = tryUpgradeCard(shopOwned, id);
     if (!res.ok) {
       say(res.reason ?? "Нельзя улучшить");
       return;
     }
+    shopEpoch.current += 1;
+    showShopOwned(res.owned);
     onChange(res.owned);
     const cardName = CARDS.find((c) => c.id === id)?.name ?? id;
     const lv = getCardUpgradeLevel(res.owned, id);
@@ -384,6 +421,7 @@ export function Collection({
 
   const clearShopBusy = () => {
     shopBusy.current = false;
+    shopHold.current = false;
     if (shopBusyTimer.current != null) {
       window.clearTimeout(shopBusyTimer.current);
       shopBusyTimer.current = null;
@@ -392,15 +430,18 @@ export function Collection({
 
   const armShopBusy = () => {
     shopBusy.current = true;
+    shopHold.current = true;
+    // Сразу гасим любой уже летящий /api/me: иначе он вернёт витрину назад.
+    shopEpoch.current += 1;
     if (shopBusyTimer.current != null) {
       window.clearTimeout(shopBusyTimer.current);
     }
-    // Если сеть зависла — не блокируем магазин навсегда.
+    // Замок снимает только конец запроса. Иначе второй клик покупает ещё раз,
+    // а поздний ответ откатывает счётчик любой карты.
     shopBusyTimer.current = window.setTimeout(() => {
-      shopBusy.current = false;
       shopBusyTimer.current = null;
-      say("Покупка слишком долгая — попробуй ещё раз");
-    }, 12_000);
+      if (shopBusy.current) say("Покупка ещё идёт — жди ответ сервера");
+    }, 20_000);
   };
 
   /** Золото / алмазы: ровно 1 осколок за клик. В оракул — только после порога ур.1. */
@@ -411,14 +452,15 @@ export function Collection({
     }
     const card = CARDS.find((c) => c.id === id);
     if (!card) return;
-    const lv = playerLevel(owned);
+    const bag = shopOwnedRef.current;
+    const lv = playerLevel(bag);
     if (!isCardAvailableInShop(card, lv)) {
       say(`«${card.name}» с ${minPlayerLevelForShopCard(card)} ур.`);
       return;
     }
-    if (!canBuyShardsForCard(owned, id)) {
+    if (!canBuyShardsForCard(bag, id)) {
       say(
-        ownedCopies(owned, id) > 0
+        ownedCopies(bag, id) > 0
           ? `«${card.name}» уже макс — ценник не нужен`
           : `«${card.name}» пока недоступна`,
       );
@@ -429,13 +471,13 @@ export function Collection({
     if (withDiamonds) {
       const price = card.priceDiamonds ?? 0;
       if (!price) return;
-      if ((owned.diamonds ?? 0) < price) {
+      if ((bag.diamonds ?? 0) < price) {
         alert(`Не хватает алмазов (нужно ${diamondText(price)}).`);
         return;
       }
     } else {
       const price = card.priceGold ?? 0;
-      const gold = owned.gold ?? 0;
+      const gold = bag.gold ?? 0;
       if (gold < price) {
         alert(
           `Не хватает золота.\nНужно ${goldText(price)}, у тебя ${goldText(gold)}`,
@@ -446,8 +488,8 @@ export function Collection({
     armShopBusy();
     const localBuy = () =>
       withDiamonds
-        ? buyShardsWithDiamonds(owned, id)
-        : buyShardsWithGold(owned, id);
+        ? buyShardsWithDiamonds(shopOwnedRef.current, id)
+        : buyShardsWithGold(shopOwnedRef.current, id);
     void commitBuy(id, currency, localBuy, shardN);
   };
 
@@ -459,7 +501,7 @@ export function Collection({
   ) => {
     const cardName =
       CARDS.find((c) => c.id === cardId)?.name ?? cardId;
-    const before = owned;
+    const before = shopOwnedRef.current;
     const hadCopy = ownedCopies(before, cardId) > 0;
     const flashAfter = (next: OwnedState) => {
       if (!hadCopy) {
@@ -498,7 +540,7 @@ export function Collection({
         clientBuyId,
       );
       if (!user.owned) {
-        const synced = await pullShopOwned(before);
+        const synced = await pullShopOwned();
         if (synced && getCardShards(synced, cardId) > getCardShards(before, cardId)) {
           trackShopBuyForDailies(1);
           trackLifetimeShopBuy(1);
@@ -510,12 +552,24 @@ export function Collection({
         return;
       }
       const next = applyShopOwned(user.owned, before);
-      // Сервер уже записал покупку — PUT /api/me тут только создаёт очередь и таймауты.
-      if (onApplyServerOwned) onApplyServerOwned(next);
-      else {
-        saveOwned(next);
-        onChange(next);
+      // Сервер обязан прибавить осколок этой карты. Иначе витрина врёт.
+      if (getCardShards(next, cardId) <= getCardShards(before, cardId)) {
+        const synced = await pullShopOwned();
+        if (
+          synced &&
+          getCardShards(synced, cardId) > getCardShards(before, cardId)
+        ) {
+          trackShopBuyForDailies(1);
+          trackLifetimeShopBuy(1);
+          syncLifetimeFromOwned(synced);
+          flashAfter(synced);
+          return;
+        }
+        alert("Сервер не записал осколок — нажми ещё раз");
+        return;
       }
+      // Сервер уже записал покупку — PUT /api/me тут только создаёт очередь и таймауты.
+      commitShopOwned(next);
       trackShopBuyForDailies(1);
       trackLifetimeShopBuy(1);
       syncLifetimeFromOwned(next);
@@ -523,7 +577,7 @@ export function Collection({
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Покупка не прошла";
       try {
-        const synced = await pullShopOwned(before);
+        const synced = await pullShopOwned();
         if (
           synced &&
           getCardShards(synced, cardId) > getCardShards(before, cardId)
@@ -564,10 +618,10 @@ export function Collection({
         <h1>{tab === "deck" ? "Колода" : "Магазин"}</h1>
         <div className="wallet-row">
           <span className="wallet-chip gold">
-            <GameIcon name="gold" size={16} /> {owned.gold ?? 0}
+            <GameIcon name="gold" size={16} /> {shopOwned.gold ?? 0}
           </span>
           <span className="wallet-chip dia">
-            <GameIcon name="diamond" size={16} /> {owned.diamonds ?? 0}
+            <GameIcon name="diamond" size={16} /> {shopOwned.diamonds ?? 0}
           </span>
         </div>
         <div className="tabs">
@@ -707,18 +761,18 @@ export function Collection({
       {tab === "cards" && (
         <div className="grid">
           {list.map((c, idx) => {
-            const have = ownedCopies(owned, c.id);
+            const have = ownedCopies(shopOwned, c.id);
             const inOracle = have > 0;
-            const levelOk = isCardAvailableInShop(c, playerLevel(owned));
+            const levelOk = isCardAvailableInShop(c, playerLevel(shopOwned));
             const locked = !inOracle && !levelOk;
             const shopReady = !inOracle && levelOk;
-            const canBuyShards = canBuyShardsForCard(owned, c.id);
+            const canBuyShards = canBuyShardsForCard(shopOwned, c.id);
             const showPrice = canBuyShards;
             const firstBuy =
               showPrice &&
               !list
                 .slice(0, idx)
-                .some((x) => canBuyShardsForCard(owned, x.id));
+                .some((x) => canBuyShardsForCard(shopOwned, x.id));
             const needLv = minPlayerLevelForShopCard(c);
             const tier =
               c.unitLevel && c.unitLevel >= 1 && c.unitLevel <= 5
@@ -737,7 +791,7 @@ export function Collection({
                   upgradeLevel={
                     isUpgradeableCard(c.id)
                       ? inOracle
-                        ? getCardUpgradeLevel(owned, c.id)
+                        ? getCardUpgradeLevel(shopOwned, c.id)
                         : null
                       : null
                   }
@@ -757,7 +811,7 @@ export function Collection({
                   <div className="shop-meta shop-meta-shards">
                     {isUpgradeableCard(c.id) ? (
                       (() => {
-                        const haveSh = getCardShards(owned, c.id);
+                        const haveSh = getCardShards(shopOwned, c.id);
                         if (!inOracle) {
                           const need = shardsNeededForUnlock(c.id);
                           if (need == null) {
@@ -790,7 +844,7 @@ export function Collection({
                             </button>
                           );
                         }
-                        const lv = getCardUpgradeLevel(owned, c.id);
+                        const lv = getCardUpgradeLevel(shopOwned, c.id);
                         const need = shardsNeededForNext(c.id, lv);
                         if (need == null) {
                           return (

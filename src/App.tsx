@@ -756,10 +756,11 @@ function mergeOwnedFromServer(user: ApiUser): OwnedState {
       serverLeads ? undefined : local.cardUpgrades,
       serverOwned?.cardUpgrades,
     ),
-    cardShards: mergeShardMaps(
-      serverLeads ? undefined : local.cardShards,
-      serverOwned?.cardShards,
-    ),
+    // Онлайн осколки пишет только сервер. Локальный max воскрешал старый счётчик.
+    cardShards:
+      serverOwned?.cardShards && typeof serverOwned.cardShards === "object"
+        ? serverOwned.cardShards
+        : mergeShardMaps(local.cardShards, undefined),
     activeDeckId: serverLeads
       ? (serverOwned?.activeDeckId ?? "starter")
       : (local.activeDeckId ?? serverOwned?.activeDeckId ?? "starter"),
@@ -1783,7 +1784,10 @@ export default function App() {
             unlockedHeroes: me.owned.unlockedHeroes ?? base.unlockedHeroes,
             level: me.owned.level ?? base.level,
             xp: me.owned.xp ?? base.xp,
-            cardShards: mergeShardMaps(base.cardShards, me.owned.cardShards),
+            cardShards:
+              me.owned.cardShards && typeof me.owned.cardShards === "object"
+                ? me.owned.cardShards
+                : base.cardShards,
             cardUpgrades: mergeUpgradeMaps(
               base.cardUpgrades,
               me.owned.cardUpgrades,

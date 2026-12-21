@@ -322,22 +322,18 @@ export function sanitizeOwned(raw, prev, opts = {}) {
     next.cardUpgrades = up;
   }
   {
+    // Осколки меняют только shop/buy и shop/unlock. PUT сейва их не трогает:
+    // иначе старая вкладка откатывает или накручивает счётчик любой карты.
     const prevSh =
       base.cardShards && typeof base.cardShards === "object"
         ? base.cardShards
         : {};
-    const nextSh =
-      next.cardShards && typeof next.cardShards === "object"
-        ? next.cardShards
-        : {};
     const sh = {};
-    for (const src of [prevSh, nextSh]) {
-      for (const [k, v] of Object.entries(src)) {
-        const n = Math.floor(Number(v));
-        if (!Number.isFinite(n) || n <= 0) continue;
-        const id = String(k).slice(0, 64);
-        sh[id] = Math.min(50_000, Math.max(sh[id] || 0, n));
-      }
+    for (const [k, v] of Object.entries(prevSh)) {
+      const n = Math.floor(Number(v));
+      if (!Number.isFinite(n) || n <= 0) continue;
+      const id = String(k).slice(0, 64);
+      sh[id] = Math.min(50_000, n);
     }
     next.cardShards = sh;
   }
