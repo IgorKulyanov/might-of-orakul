@@ -779,6 +779,28 @@ function spellsAll(fails: QaFail[], ok: string[]): void {
           });
           continue;
         }
+        if (s.you.hand.includes(id) || s.you.graveyard.includes(id)) {
+          fails.push({
+            area: "магия",
+            detail: `${id}: после каста карта должна висеть эхом, не в руке и не сразу в грейве`,
+          });
+          continue;
+        }
+        if (!s.you.activeSpells.some((sp) => sp.cardId === id)) {
+          fails.push({
+            area: "магия",
+            detail: `${id}: после каста нет эха — карта выпала из круга`,
+          });
+          continue;
+        }
+        s = endPlayerTurn(s);
+        if (!s.you.graveyard.includes(id)) {
+          fails.push({
+            area: "магия",
+            detail: `${id}: после конца хода карта должна лечь в своё кладбище`,
+          });
+          continue;
+        }
         passed += 1;
         continue;
       }

@@ -8892,13 +8892,14 @@ export function playMarionette(
     }
   }
 
+  const effects = resolveSpellEffects(
+    cardId,
+    card.spellEffects ?? [],
+    battleUpgradeLevel(next, "you", cardId),
+  );
   const selfDmg =
     (
-      resolveSpellEffects(
-        cardId,
-        card.spellEffects ?? [],
-        battleUpgradeLevel(next, "you", cardId),
-      ).find((e) => e.type === "marionette") as
+      effects.find((e) => e.type === "marionette") as
         | { selfDamage?: number }
         | undefined
     )?.selfDamage ?? 0;
@@ -8915,6 +8916,8 @@ export function playMarionette(
   if (foe.slots[puppetSlot]) {
     putToSleep(foe.slots[puppetSlot]!, next.log, me.name);
   }
+  // Как остальные разовые заклинания: эхо до конца хода, потом в своё кладбище и снова в круг.
+  addSpellEcho(next, me, foe, cardId, effects);
   next.selectedHand = null;
   next.selectedSlot = null;
   next.log = next.log.slice(0, 12);
