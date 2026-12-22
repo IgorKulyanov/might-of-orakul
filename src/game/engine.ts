@@ -1840,6 +1840,18 @@ function meleeStrike(
   }
 }
 
+/** Водяной голем ур.3: +2 HP после любого удара, включая героя. */
+function tryWaterGolemHeal(atk: CreatureInstance, log: string[]): void {
+  const heal = waterGolemLifesteal(hostUpgradeLevel(atk, atk.cardId));
+  if (atk.cardId !== "water_golem" || heal <= 0 || atk.health <= 0) return;
+  const before = atk.health;
+  atk.health = Math.min(effectiveBase(atk).hp, atk.health + heal);
+  const g = atk.health - before;
+  if (g > 0) {
+    log.unshift(`${getCard(atk.cardId).name}: прилив сил +${g} HP`);
+  }
+}
+
 /** Голем хил / элементаль splash после удара. */
 function tryWaterOnHit(
   atk: CreatureInstance,
@@ -1850,16 +1862,8 @@ function tryWaterOnHit(
   log: string[],
   state?: BattleState,
 ): void {
+  tryWaterGolemHeal(atk, log);
   const lv = hostUpgradeLevel(atk, atk.cardId);
-  const heal = waterGolemLifesteal(lv);
-  if (atk.cardId === "water_golem" && heal > 0) {
-    const before = atk.health;
-    atk.health = Math.min(effectiveBase(atk).hp, atk.health + heal);
-    const g = atk.health - before;
-    if (g > 0) {
-      log.unshift(`${getCard(atk.cardId).name}: прилив сил +${g} HP`);
-    }
-  }
   if (
     atk.cardId === "water_elemental" &&
     waterElementalSplash(lv) &&
@@ -5307,6 +5311,7 @@ export function attackWith(
       ...next.log,
     ].slice(0, 10);
     applyOnHitExtras(atk, null, me, foe, next.log);
+    tryWaterGolemHeal(atk, next.log);
     tryVampireGrow(me, fromSlot, next.log);
   } else if (pattern === "melee") {
     if (target !== fromSlot) {
@@ -8486,6 +8491,7 @@ export function takeAiStep(
         next.log.unshift(
           `Соперник: ${getCard(atk.cardId).name} бьёт тебя на ${atk.attack}`,
         );
+        tryWaterGolemHeal(atk, next.log);
         tryVampireGrow(me, i, next.log);
         hitHero = true;
       } else {
@@ -8494,6 +8500,7 @@ export function takeAiStep(
         next.log.unshift(
           `Соперник: ${getCard(atk.cardId).name} не может бить ${getCard(block.cardId).name} — удар в героя`,
         );
+        tryWaterGolemHeal(atk, next.log);
         tryVampireGrow(me, i, next.log);
         hitHero = true;
       }

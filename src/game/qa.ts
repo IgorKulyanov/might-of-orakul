@@ -1844,10 +1844,38 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
   assert("veles onPlayHealHero", () => {
     let s = boardForCreatures();
     s.you.hp = 10;
+    s.youCardUpgrades = { veles: 2 };
     s.you.hand = ["veles"];
     s.you.mana = { water: 9, hell: 9, death: 9, life: 9, nature: 9 };
     s = playCard(s, 0, 0);
     if (s.you.hp !== 12) return `велес хил ${s.you.hp}`;
+    return null;
+  });
+
+  assert("water golem L3 heal on hit", () => {
+    let s = boardForCreatures();
+    s.youCardUpgrades = { water_golem: 3 };
+    s.you.hand = ["water_golem"];
+    s.you.mana.water = 9;
+    s = playCard(s, 0, 0);
+    const g = s.you.slots[0];
+    if (!g) return "голем не вышел";
+    g.health = Math.max(1, g.health - 5);
+    g.canAttack = true;
+    s.enemy.slots[0] = dummy("tank", "t1", 40);
+    const beforeUnit = g.health;
+    s = attackWith(s, 0, 0);
+    if ((s.you.slots[0]?.health ?? 0) !== beforeUnit + 2) {
+      return `удар по существу: ${beforeUnit} → ${s.you.slots[0]?.health}`;
+    }
+    s.you.slots[0]!.canAttack = true;
+    s.you.slots[0]!.health = Math.max(1, s.you.slots[0]!.health - 5);
+    s.enemy.slots[0] = null;
+    const beforeHero = s.you.slots[0]!.health;
+    s = attackWith(s, 0, "hero");
+    if ((s.you.slots[0]?.health ?? 0) !== beforeHero + 2) {
+      return `удар по герою: ${beforeHero} → ${s.you.slots[0]?.health}`;
+    }
     return null;
   });
 
