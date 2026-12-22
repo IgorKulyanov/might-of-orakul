@@ -1253,6 +1253,16 @@ function tickBloodFrenzy(state: BattleState): void {
 
 function draw(p: PlayerState, n = 1, state?: BattleState): void {
   for (let i = 0; i < n; i++) {
+    // Рука полна → карта остаётся в колоде, в могилу не уходит.
+    if (p.hand.length >= MAX_HAND_SIZE) {
+      if (state) {
+        state.log = [
+          `${p.name}: рука полна — карта остаётся в колоде`,
+          ...state.log,
+        ].slice(0, 12);
+      }
+      break;
+    }
     if (p.deck.length === 0) {
       // Грейв → колода. Если пусто — просто нет добора.
       // Буйство крови стартует в end*Turn через shouldStartBloodFrenzy
@@ -1267,27 +1277,6 @@ function draw(p: PlayerState, n = 1, state?: BattleState): void {
       } else {
         continue;
       }
-    }
-    // Рука полна → карта с колоды сгорает в грейв, в руке не появляется
-    if (p.hand.length >= MAX_HAND_SIZE) {
-      const burned = p.deck.shift()!;
-      if (state && resourceSpellExhausted(state, p, burned)) {
-        if (state) {
-          state.log = [
-            `${p.name}: рука полна — ${getCard(burned).name} уже исчерпана`,
-            ...state.log,
-          ].slice(0, 12);
-        }
-      } else {
-        p.graveyard.push(burned);
-        if (state) {
-          state.log = [
-            `${p.name}: рука полна — ${getCard(burned).name} сразу в грейв`,
-            ...state.log,
-          ].slice(0, 12);
-        }
-      }
-      continue;
     }
     const drawn = p.deck.shift()!;
     if (state && resourceSpellExhausted(state, p, drawn)) {
@@ -3067,10 +3056,9 @@ function applySpellEffects(
           if (!u) return false;
           if (hasAbility(u.cardId, "immune_spells", u)) return false;
           if (foe.hand.length >= MAX_HAND_SIZE) {
-            foe.graveyard.push(u.cardId);
-          } else {
-            foe.hand.push(u.cardId);
+            return false;
           }
+          foe.hand.push(u.cardId);
           foe.slots[slot] = null;
           clearBondsForUnit(state, u.uid);
           return true;
@@ -3091,6 +3079,10 @@ function applySpellEffects(
           log.unshift(
             `${caster.name}: ${getCard(foe.slots[targetSlot]!.cardId).name} невосприимчив к заклинаниям`,
           );
+          break;
+        }
+        if (foe.hand.length >= MAX_HAND_SIZE) {
+          log.unshift(`${caster.name}: рука врага полна — карта остаётся на поле`);
           break;
         }
         const names: string[] = [getCard(foe.slots[targetSlot]!.cardId).name];
@@ -3349,21 +3341,18 @@ function applySpellEffects(
           );
           break;
         }
+        if (caster.hand.length >= MAX_HAND_SIZE) {
+          log.unshift(`${caster.name}: предатель — рука полна`);
+          break;
+        }
         const id = u.cardId;
         foe.slots[targetSlot] = null;
         syncBoardAuras(foe, log);
         clearBondsForUnit(state, u.uid);
-        if (caster.hand.length >= MAX_HAND_SIZE) {
-          caster.graveyard.push(id);
-          log.unshift(
-            `${caster.name}: предатель — рука полна, ${getCard(id).name} в сброс`,
-          );
-        } else {
-          caster.hand.push(id);
-          log.unshift(
-            `${caster.name}: предатель — ${getCard(id).name} перешёл в твою руку (на эту битву)`,
-          );
-        }
+        caster.hand.push(id);
+        log.unshift(
+          `${caster.name}: предатель — ${getCard(id).name} перешёл в твою руку (на эту битву)`,
+        );
         break;
       }
       case "last_stand": {

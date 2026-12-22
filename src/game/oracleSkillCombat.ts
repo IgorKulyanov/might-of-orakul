@@ -550,6 +550,7 @@ export function castOracleSkill(
       const u = needEnemy(opts.targetSlot);
       const thr = nEpic(2, epic);
       if (u.attack > thr) throw new Error(`Нужна атака ≤ ${thr}`);
+      if (foe.hand.length >= 5) throw new Error("Рука врага полна");
       const cardId = u.cardId;
       foe.slots[opts.targetSlot!] = null;
       foe.hand.push(cardId);

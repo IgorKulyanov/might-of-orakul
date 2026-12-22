@@ -540,6 +540,21 @@ function manaRules(fails: QaFail[], ok: string[]): void {
         detail: `после хода врага рука ${extraSecond.you.hand.length}, ждали 5`,
       });
     }
+    // Полная рука: следующий добор остаётся в колоде, не в могиле.
+    extraSecond = endPlayerTurn(extraSecond);
+    extraSecond = endEnemyTurn(extraSecond);
+    if (extraSecond.you.graveyard.length) {
+      fails.push({
+        area: "лишняя карта",
+        detail: `полная рука сбросила в грейв: ${extraSecond.you.graveyard.join(",")}`,
+      });
+    }
+    if (extraSecond.you.hand.length !== 5) {
+      fails.push({
+        area: "лишняя карта",
+        detail: `после полной руки рука ${extraSecond.you.hand.length}, ждали 5`,
+      });
+    }
   }
 
   tideSecond = advanceToYourTurn(tideSecond, 3);
@@ -1912,6 +1927,24 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
     s.enemy.slots[2] = dummy("tank", "t2", 1);
     s = attackWith(s, 0, 2);
     if (s.you.slots[0]?.canAttack) return "бонусный ход должен быть раз за ход";
+    return null;
+  });
+
+  assert("kelpie L2 hit is 4", () => {
+    let s = boardForCreatures();
+    s.youCardUpgrades = { kelpie: 2 };
+    s.you.hand = ["kelpie"];
+    s.enemy.slots[0] = dummy("tank", "t1", 20);
+    s = playCard(s, 0, 2);
+    const u = s.you.slots[2];
+    if (!u || u.attack !== 4 || u.health !== 8) {
+      return `келпи L2 статы ${u?.attack}/${u?.health}, ждали 4/8`;
+    }
+    u.canAttack = true;
+    const before = s.enemy.slots[0]!.health;
+    s = attackWith(s, 2, 0);
+    const dealt = before - (s.enemy.slots[0]?.health ?? 0);
+    if (dealt !== 4) return `келпи L2 ударил на ${dealt}, ждали 4`;
     return null;
   });
 
