@@ -131,7 +131,11 @@ import {
   tickOracleSkillPassivesEnd,
   tickOracleSkillPassivesStart,
 } from "./oracleSkillCombat";
-import { getSkill, unitImmuneToOracleSkills } from "./oracleSkills";
+import {
+  getSkill,
+  hasEquippedSkill,
+  unitImmuneToOracleSkills,
+} from "./oracleSkills";
 import { flipBattle } from "./pvpFlip";
 import { startManaBonus } from "./progression";
 import {
@@ -5919,7 +5923,19 @@ function beginTurn(
     const foe = p.id === "you" ? opts.state.enemy : opts.state.you;
     tickOracleSkillPassivesStart(p, foe, ownTurn, log);
   }
-  if (!opts?.skipDraw) draw(p, 1, opts?.state);
+  // «Лишняя карта» уже дала 5-ю в старте. Первый ход второго игрока
+  // иначе добирает в полную руку и сжигает карту в кладбище до хода.
+  const extraCardHoldsDraw =
+    ownTurn === 1 &&
+    hasEquippedSkill(p, "extra_card") &&
+    p.hand.length >= MAX_HAND_SIZE;
+  if (!opts?.skipDraw && extraCardHoldsDraw) {
+    log.unshift(
+      `${p.name}: лишняя карта — стартовый добор не сжигает карту`,
+    );
+  } else if (!opts?.skipDraw) {
+    draw(p, 1, opts?.state);
+  }
   if (p.bonusDrawTurns > 0) {
     draw(p, 1, opts?.state);
     p.bonusDrawTurns -= 1;

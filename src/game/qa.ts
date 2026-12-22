@@ -494,6 +494,54 @@ function manaRules(fails: QaFail[], ok: string[]): void {
       detail: `второй: на круге ${tideSecond.turn} (свой ${tideSecond.you.ownTurnIndex}) вода=${tideSecond.you.mana.water} — бонус не должен прийти на 3-й шаг очереди`,
     });
   }
+  // «Лишняя карта» + ход вторым: первый добор не должен жечь карту в грейв.
+  {
+    const extraDeck = [
+      "aquilite",
+      "water_spirit",
+      "hero_mana",
+      "ice_trap",
+      "elf",
+      "spider",
+      "skeleton",
+      "zombie",
+      "tank",
+      "poison",
+      "strike",
+      "slow_foe",
+    ];
+    let extraSecond = createBattle(
+      extraDeck,
+      extraDeck,
+      "hero_water",
+      "hero_hell",
+      "QA",
+      10,
+      10,
+      "enemy",
+      { youSkills: ["water_extra_card"], enemySkills: ["hell_school_mana"] },
+    );
+    if (extraSecond.you.hand.length !== 5) {
+      fails.push({
+        area: "лишняя карта",
+        detail: `старт второго: рука ${extraSecond.you.hand.length}, ждали 5`,
+      });
+    }
+    extraSecond = endEnemyTurn(extraSecond);
+    if (extraSecond.you.graveyard.length) {
+      fails.push({
+        area: "лишняя карта",
+        detail: `ход вторым сжёг в грейв: ${extraSecond.you.graveyard.join(",")}`,
+      });
+    }
+    if (extraSecond.you.hand.length !== 5) {
+      fails.push({
+        area: "лишняя карта",
+        detail: `после хода врага рука ${extraSecond.you.hand.length}, ждали 5`,
+      });
+    }
+  }
+
   tideSecond = advanceToYourTurn(tideSecond, 3);
   if (
     (tideSecond.you.mana.water ?? 0) !== tideStart + 1 ||

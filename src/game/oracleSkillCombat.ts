@@ -757,8 +757,8 @@ export function applyOracleSkillBattleStart(state: BattleState): void {
       );
     }
     if (hasEquippedSkill(p, "extra_card")) {
-      // добор уже сделан в createBattle — добавим ещё одну если колода есть
-      if (p.deck.length) {
+      // +1 в руку со старта. Потолок руки 5 — не кладём 6-ю и не жжём в грейв.
+      if (p.deck.length && p.hand.length < 5) {
         p.hand.push(p.deck.shift()!);
         state.log = [`${p.name}: лишняя карта`, ...state.log].slice(0, 14);
       }
