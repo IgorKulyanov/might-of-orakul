@@ -1415,7 +1415,7 @@ export function Battle({
   /** Могильщик: индекс выбранной карты в грейве */
   const [gravePickIdx, setGravePickIdx] = useState<number | null>(null);
   /**
-   * Банши/русалка/сукуб/леший: напротив по умолчанию бьют.
+   * Банши/русалка/суккуб/леший: напротив по умолчанию бьют.
    * Режим «умение» — оглушить/усыпить/обмен и по клетке напротив.
    */
   const [flexIntent, setFlexIntent] = useState<"strike" | "skill">("strike");
@@ -3139,7 +3139,7 @@ export function Battle({
       return;
     }
 
-    // Режим «умение»: сукуб — усыпить мужчину (в т.ч. напротив)
+    // Режим «умение»: суккуб — усыпить мужчину (в т.ч. напротив)
     if (
       wantSkill &&
       succubusReady &&

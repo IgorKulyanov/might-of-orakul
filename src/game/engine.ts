@@ -1094,7 +1094,7 @@ function canPhysicallyAttack(
   defenderId: string,
   defender?: CreatureInstance | null,
 ): boolean {
-  // Сукуб: мужчины не бьют, только женщины (или магия — не сюда)
+  // Суккуб: мужчины не бьют, только женщины (или магия — не сюда)
   if (abilityOf(defenderId, defender) === "succubus_flex") {
     if (creatureGender(attackerId) === "male") return false;
   }
@@ -5184,7 +5184,7 @@ export function floodWithLeviathan(
   return next;
 }
 
-/** Сукуб: усыпить любую мужскую карту. */
+/** Суккуб: усыпить любую мужскую карту. */
 export function sleepWithSuccubus(
   state: BattleState,
   fromSlot: number,
@@ -5205,7 +5205,7 @@ export function sleepWithSuccubus(
   }
   if (creatureGender(tgt.cardId) !== "male") {
     next.log = [
-      `Сукуб усыпляет только мужчин (не ${getCard(tgt.cardId).name})`,
+      `Суккуб усыпляет только мужчин (не ${getCard(tgt.cardId).name})`,
       ...next.log,
     ].slice(0, 10);
     return next;

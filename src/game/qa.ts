@@ -1589,7 +1589,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
     s.enemy.slots[1] = dummy("spearman", "sp1", 2);
     s = sleepWithSuccubus(s, 0, 1);
     if (!s.enemy.slots[1]!.statuses.some((st) => st.type === "sleep")) {
-      return "сукуб не усыпила";
+      return "суккуб не усыпила";
     }
     return null;
   });
@@ -1599,7 +1599,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
     s.you.slots[0] = arm(dummy("spearman", "m1", 2));
     s.enemy.slots[0] = dummy("succubus", "su1", 3);
     const targets = validAttackTargets(s, 0);
-    if (targets.includes(0)) return "мужчина смог выбрать сукуба целью";
+    if (targets.includes(0)) return "мужчина смог выбрать суккуба целью";
     return null;
   });
 

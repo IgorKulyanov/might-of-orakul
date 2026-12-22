@@ -1508,7 +1508,7 @@
     },
     {
       "id": "succubus",
-      "name": "Сукуб",
+      "name": "Суккуб",
       "school": "hell",
       "kind": "creature",
       "manaCost": {
@@ -1521,7 +1521,7 @@
       "text": "Ур.1 — просто бьёт (мужчины могут бить).\\nУр.2 — мужчины не бьют; или усыпить мужчину на 1 ход.\\nУр.3 — сон на 2 хода.",
       "rarity": "epic",
       "premium": false,
-      "art": "ад/сукуб.jpg",
+      "art": "ад/суккуб.jpg",
       "ability": "succubus_flex",
       "gender": "female",
       "priceGold": 340,

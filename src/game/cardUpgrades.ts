@@ -1435,7 +1435,7 @@ export function motardoHeroBonus(level: CardUpgradeLevel): number {
   return level >= 3 ? 3 : 0;
 }
 
-/** Сукуб: длительность сна. */
+/** Суккуб: длительность сна. */
 export function succubusSleepTurns(level: CardUpgradeLevel): number {
   return level >= 3 ? 2 : 1;
 }
