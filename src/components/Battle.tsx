@@ -1899,7 +1899,7 @@ export function Battle({
         const spells = spellsCastRef.current;
         if (spells > 0) {
           trackSpellCastsForDailies(spells);
-          trackDailySpellCasts(spells);
+          trackLifetimeSpellCasts(spells);
         }
         const info = await onBattleEndRef.current?.(localWon);
         if (cancelled) return;
