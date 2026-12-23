@@ -3,13 +3,15 @@
  * Крутится, только пока на экране есть хотя бы одна горящая цель.
  */
 
-type Tongue = {
+type Puff = {
   x: number;
-  w: number;
-  h: number;
-  phase: number;
-  speed: number;
-  sway: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  size: number;
+  heat: number;
 };
 
 type Ember = {
@@ -22,12 +24,21 @@ type Ember = {
   size: number;
 };
 
+type Column = {
+  x: number;
+  phase: number;
+  speed: number;
+  reach: number;
+};
+
 type Host = {
   canvas: HTMLCanvasElement;
   seed: number;
-  tongues: Tongue[];
+  columns: Column[];
+  puffs: Puff[];
   embers: Ember[];
-  lastSpawn: number;
+  spawnAcc: number;
+  sparkAcc: number;
 };
 
 const hosts = new Set<Host>();
@@ -50,20 +61,20 @@ function rand(seed: number): () => number {
   };
 }
 
-function makeTongues(seed: number, count: number): Tongue[] {
+function makeColumns(seed: number): Column[] {
   const next = rand(seed);
-  const tongues: Tongue[] = [];
+  const columns: Column[] = [];
+  const count = 5;
   for (let i = 0; i < count; i++) {
-    tongues.push({
-      x: 0.12 + (i + 0.5) / count * 0.76 + (next() - 0.5) * 0.06,
-      w: 0.16 + next() * 0.12,
-      h: 0.42 + next() * 0.28,
+    const edge = i === 0 || i === count - 1;
+    columns.push({
+      x: 0.14 + (i / (count - 1)) * 0.72 + (next() - 0.5) * 0.04,
       phase: next() * Math.PI * 2,
       speed: 2.1 + next() * 1.8,
-      sway: 0.04 + next() * 0.05,
+      reach: (edge ? 0.34 : 0.48) + next() * 0.16,
     });
   }
-  return tongues;
+  return columns;
 }
 
 function fitCanvas(canvas: HTMLCanvasElement): { w: number; h: number; dpr: number } {
@@ -80,18 +91,84 @@ function fitCanvas(canvas: HTMLCanvasElement): { w: number; h: number; dpr: numb
   return { w, h, dpr };
 }
 
+function spawnPuff(host: Host, w: number, h: number, t: number): void {
+  if (host.puffs.length >= 42) return;
+  const col = host.columns[host.puffs.length % host.columns.length]!;
+  const flicker = 0.78 + 0.22 * Math.sin(t * col.speed + col.phase);
+  const sway = Math.sin(t * col.speed * 0.9 + col.phase) * w * 0.045;
+  const drift = (Math.random() - 0.5) * w * 0.08;
+  const size = w * (0.16 + Math.random() * 0.14);
+  host.puffs.push({
+    x: col.x * w + sway + drift,
+    y: h + size * 0.15,
+    vx: (Math.random() - 0.5) * 10 + sway * 0.4,
+    vy: -(h * col.reach * flicker) / (0.38 + Math.random() * 0.22),
+    life: 0,
+    maxLife: 0.42 + Math.random() * 0.28,
+    size,
+    heat: 0.55 + Math.random() * 0.45,
+  });
+}
+
 function spawnEmber(host: Host, w: number, h: number): void {
   if (host.embers.length >= 14) return;
-  const next = rand((host.seed + host.embers.length * 97 + Math.floor(performance.now())) >>> 0);
   host.embers.push({
-    x: w * (0.18 + next() * 0.64),
-    y: h * (0.78 + next() * 0.16),
-    vx: (next() - 0.5) * 18,
-    vy: -(28 + next() * 42),
+    x: w * (0.16 + Math.random() * 0.68),
+    y: h * (0.68 + Math.random() * 0.22),
+    vx: (Math.random() - 0.5) * 18,
+    vy: -(28 + Math.random() * 46),
     life: 0,
-    maxLife: 0.55 + next() * 0.7,
-    size: 1.1 + next() * 1.6,
+    maxLife: 0.4 + Math.random() * 0.55,
+    size: 0.7 + Math.random() * 1.15,
   });
+}
+
+function flameColor(age: number, heat: number, alpha: number): string {
+  const t = Math.min(1, Math.max(0, age));
+  if (t < 0.22) {
+    const k = t / 0.22;
+    const r = 255;
+    const g = Math.round(236 - k * 70);
+    const b = Math.round(170 - k * 130);
+    return `rgba(${r},${g},${b},${alpha * (0.55 + heat * 0.35)})`;
+  }
+  if (t < 0.58) {
+    const k = (t - 0.22) / 0.36;
+    const r = 255;
+    const g = Math.round(166 - k * 90);
+    const b = Math.round(40 - k * 28);
+    return `rgba(${r},${g},${b},${alpha * (0.5 + heat * 0.28)})`;
+  }
+  const k = (t - 0.58) / 0.42;
+  const r = Math.round(220 - k * 90);
+  const g = Math.round(76 - k * 60);
+  const b = Math.round(12 - k * 8);
+  return `rgba(${r},${g},${b},${alpha * (1 - k) * 0.55})`;
+}
+
+function drawPuff(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  age: number,
+  heat: number,
+): void {
+  const fade = 1 - age;
+  if (fade <= 0.02 || size < 0.4) return;
+  const stretch = 1.15 + age * 0.55;
+  const rx = size * (1 - age * 0.42);
+  const ry = rx * stretch;
+  const grad = ctx.createRadialGradient(x, y + ry * 0.15, 0, x, y, ry);
+  const a = fade * (0.42 + heat * 0.22);
+  grad.addColorStop(0, flameColor(age * 0.55, heat, a));
+  grad.addColorStop(0.45, flameColor(0.35 + age * 0.4, heat, a * 0.7));
+  grad.addColorStop(0.82, flameColor(0.72 + age * 0.25, heat * 0.7, a * 0.28));
+  grad.addColorStop(1, "rgba(40, 0, 0, 0)");
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 function drawHost(host: Host, now: number, dt: number): void {
@@ -102,77 +179,74 @@ function drawHost(host: Host, now: number, dt: number): void {
   ctx.clearRect(0, 0, w, h);
 
   const t = now / 1000;
+  const still = reducedMotion();
   ctx.save();
   ctx.beginPath();
   ctx.rect(0, 0, w, h);
   ctx.clip();
 
-  // Тёплое основание у нижней кромки.
-  const base = ctx.createLinearGradient(0, h, 0, h * 0.48);
-  base.addColorStop(0, "rgba(255, 150, 28, 0.28)");
-  base.addColorStop(0.4, "rgba(180, 42, 6, 0.12)");
-  base.addColorStop(1, "rgba(40, 0, 0, 0)");
+  const glow = ctx.createRadialGradient(w * 0.5, h, 0, w * 0.5, h * 0.72, w * 0.72);
+  glow.addColorStop(0, "rgba(255, 150, 30, 0.34)");
+  glow.addColorStop(0.45, "rgba(180, 36, 0, 0.16)");
+  glow.addColorStop(1, "rgba(20, 0, 0, 0)");
   ctx.globalCompositeOperation = "lighter";
-  ctx.fillStyle = base;
-  ctx.fillRect(0, h * 0.45, w, h * 0.55);
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, h * 0.42, w, h * 0.58);
 
-  for (const tongue of host.tongues) {
-    const flicker = 0.8 + 0.2 * Math.sin(t * tongue.speed + tongue.phase);
-    const sway =
-      Math.sin(t * tongue.speed * 0.9 + tongue.phase) * tongue.sway * w;
-    const height = tongue.h * h * flicker;
-    const width = tongue.w * w;
-    const steps = 8;
-    for (let i = 0; i < steps; i++) {
-      const p = i / (steps - 1);
-      const y = h - p * height;
-      const x =
-        tongue.x * w +
-        sway * p +
-        Math.sin(t * tongue.speed + tongue.phase + p * 3) * w * 0.015;
-      const rw = width * (0.55 - p * 0.38);
-      const rh = height * (0.22 - p * 0.08);
-      const radius = Math.max(rw, rh, 2);
-      const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
-      if (p < 0.28) {
-        glow.addColorStop(0, "rgba(255, 236, 160, 0.55)");
-        glow.addColorStop(0.45, "rgba(255, 140, 28, 0.28)");
-        glow.addColorStop(1, "rgba(180, 30, 0, 0)");
-      } else if (p < 0.7) {
-        glow.addColorStop(0, "rgba(255, 150, 36, 0.38)");
-        glow.addColorStop(0.5, "rgba(210, 48, 8, 0.16)");
-        glow.addColorStop(1, "rgba(90, 0, 0, 0)");
-      } else {
-        glow.addColorStop(0, "rgba(220, 60, 12, 0.2)");
-        glow.addColorStop(1, "rgba(80, 0, 0, 0)");
-      }
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.ellipse(x, y, Math.max(1.5, rw), Math.max(2, rh), 0, 0, Math.PI * 2);
-      ctx.fill();
+  if (still) {
+    for (let i = 0; i < 18; i++) spawnPuff(host, w, h, t);
+    for (const puff of host.puffs) {
+      puff.life = puff.maxLife * (0.15 + (puff.x / w) * 0.25);
+      puff.y = h - puff.life * 18;
+    }
+  } else {
+    host.spawnAcc += dt;
+    while (host.spawnAcc > 0.028) {
+      host.spawnAcc -= 0.028;
+      spawnPuff(host, w, h, t);
+      if (Math.random() > 0.45) spawnPuff(host, w, h, t);
     }
   }
 
-  if (!reducedMotion()) {
-    host.lastSpawn += dt;
-    if (host.lastSpawn > 0.07) {
-      host.lastSpawn = 0;
+  for (let i = host.puffs.length - 1; i >= 0; i--) {
+    const p = host.puffs[i]!;
+    if (!still) {
+      p.life += dt;
+      if (p.life >= p.maxLife || p.y < -p.size) {
+        host.puffs.splice(i, 1);
+        continue;
+      }
+      const age = p.life / p.maxLife;
+      p.x += p.vx * dt + Math.sin(t * 5.4 + p.life * 9) * 14 * dt;
+      p.y += p.vy * dt;
+      p.vy -= 8 * dt;
+      p.vx += Math.sin(t * 3.2 + p.x * 0.08) * 10 * dt;
+      drawPuff(ctx, p.x, p.y, p.size * (1 - age * 0.15), age, p.heat);
+    } else {
+      drawPuff(ctx, p.x, p.y, p.size, p.life / p.maxLife, p.heat);
+    }
+  }
+
+  if (!still) {
+    host.sparkAcc += dt;
+    if (host.sparkAcc > 0.06) {
+      host.sparkAcc = 0;
       spawnEmber(host, w, h);
     }
     for (let i = host.embers.length - 1; i >= 0; i--) {
       const e = host.embers[i]!;
       e.life += dt;
-      if (e.life >= e.maxLife) {
+      if (e.life >= e.maxLife || e.y < -4) {
         host.embers.splice(i, 1);
         continue;
       }
-      e.x += e.vx * dt;
+      e.x += e.vx * dt + Math.sin(t * 7 + e.life * 10) * 8 * dt;
       e.y += e.vy * dt;
-      e.vy -= 8 * dt;
+      e.vy -= 12 * dt;
       const fade = 1 - e.life / e.maxLife;
       ctx.beginPath();
-      ctx.fillStyle = `rgba(255, ${180 + Math.floor(fade * 50)}, 70, ${0.15 + fade * 0.75})`;
-      ctx.arc(e.x, e.y, e.size * (0.7 + fade * 0.5), 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255, ${200 + Math.floor(fade * 40)}, ${90 + Math.floor(fade * 50)}, ${0.25 + fade * 0.75})`;
+      ctx.ellipse(e.x, e.y, e.size * 0.5, e.size * (1.05 + fade * 0.5), 0, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -231,9 +305,11 @@ export function attachBurnFlame(canvas: HTMLCanvasElement): () => void {
   const host: Host = {
     canvas,
     seed,
-    tongues: makeTongues(seed, 7),
+    columns: makeColumns(seed),
+    puffs: [],
     embers: [],
-    lastSpawn: 0,
+    spawnAcc: 0,
+    sparkAcc: 0,
   };
   hosts.add(host);
   watchVisibility();
