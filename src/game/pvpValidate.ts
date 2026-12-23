@@ -37,7 +37,8 @@ export function validateBattleCommit(
     if (p.hp > p.maxHp + 2) {
       return { ok: false, error: "Некорректное HP" };
     }
-    if (p.maxHp > prev.maxHp + 5) {
+    // Хил сверх уровневого потолка поднимает max HP; чит «бог 999» всё ещё режется.
+    if (p.maxHp > prev.maxHp + 80) {
       return { ok: false, error: "Некорректный max HP" };
     }
     if (p.hp < -50) {

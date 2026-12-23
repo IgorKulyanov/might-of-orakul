@@ -21,6 +21,7 @@ import {
   orakulBattleHp,
   waterGiftStartMana,
 } from "./oracleGifts";
+import { healOracle } from "./oracleHp";
 import { alog } from "./actionLog";
 import {
   abilityUnlockedAt,
@@ -1646,7 +1647,7 @@ function removeIfDead(
     paid;
   const recruitHeal = recruitDeathHeal(lv);
   if (deadCardId === "recruit" && recruitHeal > 0) {
-    owner.hp = Math.min(owner.maxHp, owner.hp + recruitHeal);
+    healOracle(owner, recruitHeal);
     log.unshift(
       `${getCard(deadCardId).name}: героизм — герой +${recruitHeal} HP`,
     );
@@ -2615,7 +2616,7 @@ function applySpellEffects(
         break;
       }
       case "heal_hero":
-        caster.hp = Math.min(caster.maxHp, caster.hp + eff.amount);
+        healOracle(caster, eff.amount);
         log.unshift(`${caster.name}: +${eff.amount} HP`);
         break;
       case "damage_all_enemies":
@@ -3983,14 +3984,14 @@ export function playCard(
     if (cardId === "veles") {
       const heal = velesHealOnPlay(up);
       if (heal > 0) {
-        me.hp = Math.min(me.maxHp, me.hp + heal);
+        healOracle(me, heal);
         next.log = [
           `${card.name}: призыв, герой +${heal}`,
           ...next.log,
         ].slice(0, 10);
       }
     } else if (card.onPlayHealHero) {
-      me.hp = Math.min(me.maxHp, me.hp + card.onPlayHealHero);
+      healOracle(me, card.onPlayHealHero);
       next.log = [
         `${card.name}: призыв, герой +${card.onPlayHealHero}`,
         ...next.log,
@@ -5753,7 +5754,7 @@ function tickLeprechaun(p: PlayerState, log: string[]): void {
     allyHeal += leprechaunAllyHeal(lv);
   }
   if (heroHeal > 0) {
-    p.hp = Math.min(p.maxHp, p.hp + heroHeal);
+    healOracle(p, heroHeal);
     log.unshift(`Леприконы: герой +${heroHeal} HP`);
   }
   if (allyHeal > 0) {
@@ -6330,8 +6331,8 @@ function aiScoreSpell(
       }
       case "heal_hero": {
         const miss = me.maxHp - me.hp;
-        if (miss <= 0) score -= 20;
-        else score += Math.min(miss, eff.amount) * 3;
+        if (miss <= 0) score += Math.min(6, eff.amount);
+        else score += Math.min(miss, eff.amount) * 3 + Math.max(0, eff.amount - miss);
         break;
       }
       case "damage_all_enemies": {
@@ -7344,7 +7345,7 @@ export function takeAiStep(
         (suffix === "cleanse" && def.target === "none")
       ) {
         const miss = me.maxHp - me.hp;
-        if (miss <= 0) sc = -20;
+        if (miss <= 0) sc = 6;
         else sc = Math.min(miss, 5) * 3 + (mission.mustDefend ? 12 : 0);
       } else if (suffix === "sleep") {
         const cands = foe.slots
@@ -7423,13 +7424,15 @@ export function takeAiStep(
           .map((u, i) => (u ? { u, i } : null))
           .filter((x): x is { u: CreatureInstance; i: number } => !!x)
           .sort((a, b) => a.u.attack - b.u.attack || b.u.health - a.u.health);
-        if (!cands.length || me.hp >= me.maxHp - 1) sc = -40;
+        if (!cands.length) sc = -40;
         else {
           target = cands[0]!.i;
+          const full = me.hp >= me.maxHp - 1;
           sc =
             Math.min(18, cands[0]!.u.health) +
             (mission.mustDefend ? 10 : 0) -
-            cands[0]!.u.attack * 2;
+            cands[0]!.u.attack * 2 -
+            (full ? 6 : 0);
         }
       } else if (suffix === "corpse_drain") {
         sc = me.graveyard.length
@@ -8028,9 +8031,9 @@ export function takeAiStep(
     }
     if (id === "veles") {
       const heal = velesHealOnPlay(up);
-      if (heal > 0) me.hp = Math.min(me.maxHp, me.hp + heal);
+      if (heal > 0) healOracle(me, heal);
     } else if (card.onPlayHealHero) {
-      me.hp = Math.min(me.maxHp, me.hp + card.onPlayHealHero);
+      healOracle(me, card.onPlayHealHero);
     }
     next.log.unshift(`Соперник ставит ${card.name}`);
     next.log = next.log.slice(0, 10);
@@ -8871,7 +8874,7 @@ export function playMarionette(
     }
   } else if (target.kind === "ally_hero") {
     if (isRanged) {
-      me.hp = Math.min(me.maxHp, me.hp + dmg);
+      healOracle(me, dmg);
       next.log = [
         `Марионетка ${getCard(puppet.cardId).name}: сила ${dmg} лечит твоего оракула`,
         ...next.log,

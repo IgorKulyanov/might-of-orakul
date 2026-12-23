@@ -201,6 +201,9 @@ function checkPlayer(tag: string, p: PlayerState, fails: QaFail[]): void {
   if (!Number.isFinite(p.hp) || !Number.isFinite(p.maxHp) || p.maxHp <= 0) {
     fails.push({ area: "инвариант", detail: `${tag}: HP сломано hp=${p.hp} max=${p.maxHp}` });
   }
+  if (p.hp > p.maxHp) {
+    fails.push({ area: "инвариант", detail: `${tag}: HP выше потолка hp=${p.hp} max=${p.maxHp}` });
+  }
   if (p.slots.length !== 5) {
     fails.push({ area: "инвариант", detail: `${tag}: слотов ${p.slots.length}, надо 5` });
   }
@@ -1849,6 +1852,27 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
     s.you.mana = { water: 9, hell: 9, death: 9, life: 9, nature: 9 };
     s = playCard(s, 0, 0);
     if (s.you.hp !== 12) return `велес хил ${s.you.hp}`;
+    return null;
+  });
+
+  assert("oracle heal past level cap", () => {
+    let s = boardForCreatures();
+    const cap = s.you.maxHp;
+    const heal = 8; // life_root L1
+    s.you.hp = cap;
+    s.you.hand = ["life_root"];
+    s.you.mana = { water: 9, hell: 9, death: 9, life: 9, nature: 9 };
+    s = playCard(s, 0, null);
+    if (s.you.hp !== cap + heal || s.you.maxHp !== cap + heal) {
+      return `хил сверх уровня ${s.you.hp}/${s.you.maxHp}, ждали ${cap + heal}`;
+    }
+    const raised = s.you.maxHp;
+    s.you.hp = raised - 3;
+    s.you.hand = ["life_root"];
+    s = playCard(s, 0, null);
+    if (s.you.hp !== raised + heal - 3 || s.you.maxHp !== raised + heal - 3) {
+      return `добитый хил ${s.you.hp}/${s.you.maxHp}, ждали ${raised + heal - 3}`;
+    }
     return null;
   });
 

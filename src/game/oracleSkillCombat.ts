@@ -5,6 +5,7 @@ import type { BattleFx } from "./engine";
 import type { BattleState, CreatureInstance, PlayerState } from "./types";
 import { getCard } from "./cards";
 import { getHero } from "./heroes";
+import { healOracle } from "./oracleHp";
 import {
   getSkill,
   hasEquippedSkill,
@@ -383,7 +384,7 @@ export function castOracleSkill(
     case "mana_heal_self": {
       const heal = nEpic(5, epic);
       const before = you.hp;
-      you.hp = Math.min(you.maxHp, you.hp + heal);
+      healOracle(you, heal);
       logLine += `: +${you.hp - before} HP`;
       break;
     }
@@ -391,7 +392,7 @@ export function castOracleSkill(
       if (def.faction === "water") {
         const heal = nEpic(4, epic);
         const before = you.hp;
-        you.hp = Math.min(you.maxHp, you.hp + heal);
+        healOracle(you, heal);
         logLine += `: +${you.hp - before} HP`;
         break;
       }
@@ -409,7 +410,7 @@ export function castOracleSkill(
       } else {
         const heal = nEpic(5, epic);
         const before = you.hp;
-        you.hp = Math.min(you.maxHp, you.hp + heal);
+        healOracle(you, heal);
         logLine += `: +${you.hp - before} HP`;
       }
       break;
@@ -482,7 +483,7 @@ export function castOracleSkill(
       const name = getCard(u.cardId).name;
       you.graveyard.unshift(u.cardId);
       you.slots[opts.targetSlot!] = null;
-      you.hp = Math.min(you.maxHp, you.hp + gain);
+      healOracle(you, gain);
       onUnitKilled(next, you, foe, "you");
       logLine += `: жертва ${name}, +${gain} HP`;
       break;
@@ -502,7 +503,7 @@ export function castOracleSkill(
       if (!you.graveyard.length) throw new Error("Нет трупа в могиле");
       you.graveyard.shift();
       const heal = nEpic(4, epic);
-      you.hp = Math.min(you.maxHp, you.hp + heal);
+      healOracle(you, heal);
       you.mana.death = (you.mana.death ?? 0) + 1;
       logLine += `: +${heal} HP и +1 мана смерти`;
       break;
@@ -619,7 +620,7 @@ export function onUnitKilled(
   for (const p of [you, foe]) {
     if (!skillsLive(p)) continue;
     if (hasEquippedSkill(p, "harvest")) {
-      p.hp = Math.min(p.maxHp, p.hp + 1);
+      healOracle(p, 1);
       state.log = [`${p.name}: жатва +1 HP`, ...state.log].slice(0, 14);
     }
   }
@@ -656,7 +657,7 @@ export function tickOracleSkillPassivesStart(
   // Тихий хил / корни: каждый 2-й СВОЙ ход хозяина
   if (turn > 0 && turn % 2 === 0) {
     if (hasEquippedSkill(p, "quiet_heal") || hasEquippedSkill(p, "roots")) {
-      p.hp = Math.min(p.maxHp, p.hp + 1);
+      healOracle(p, 1);
       log.unshift(`${p.name}: тихий хил/корни +1 HP`);
     }
   }
@@ -685,7 +686,7 @@ export function tickOracleSkillPassivesEnd(
   }
   const allies = p.slots.filter(Boolean).length;
   if (hasEquippedSkill(p, "aura_heal") && allies >= 2) {
-    p.hp = Math.min(p.maxHp, p.hp + 1);
+    healOracle(p, 1);
     log.unshift(`${p.name}: аура +1 HP`);
   }
   if (hasEquippedSkill(p, "undead_near")) {
@@ -693,7 +694,7 @@ export function tickOracleSkillPassivesEnd(
       (u) => u && getCard(u.cardId).school === "death",
     );
     if (hasDeath) {
-      p.hp = Math.min(p.maxHp, p.hp + 1);
+      healOracle(p, 1);
       log.unshift(`${p.name}: нежить рядом +1 HP`);
     }
   }
