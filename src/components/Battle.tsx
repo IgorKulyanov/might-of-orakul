@@ -110,7 +110,6 @@ import {
   MAGIC_ARC_FRAMES,
   ORACLE_CAST_IMPACT_MS,
   ORACLE_CAST_MS,
-  POISON_LINGER_MS,
   buildOracleSkillFx,
   burnImpactLayers,
   collectOraclePopups,
@@ -1089,9 +1088,7 @@ function BoardCard({
     creature.statuses.find((st) => st.type === "bunker")?.amount ?? 0;
   const [lingerBurn, setLingerBurn] = useState(false);
   const [burnResidualKey, setBurnResidualKey] = useState(0);
-  const [lingerPoison, setLingerPoison] = useState(false);
   const lingerBurnTimer = useRef<number | null>(null);
-  const lingerPoisonTimer = useRef<number | null>(null);
   // Включаем хвост на ударе; таймер гашения — только после снятия impact.
   useEffect(() => {
     if (impact === "burn") {
@@ -1118,25 +1115,8 @@ function BoardCard({
       }
     };
   }, [impact, creature.uid, lingerBurn]);
-  useEffect(() => {
-    if (impact !== "poison" && !poisonBurst) return;
-    setLingerPoison(true);
-    if (lingerPoisonTimer.current != null) {
-      window.clearTimeout(lingerPoisonTimer.current);
-    }
-    lingerPoisonTimer.current = window.setTimeout(() => {
-      setLingerPoison(false);
-      lingerPoisonTimer.current = null;
-    }, POISON_LINGER_MS);
-    return () => {
-      if (lingerPoisonTimer.current != null) {
-        window.clearTimeout(lingerPoisonTimer.current);
-        lingerPoisonTimer.current = null;
-      }
-    };
-  }, [impact, poisonBurst, creature.uid]);
-  const showPoison =
-    poisoned || impact === "poison" || poisonBurst || lingerPoison;
+  // Пузырьки только пока яд висит или идёт удар. Снятие яда гасит визуал сразу.
+  const showPoison = poisoned || impact === "poison" || !!poisonBurst;
   const showBurn = burning || impact === "burn" || lingerBurn;
   const spriteKind = impactToSprite(impact);
   const glowSchool = summonSchool ?? null;
