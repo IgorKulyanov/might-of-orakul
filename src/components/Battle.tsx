@@ -7,6 +7,7 @@ import {
   type RefObject,
 } from "react";
 import { CardView, EmptySlot } from "./CardView";
+import { BurnFlameCanvas } from "./BurnFlameCanvas";
 import { alog } from "../game/actionLog";
 import { GameIcon, SchoolBadge } from "./GameIcon";
 import { ManaBar } from "./ManaBar";
@@ -1087,13 +1088,11 @@ function BoardCard({
   const bunkerTurns =
     creature.statuses.find((st) => st.type === "bunker")?.amount ?? 0;
   const [lingerBurn, setLingerBurn] = useState(false);
-  const [burnResidualKey, setBurnResidualKey] = useState(0);
   const lingerBurnTimer = useRef<number | null>(null);
   // Включаем хвост на ударе; таймер гашения — только после снятия impact.
   useEffect(() => {
     if (impact === "burn") {
       setLingerBurn(true);
-      setBurnResidualKey((k) => k + 1);
       if (lingerBurnTimer.current != null) {
         window.clearTimeout(lingerBurnTimer.current);
         lingerBurnTimer.current = null;
@@ -1229,19 +1228,7 @@ function BoardCard({
           kind={spriteKind}
         />
       ) : null}
-      {/* Остаточный огонь: яркие CSS-языки снизу, без золочения карты. */}
-      {lingerBurn ? (
-        <span
-          key={`burn-res-${creature.uid}-${burnResidualKey}`}
-          className={`fx-burn-residual${impact === "burn" ? " is-under-hit" : ""}`}
-          aria-hidden
-        >
-          <span className="burn-rim" />
-          <span className="burn-lick" />
-          <span className="burn-lick burn-lick-2" />
-          <span className="burn-lick burn-lick-3" />
-        </span>
-      ) : null}
+      <BurnFlameCanvas active={burning || impact === "burn"} />
       {/* Яд: лёгкие CSS-пузырьки, пока статус висит (без loop-спрайтов). */}
       {showPoison ? (
         <span className="fx-poison-smoke" aria-hidden>
@@ -4431,6 +4418,7 @@ export function Battle({
                   kind={heroSprite}
                 />
               ) : null}
+              <BurnFlameCanvas active={!!state.enemy.heroBurn} />
               {enemyHeroHeal ? (
                 <span className="fx-heal-crosses is-hero" aria-hidden>
                   <i />
@@ -4905,6 +4893,7 @@ export function Battle({
                   kind={heroSprite}
                 />
               ) : null}
+              <BurnFlameCanvas active={!!state.you.heroBurn} />
               {youHeroHeal ||
               (fx?.kind === "heal" && fx.hitHero && fx.side === "you") ? (
                 <span className="fx-heal-crosses is-hero" aria-hidden>

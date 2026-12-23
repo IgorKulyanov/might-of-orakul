@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { burnImpactLayers, fxSequence, type FxSpriteKind } from "../game/battleVfx";
+import { BurnFlameCanvas } from "./BurnFlameCanvas";
 
 type Slot = "flight" | "hit" | "linger" | "dot" | "misc";
 type Filter = "all" | Slot;
@@ -391,10 +392,19 @@ const LAB: LabItem[] = [
     id: "dot-burn-rim",
     title: "Горение карты",
     slot: "dot",
-    hint: "is-burning rim",
+    hint: "canvas flame",
     where: "burn status",
     kind: "css",
     cssClass: "lab-css-burning-card",
+  },
+  {
+    id: "dot-burn-oracle",
+    title: "Горение оракула",
+    slot: "dot",
+    hint: "canvas flame",
+    where: "hero burn",
+    kind: "css",
+    cssClass: "lab-css-burning-oracle",
   },
   {
     id: "dot-magic-card",
@@ -630,7 +640,18 @@ function CssPreview({ cls }: { cls: string }): ReactNode {
     );
   }
   if (cls === "lab-css-burning-card") {
-    return <span className="vfx-lab-card-dummy is-burning" aria-hidden />;
+    return (
+      <span className="vfx-lab-card-dummy is-burning" aria-hidden>
+        <BurnFlameCanvas active />
+      </span>
+    );
+  }
+  if (cls === "lab-css-burning-oracle") {
+    return (
+      <span className="vfx-lab-oracle-dummy is-burning" aria-hidden>
+        <BurnFlameCanvas active />
+      </span>
+    );
   }
   if (cls === "lab-css-magic-card") {
     return (
