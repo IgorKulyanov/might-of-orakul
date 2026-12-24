@@ -3855,7 +3855,7 @@ function addSpellEcho(
   });
 }
 
-function spellBlockedByImmunity(
+export function spellBlockedByImmunity(
   cardSchool: string,
   targetCardId: string,
   target?: CreatureInstance | null,
@@ -6109,6 +6109,14 @@ export function enrichSpellFx(fx: BattleFx, state: BattleState): BattleFx {
       )
     ) {
       next.hitSlots = occupiedSlots(foe);
+    }
+    if (next.hitSlots?.length) {
+      const allySide = !!next.allyTarget || next.kind === "heal";
+      const board = allySide ? me : foe;
+      next.hitSlots = next.hitSlots.filter((slot) => {
+        const unit = board.slots[slot];
+        return !!unit && !spellBlockedByImmunity(card.school, unit.cardId, unit);
+      });
     }
   } catch {
     /* ignore */

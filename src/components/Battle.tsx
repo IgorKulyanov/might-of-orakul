@@ -85,6 +85,7 @@ import {
   BLOOD_FRENZY_AFTER_TURNS,
   enrichSpellFx,
   normalizeBattleFx,
+  spellBlockedByImmunity,
   type BattleFx,
 } from "../game/engine";
 import { getHero, orakulArtUrl } from "../game/heroes";
@@ -130,7 +131,7 @@ import {
 } from "../game/cardUpgrades";
 import { botSkillsFor, makeBotRng } from "../game/botDeck";
 import { castOracleSkill } from "../game/oracleSkillCombat";
-import { getSkill } from "../game/oracleSkills";
+import { getSkill, unitImmuneToOracleSkills } from "../game/oracleSkills";
 import { trackSpellCastsForDailies } from "../game/dailies";
 import { trackLifetimeSpellCasts } from "../game/lifetimeQuests";
 import { type PvpAction } from "../game/pvpProtocol";
@@ -2371,6 +2372,10 @@ export function Battle({
         pushHint("Нужно своё существо");
         return;
       }
+      if (unitImmuneToOracleSkills(state.you.slots[i]!)) {
+        pushHint("Цель невосприимчива к заклинаниям");
+        return;
+      }
       fireOracleSkill(skillAim.skillId, i);
       return;
     }
@@ -2425,6 +2430,25 @@ export function Battle({
         );
       });
       return;
+    }
+
+    if (
+      state.selectedHand != null &&
+      creature &&
+      (spellMode === "ally" || spellMode === "ally_pair")
+    ) {
+      const spellId = state.you.hand[state.selectedHand];
+      if (
+        spellId &&
+        spellBlockedByImmunity(
+          getCard(spellId).school,
+          creature.cardId,
+          creature,
+        )
+      ) {
+        pushHint(`${getCard(creature.cardId).name} невосприимчив к заклинаниям`);
+        return;
+      }
     }
 
     // Страж: два своих — сначала кто принимает урон, потом подопечный
@@ -2966,6 +2990,10 @@ export function Battle({
         pushHint("Нужно существо врага");
       return;
       }
+      if (unitImmuneToOracleSkills(state.enemy.slots[i]!)) {
+        pushHint("Цель невосприимчива к заклинаниям");
+        return;
+      }
       fireOracleSkill(skillAim.skillId, i);
       return;
     }
@@ -3039,6 +3067,16 @@ export function Battle({
       (spellMode === "enemy" || spellMode === "enemy_or_hero")
     ) {
       const hand = state.selectedHand;
+      const spellId = state.you.hand[hand];
+      const target = state.enemy.slots[i];
+      if (
+        spellId &&
+        target &&
+        spellBlockedByImmunity(getCard(spellId).school, target.cardId, target)
+      ) {
+        pushHint(`${getCard(target.cardId).name} невосприимчив к этому заклинанию`);
+        return;
+      }
       if (!assertHandMana(hand, { clearHand: true })) return;
       void runLocked(async () => {
         await playFx(
@@ -3691,6 +3729,27 @@ export function Battle({
       (fx.kind === "lunge" && fx.hitHero !== true && fx.toSlot === slot);
     if (!targeted) return null;
 
+    const unit =
+      cardSide === "you" ? state.you.slots[slot] : state.enemy.slots[slot];
+    if (unit && fx.oracleCast && fx.kind !== "heal" && !fx.allyTarget) {
+      if (unitImmuneToOracleSkills(unit)) return null;
+    }
+    if (unit && fx.kind === "spell" && fx.cardId) {
+      try {
+        if (
+          spellBlockedByImmunity(
+            getCard(fx.cardId).school,
+            unit.cardId,
+            unit,
+          )
+        ) {
+          return null;
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+
     if (fx.oracleCast) {
       const ally = !!fx.allyTarget || fx.kind === "heal";
       if (ally ? cardSide !== fx.side : cardSide === fx.side) return null;
@@ -3783,7 +3842,8 @@ export function Battle({
         fx.side === "enemy" &&
         (fx.kind === "lunge" || fx.kind === "spell") &&
         !fx.allyTarget &&
-        (!!fx.hitSlots?.includes(slot) || fx.toSlot === slot),
+        (!!fx.hitSlots?.includes(slot) || fx.toSlot === slot) &&
+        (fx.kind !== "spell" || impact != null),
       poisonBurst: impact === "poison",
       impact,
       playIn: summonPlay && landing.includes(slot),
@@ -3837,7 +3897,8 @@ export function Battle({
         fx.side === "you" &&
         (fx.kind === "lunge" || fx.kind === "spell") &&
         !fx.allyTarget &&
-        (!!fx.hitSlots?.includes(slot) || fx.toSlot === slot),
+        (!!fx.hitSlots?.includes(slot) || fx.toSlot === slot) &&
+        (fx.kind !== "spell" || impact != null),
       poisonBurst: impact === "poison",
       impact,
       playIn: summonPlay && landing.includes(slot),
@@ -4600,8 +4661,22 @@ export function Battle({
                           }
                           targetable={
                             (!busy && attackTargets.has(String(i))) ||
-                            (!busy && spellMode === "enemy") ||
-                            (!busy && spellMode === "enemy_or_hero") ||
+                            (!busy &&
+                              spellMode === "enemy" &&
+                              state.selectedHand != null &&
+                              !spellBlockedByImmunity(
+                                getCard(state.you.hand[state.selectedHand]!).school,
+                                s.cardId,
+                                s,
+                              )) ||
+                            (!busy &&
+                              spellMode === "enemy_or_hero" &&
+                              state.selectedHand != null &&
+                              !spellBlockedByImmunity(
+                                getCard(state.you.hand[state.selectedHand]!).school,
+                                s.cardId,
+                                s,
+                              )) ||
                             (!busy &&
                               spellMode === "marionette" &&
                               (marionettePuppet == null ||
@@ -4781,6 +4856,11 @@ export function Battle({
                               allyValidForSpell(
                                 state.you.hand[state.selectedHand]!,
                                 s.cardId,
+                              ) &&
+                              !spellBlockedByImmunity(
+                                getCard(state.you.hand[state.selectedHand]!).school,
+                                s.cardId,
+                                s,
                               )) ||
                               spellMode === "ally_pair" ||
                               (spellMode === "marionette" &&

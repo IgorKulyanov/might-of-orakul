@@ -33,6 +33,8 @@ import {
   takeAiStep,
   validAttackTargets,
   verdictWithArbiter,
+  enrichSpellFx,
+  spellBlockedByImmunity,
 } from "./engine";
 import { BASE_HEROES, emptyMana, FACTIONS, getHero, HEROES } from "./heroes";
 import { canPay, growMana } from "./mana";
@@ -1427,6 +1429,35 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
     }
     if (s.enemy.graveyard.includes("poison")) {
       return "яд ушёл в сброс врага";
+    }
+    return null;
+  });
+
+  assert("immune spell skips poison visual slots", () => {
+    let s = boardForCreatures();
+    const guard = dummy("mech_guardian", "mg1", 42);
+    guard.upgradeLevel = 2;
+    s.enemy.slots[0] = guard;
+    s.enemy.slots[1] = dummy("tank", "t1", 20);
+    if (!spellBlockedByImmunity("death", "mech_guardian", guard)) {
+      return "страж ур.2 должен быть невосприимчив";
+    }
+    const fx = enrichSpellFx(
+      { side: "you", kind: "spell", cardId: "mass_poison" },
+      s,
+    );
+    if (fx.hitSlots?.includes(0)) {
+      return "яд не должен целиться в иммунную карту";
+    }
+    if (!fx.hitSlots?.includes(1)) {
+      return "яд должен остаться на обычной карте";
+    }
+    s.you.hand = ["poison"];
+    s.you.mana = { water: 9, hell: 9, death: 9, life: 9, nature: 9 };
+    const before = s.enemy.slots[0]!.statuses.length;
+    s = playCard(s, 0, 0);
+    if (s.enemy.slots[0]!.statuses.length !== before) {
+      return "яд всё же повесился на иммунную карту";
     }
     return null;
   });
