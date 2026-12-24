@@ -160,7 +160,7 @@ function drawPuff(
   const rx = size * (1 - age * 0.42);
   const ry = rx * stretch;
   const grad = ctx.createRadialGradient(x, y + ry * 0.15, 0, x, y, ry);
-  const a = fade * (0.42 + heat * 0.22);
+  const a = fade * (0.3 + heat * 0.16);
   grad.addColorStop(0, flameColor(age * 0.55, heat, a));
   grad.addColorStop(0.45, flameColor(0.35 + age * 0.4, heat, a * 0.7));
   grad.addColorStop(0.82, flameColor(0.72 + age * 0.25, heat * 0.7, a * 0.28));
@@ -186,8 +186,8 @@ function drawHost(host: Host, now: number, dt: number): void {
   ctx.clip();
 
   const glow = ctx.createRadialGradient(w * 0.5, h, 0, w * 0.5, h * 0.72, w * 0.72);
-  glow.addColorStop(0, "rgba(255, 150, 30, 0.34)");
-  glow.addColorStop(0.45, "rgba(180, 36, 0, 0.16)");
+  glow.addColorStop(0, "rgba(255, 150, 30, 0.22)");
+  glow.addColorStop(0.45, "rgba(180, 36, 0, 0.1)");
   glow.addColorStop(1, "rgba(20, 0, 0, 0)");
   ctx.globalCompositeOperation = "lighter";
   ctx.fillStyle = glow;
@@ -245,7 +245,7 @@ function drawHost(host: Host, now: number, dt: number): void {
       e.vy -= 12 * dt;
       const fade = 1 - e.life / e.maxLife;
       ctx.beginPath();
-      ctx.fillStyle = `rgba(255, ${200 + Math.floor(fade * 40)}, ${90 + Math.floor(fade * 50)}, ${0.25 + fade * 0.75})`;
+      ctx.fillStyle = `rgba(255, ${200 + Math.floor(fade * 40)}, ${90 + Math.floor(fade * 50)}, ${0.16 + fade * 0.5})`;
       ctx.ellipse(e.x, e.y, e.size * 0.5, e.size * (1.05 + fade * 0.5), 0, 0, Math.PI * 2);
       ctx.fill();
     }

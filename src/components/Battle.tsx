@@ -1228,7 +1228,7 @@ function BoardCard({
           kind={spriteKind}
         />
       ) : null}
-      <BurnFlameCanvas active={burning || impact === "burn"} />
+      <BurnFlameCanvas active={showBurn} />
       {/* Яд: лёгкие CSS-пузырьки, пока статус висит (без loop-спрайтов). */}
       {showPoison ? (
         <span className="fx-poison-smoke" aria-hidden>
@@ -4418,7 +4418,12 @@ export function Battle({
                   kind={heroSprite}
                 />
               ) : null}
-              <BurnFlameCanvas active={!!state.enemy.heroBurn} />
+              <BurnFlameCanvas
+                active={
+                  !!state.enemy.heroBurn ||
+                  (enemyHeroHit && heroImpact === "burn")
+                }
+              />
               {enemyHeroHeal ? (
                 <span className="fx-heal-crosses is-hero" aria-hidden>
                   <i />
@@ -4893,7 +4898,11 @@ export function Battle({
                   kind={heroSprite}
                 />
               ) : null}
-              <BurnFlameCanvas active={!!state.you.heroBurn} />
+              <BurnFlameCanvas
+                active={
+                  !!state.you.heroBurn || (youHeroHit && heroImpact === "burn")
+                }
+              />
               {youHeroHeal ||
               (fx?.kind === "heal" && fx.hitHero && fx.side === "you") ? (
                 <span className="fx-heal-crosses is-hero" aria-hidden>
