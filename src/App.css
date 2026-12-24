@@ -1330,6 +1330,13 @@ button {
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
+  overflow: hidden;
+}
+.card-art-wrap .fx-burn-canvas {
+  z-index: 1;
+}
+.card-art-wrap .card-footer {
+  z-index: 2;
 }
 
 .card-art {
@@ -2902,28 +2909,29 @@ button {
   pointer-events: none;
   z-index: 12;
   border-radius: inherit;
-  opacity: 0.62;
+  display: block;
+  opacity: 0.88;
   -webkit-mask-image: linear-gradient(
     to top,
     #000 0%,
-    #000 52%,
-    rgba(0, 0, 0, 0.42) 76%,
-    rgba(0, 0, 0, 0.1) 90%,
+    #000 62%,
+    rgba(0, 0, 0, 0.55) 82%,
+    rgba(0, 0, 0, 0.16) 94%,
     transparent 100%
   );
   mask-image: linear-gradient(
     to top,
     #000 0%,
-    #000 52%,
-    rgba(0, 0, 0, 0.42) 76%,
-    rgba(0, 0, 0, 0.1) 90%,
+    #000 62%,
+    rgba(0, 0, 0, 0.55) 82%,
+    rgba(0, 0, 0, 0.16) 94%,
     transparent 100%
   );
 }
 .oracle-face .fx-burn-canvas {
   z-index: 5;
   border-radius: 6px;
-  opacity: 0.7;
+  opacity: 0.9;
 }
 
 /* —— Магия на карте —— */

@@ -1174,6 +1174,7 @@ function BoardCard({
         permHealth={creature.permHealth}
         packBonus={creature.packBonus}
         statuses={creature.statuses}
+        burning={showBurn}
         lured={!!creature.lure}
         canAttack={ready}
         upgradeLevel={
@@ -1228,7 +1229,6 @@ function BoardCard({
           kind={spriteKind}
         />
       ) : null}
-      <BurnFlameCanvas active={showBurn} />
       {/* Яд: лёгкие CSS-пузырьки, пока статус висит (без loop-спрайтов). */}
       {showPoison ? (
         <span className="fx-poison-smoke" aria-hidden>
@@ -2894,6 +2894,9 @@ export function Battle({
         toSlot: extra?.toSlot,
         healAll,
         allyOccupiedSlots: allyOccupied,
+        enemyOccupiedSlots: stateRef.current.enemy.slots
+          .map((c, i) => (c ? i : -1))
+          .filter((i) => i >= 0),
       });
       await playFx(
         previewFx,

@@ -7909,6 +7909,9 @@ export function takeAiStep(
         fx: normalizeBattleFx(
           buildOracleSkillFx("enemy", best.skillId, {
             targetSlot: best.target,
+            enemyOccupiedSlots: next.you.slots
+              .map((c, i) => (c ? i : -1))
+              .filter((i) => i >= 0),
           }),
         ),
       };

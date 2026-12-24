@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { BurnFlameCanvas } from "./BurnFlameCanvas";
 import {
   SCHOOL_COLOR,
   SCHOOL_LABEL,
@@ -78,6 +79,8 @@ type Props = {
   onClick?: () => void;
   /** data-tut на кнопке ↻ — для обучения «открыть карту». */
   tutFlip?: string;
+  /** Живое пламя на арте, пока юнит горит. */
+  burning?: boolean;
 };
 
 type EffectMark = {
@@ -116,6 +119,7 @@ export function CardView({
   onDescClose,
   onClick,
   tutFlip,
+  burning = false,
 }: Props) {
   if (facedown) {
     let backArt = "";
@@ -484,6 +488,7 @@ export function CardView({
                 }}
                 aria-hidden
               />
+              <BurnFlameCanvas active={burning} />
               <div className="card-footer">
                 <div className="card-name">{c.name}</div>
               </div>

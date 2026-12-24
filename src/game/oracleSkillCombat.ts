@@ -32,6 +32,8 @@ export function buildOracleSkillFx(
     healAll?: boolean;
     /** Свои занятые слоты — для хила отряду. */
     allyOccupiedSlots?: number[];
+    /** Вражеские занятые слоты — для поджога линии. */
+    enemyOccupiedSlots?: number[];
   },
 ): BattleFx {
   const def = getSkill(skillId);
@@ -78,16 +80,22 @@ export function buildOracleSkillFx(
     }
   }
 
+  const lineBurn = skillId.endsWith("line_burn");
+  if (lineBurn && opts?.enemyOccupiedSlots?.length) {
+    hitSlots = [...opts.enemyOccupiedSlots];
+    hitHero = false;
+  }
   return {
     side,
     kind: isHeal ? "heal" : "spell",
     school: def?.faction,
+    vfx: def?.icon === "burn" ? "burn" : undefined,
     oracleCast: true,
     oracleSkillName: def?.name,
     allyTarget,
     toSlot,
     hitSlots,
-    hitHero: hitHero || undefined,
+    hitHero: lineBurn ? undefined : hitHero || undefined,
   };
 }
 

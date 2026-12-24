@@ -71,7 +71,7 @@ function makeColumns(seed: number): Column[] {
       x: 0.14 + (i / (count - 1)) * 0.72 + (next() - 0.5) * 0.04,
       phase: next() * Math.PI * 2,
       speed: 2.1 + next() * 1.8,
-      reach: (edge ? 0.34 : 0.48) + next() * 0.16,
+      reach: (edge ? 0.42 : 0.58) + next() * 0.18,
     });
   }
   return columns;
@@ -92,12 +92,12 @@ function fitCanvas(canvas: HTMLCanvasElement): { w: number; h: number; dpr: numb
 }
 
 function spawnPuff(host: Host, w: number, h: number, t: number): void {
-  if (host.puffs.length >= 42) return;
+  if (host.puffs.length >= 56) return;
   const col = host.columns[host.puffs.length % host.columns.length]!;
   const flicker = 0.78 + 0.22 * Math.sin(t * col.speed + col.phase);
   const sway = Math.sin(t * col.speed * 0.9 + col.phase) * w * 0.045;
   const drift = (Math.random() - 0.5) * w * 0.08;
-  const size = w * (0.16 + Math.random() * 0.14);
+  const size = Math.max(9, w * (0.22 + Math.random() * 0.16));
   host.puffs.push({
     x: col.x * w + sway + drift,
     y: h + size * 0.15,
@@ -160,7 +160,7 @@ function drawPuff(
   const rx = size * (1 - age * 0.42);
   const ry = rx * stretch;
   const grad = ctx.createRadialGradient(x, y + ry * 0.15, 0, x, y, ry);
-  const a = fade * (0.3 + heat * 0.16);
+  const a = fade * (0.46 + heat * 0.24);
   grad.addColorStop(0, flameColor(age * 0.55, heat, a));
   grad.addColorStop(0.45, flameColor(0.35 + age * 0.4, heat, a * 0.7));
   grad.addColorStop(0.82, flameColor(0.72 + age * 0.25, heat * 0.7, a * 0.28));
@@ -186,8 +186,8 @@ function drawHost(host: Host, now: number, dt: number): void {
   ctx.clip();
 
   const glow = ctx.createRadialGradient(w * 0.5, h, 0, w * 0.5, h * 0.72, w * 0.72);
-  glow.addColorStop(0, "rgba(255, 150, 30, 0.22)");
-  glow.addColorStop(0.45, "rgba(180, 36, 0, 0.1)");
+  glow.addColorStop(0, "rgba(255, 150, 30, 0.38)");
+  glow.addColorStop(0.45, "rgba(180, 36, 0, 0.16)");
   glow.addColorStop(1, "rgba(20, 0, 0, 0)");
   ctx.globalCompositeOperation = "lighter";
   ctx.fillStyle = glow;
@@ -201,10 +201,10 @@ function drawHost(host: Host, now: number, dt: number): void {
     }
   } else {
     host.spawnAcc += dt;
-    while (host.spawnAcc > 0.028) {
-      host.spawnAcc -= 0.028;
+    while (host.spawnAcc > 0.022) {
+      host.spawnAcc -= 0.022;
       spawnPuff(host, w, h, t);
-      if (Math.random() > 0.45) spawnPuff(host, w, h, t);
+      spawnPuff(host, w, h, t);
     }
   }
 

@@ -500,6 +500,9 @@ export function fxForPvpAction(
           toSlot: action.toSlot,
           healAll: action.healAll,
           allyOccupiedSlots: allyOccupied,
+          enemyOccupiedSlots: viewedAsYou.enemy.slots
+            .map((c, i) => (c ? i : -1))
+            .filter((i) => i >= 0),
         }),
       );
     }
