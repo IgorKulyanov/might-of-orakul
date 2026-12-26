@@ -672,7 +672,7 @@ function shortDeckAndShuffle(fails: QaFail[], ok: string[]): void {
     });
   }
 
-  // Доп. мана: эхо до конца хода, потом в сброс и снова в колоду (не сжигать).
+  // Доп. мана ур.2: эхо до конца хода, потом снова в колоду (не ждать пустой колоды).
   let m = createBattle(
     ["skeleton", "zombie", "hero_mana", "poison"],
     ["fire_gopnik", "fire_lizard", "hero_mana", "strike"],
@@ -709,10 +709,16 @@ function shortDeckAndShuffle(fails: QaFail[], ok: string[]): void {
       detail: `рука изменилась на конце хода: ${beforeHand.join()} → ${m.you.hand.join()}`,
     });
   }
-  if (!m.you.graveyard.includes("hero_mana")) {
+  if (m.you.graveyard.includes("hero_mana")) {
     fails.push({
       area: "доп.мана",
-      detail: "после эха hero_mana должна лечь в грейв (не сгорать)",
+      detail: "после эха hero_mana ур.2 не должна застревать в грейве",
+    });
+  }
+  if (!m.you.deck.includes("hero_mana")) {
+    fails.push({
+      area: "доп.мана",
+      detail: "после эха hero_mana ур.2 должна вернуться в колоду",
     });
   }
   m = endEnemyTurn(m);
@@ -722,8 +728,89 @@ function shortDeckAndShuffle(fails: QaFail[], ok: string[]): void {
   ) {
     fails.push({
       area: "доп.мана",
-      detail: "после круга хода hero_mana должна вернуться из сброса",
+      detail: "после круга хода hero_mana ур.2 должна быть в руке или колоде",
     });
+  }
+  const manaAgain = m.you.hand.indexOf("hero_mana");
+  if (manaAgain >= 0) {
+    m = playCard(m, manaAgain, null);
+    if ((m.you.resourceSpellUses?.hero_mana ?? 0) !== 2) {
+      fails.push({
+        area: "доп.мана",
+        detail: `второй розыгрыш ур.2 не засчитан, uses=${m.you.resourceSpellUses?.hero_mana ?? 0}`,
+      });
+    }
+  }
+
+  // Колода ещё не пуста, рука полная: карта всё равно должна вернуться в колоду.
+  let stuck = createBattle(
+    [
+      "skeleton",
+      "zombie",
+      "hero_mana",
+      "poison",
+      "tank",
+      "spearman",
+      "crossbowman",
+      "life_root",
+      "neutral_fighter",
+      "neutral_wall",
+      "neutral_archer",
+      "strike",
+    ],
+    ["skeleton", "zombie", "tank", "spearman"],
+    "hero_death",
+    "hero_hell",
+    "QA",
+    8,
+    8,
+  );
+  stuck.youCardUpgrades = { hero_mana: 2 };
+  stuck.you.hand = ["hero_mana", "skeleton", "zombie", "tank", "spearman"];
+  stuck.you.deck = ["poison", "crossbowman", "life_root", "strike"];
+  stuck.you.graveyard = [];
+  stuck.you.mana = { water: 9, hell: 9, death: 9, life: 9, nature: 9 };
+  stuck = playCard(stuck, 0, null);
+  stuck = endPlayerTurn(stuck);
+  if (!stuck.you.deck.includes("hero_mana") || stuck.you.graveyard.includes("hero_mana")) {
+    fails.push({
+      area: "доп.мана",
+      detail: `ур.2 при непустой колоде: deck=${stuck.you.deck.join(",")} grave=${stuck.you.graveyard.join(",")}`,
+    });
+  }
+  stuck.you.hand = ["skeleton", "zombie", "tank"];
+  let drewMana = false;
+  for (let n = 0; n < 12 && !stuck.winner; n++) {
+    stuck = endEnemyTurn(stuck);
+    if (stuck.you.hand.includes("hero_mana")) {
+      drewMana = true;
+      break;
+    }
+    if (stuck.winner || stuck.active !== "you") break;
+    const slot = stuck.you.slots.findIndex((u) => !u);
+    const ci = stuck.you.hand.findIndex((id) => id !== "hero_mana");
+    if (ci >= 0 && slot >= 0) stuck = playCard(stuck, ci, slot);
+    else if (ci >= 0) {
+      stuck.you.slots[0] = null;
+      stuck = playCard(stuck, ci, 0);
+    }
+    stuck = endPlayerTurn(stuck);
+  }
+  if (!drewMana) {
+    fails.push({
+      area: "доп.мана",
+      detail: "ур.2 hero_mana не вышла второй раз, пока в колоде ещё были карты",
+    });
+  } else {
+    const again = stuck.you.hand.indexOf("hero_mana");
+    stuck.you.mana = { water: 9, hell: 9, death: 9, life: 9, nature: 9 };
+    stuck = playCard(stuck, again, null);
+    if ((stuck.you.resourceSpellUses?.hero_mana ?? 0) < 2) {
+      fails.push({
+        area: "доп.мана",
+        detail: "второй розыгрыш hero_mana ур.2 не прошёл",
+      });
+    }
   }
 
   if (
@@ -733,7 +820,7 @@ function shortDeckAndShuffle(fails: QaFail[], ok: string[]): void {
     )
   ) {
     ok.push(
-      "буйство/ураган/доп.мана: короткий старт ок, рамп в сброс и снова в колоду",
+      "буйство/ураган/доп.мана: короткий старт ок, ур.2 возвращается в колоду",
     );
   }
 }

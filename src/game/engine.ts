@@ -3874,10 +3874,27 @@ function clearEchoSpells(state: BattleState): void {
       if (sp.mode === "echo" || sp.kind === "echo") {
         const caster =
           sp.casterSide === "enemy" ? state.enemy : state.you;
-        // Рамп с оставшимися применениями — в грейв (вернётся в круг).
+        // Рамп с оставшимися применениями — сразу в колоду.
+        // В грейве он ждал бы, пока колода опустеет: при полной руке добор
+        // стоит, колода не кончается, и второй/третий раз за бой карта не выходит.
         // Исчерпанный лимит — вон из боя (не тасуем обратно).
         if (!resourceSpellExhausted(state, caster, sp.cardId)) {
-          caster.graveyard.push(sp.cardId);
+          if (
+            isResourceLimitedSpell(sp.cardId) &&
+            resourceSpellMaxUses(
+              sp.cardId,
+              battleUpgradeLevel(state, caster.id, sp.cardId),
+            ) != null
+          ) {
+            const at = Math.floor(Math.random() * (caster.deck.length + 1));
+            caster.deck.splice(at, 0, sp.cardId);
+            state.log = [
+              `${getCard(sp.cardId).name}: ещё можно сыграть — карта в колоде`,
+              ...state.log,
+            ].slice(0, 12);
+          } else {
+            caster.graveyard.push(sp.cardId);
+          }
         }
         continue;
       }
@@ -3903,8 +3920,8 @@ function addSpellEcho(
   effects: SpellEffect[],
 ): void {
   // На себе / своих → сторона кастера; на враге / герое врага → сторона цели.
-  // Важно: рамп тоже в эхо до конца хода — иначе карта сразу в грейв,
-  // тасуется и снова лезет в руку, пока существа ещё на столе / другие спеллы в эхе.
+  // Рамп тоже в эхо до конца хода. Потом, если лимит не выбран,
+  // карта возвращается в колоду, а не ждёт пустой колоды в грейве.
   const boardId = boardSideForSpellEffects(effects, caster.id, foe.id);
   const board = boardId === "you" ? state.you : state.enemy;
   pushBoardSpell(board, {
