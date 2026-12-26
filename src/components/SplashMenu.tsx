@@ -643,10 +643,10 @@ export function SplashMenu({
               {liveOps.announcement.trim()}
             </p>
           ) : null}
-          <div className="splash-actions" data-panel="root">
+          <div className="splash-actions is-pics" data-panel="root">
             <button
               type="button"
-              className={seeker ? "ghost large" : "primary large"}
+              className="splash-pic"
               disabled={!liveOps.pvpEnabled}
               onClick={() => {
                 if (!liveOps.pvpEnabled) {
@@ -660,20 +660,22 @@ export function SplashMenu({
                 onMulti();
               }}
             >
-              Дуэль · найти соперника
+              <img src="/menu/duel.jpg" alt="" />
+              <span>Дуэль</span>
             </button>
             <button
               type="button"
-              className={seeker ? "primary large" : "ghost large"}
+              className="splash-pic"
               data-tut="hub-dailies"
               onClick={() => setPanel("solo")}
             >
-              Ежедневные миссии
+              <img src="/menu/dailies.jpg" alt="" />
+              <span>Ежедневные задания</span>
             </button>
             {onFactionWar ? (
               <button
                 type="button"
-                className="primary large"
+                className="splash-pic"
                 disabled={!liveOps.factionWarEnabled}
                 onClick={() => {
                   if (!liveOps.factionWarEnabled) {
@@ -687,20 +689,22 @@ export function SplashMenu({
                   onFactionWar();
                 }}
               >
-                Война фракций
+                <img src="/menu/war.jpg" alt="" />
+                <span>Война фракций</span>
               </button>
             ) : null}
             <button
               type="button"
-              className="ghost large"
+              className="splash-pic"
               data-tut="hub-cabinet"
               onClick={onCabinet}
             >
-              Личный кабинет
+              <img src="/menu/cabinet.jpg" alt="" />
+              <span>Личный кабинет</span>
             </button>
             <button
               type="button"
-              className="ghost large"
+              className="splash-pic"
               data-tut="hub-shop"
               disabled={!liveOps.shopEnabled}
               onClick={() => {
@@ -715,7 +719,8 @@ export function SplashMenu({
                 onCollection();
               }}
             >
-              Магазин / колода
+              <img src="/menu/cards.jpg" alt="" />
+              <span>Карты</span>
             </button>
             {showDev && onDev ? (
               <button type="button" className="ghost large" onClick={onDev}>

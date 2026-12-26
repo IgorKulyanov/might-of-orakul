@@ -933,6 +933,98 @@ button {
   margin-right: auto;
 }
 
+.splash:has(.splash-actions.is-pics) {
+  overflow: auto;
+}
+
+.splash-content:has(.splash-actions.is-pics) {
+  width: min(980px, 100%);
+}
+
+.splash-actions.is-pics {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.7rem 0.65rem;
+  max-width: 920px;
+  align-items: start;
+}
+
+.splash-pic {
+  display: grid;
+  grid-template-rows: auto auto;
+  gap: 0.38rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #f6e7b8;
+  cursor: pointer;
+  text-align: center;
+}
+
+.splash-pic img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 14px;
+  border: 1.5px solid color-mix(in srgb, var(--gold) 78%, #fff 8%);
+  box-shadow:
+    0 0 0 1px rgba(20, 12, 4, 0.7),
+    0 10px 22px rgba(0, 0, 0, 0.48);
+  background: #0b0d14;
+}
+
+.splash-pic span {
+  display: block;
+  min-height: 2.1em;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: clamp(0.72rem, 1.5vw, 0.92rem);
+  line-height: 1.15;
+  letter-spacing: 0.03em;
+  color: #f4e2ae;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+.splash-pic:hover img,
+.splash-pic:focus-visible img {
+  filter: brightness(1.08);
+  box-shadow:
+    0 0 0 1px rgba(255, 230, 160, 0.55),
+    0 0 18px color-mix(in srgb, var(--gold) 42%, transparent),
+    0 12px 24px rgba(0, 0, 0, 0.5);
+}
+
+.splash-pic:focus-visible {
+  outline: 2px solid #f0d060;
+  outline-offset: 3px;
+  border-radius: 16px;
+}
+
+.splash-pic:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.splash-actions.is-pics .ghost.large {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: min(280px, 100%);
+}
+
+@media (max-width: 760px) {
+  .splash-actions.is-pics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: 420px;
+    gap: 0.65rem 0.7rem;
+  }
+
+  .splash-pic span {
+    min-height: 2.2em;
+    font-size: 0.86rem;
+  }
+}
+
 .splash-subhint {
   margin: 0.15rem 0 0;
   font-size: 0.78rem;
@@ -14238,6 +14330,10 @@ html.is-hand-dragging .oracle-folio {
 
   .splash-actions {
     gap: 0.4rem;
+  }
+
+  .splash-actions.is-pics {
+    gap: 0.55rem 0.6rem;
   }
 
   .splash-wallet {
