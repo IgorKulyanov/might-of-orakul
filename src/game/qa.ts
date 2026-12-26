@@ -16,6 +16,7 @@ import {
   lureWithAngler,
   mageFlexReady,
   moveUnitToEmptySlot,
+  necroFlexReady,
   playCard,
   seedBoardCreature,
   playGuardianBond,
@@ -105,6 +106,7 @@ const KNOWN_ABILITIES = new Set<CreatureAbility>([
   "leviathan_flood",
   "courier_order",
   "banner_aura",
+  "funeral_priest",
 ]);
 
 const KNOWN_EFFECTS = new Set<SpellEffect["type"]>([
@@ -151,6 +153,8 @@ const KNOWN_EFFECTS = new Set<SpellEffect["type"]>([
   "sniper_buff",
   "wake_ally",
   "wake_all_allies",
+  "shuffle_enemy_board",
+  "mute_oracle_skills",
 ]);
 
 export type QaFail = { area: string; detail: string };
@@ -639,15 +643,15 @@ function shortDeckAndShuffle(fails: QaFail[], ok: string[]): void {
     1,
   );
   t.you.mana.nature = 10;
-  t.you.hand = ["spider", "elf", "spider", "hurricane"];
+  t.you.hand = ["hurricane"];
   t.you.deck = ["elf"];
-  t = playCard(t, 0, 0);
-  t = playCard(t, 0, 2);
-  t = playCard(t, 0, 4);
-  const before = t.you.slots.map((x) => x?.uid ?? "-");
+  t.enemy.slots[0] = dummy("spider", "h0", 20);
+  t.enemy.slots[2] = dummy("elf", "h2", 20);
+  t.enemy.slots[4] = dummy("spider", "h4", 20);
+  const before = t.enemy.slots.map((x) => x?.uid ?? "-");
   const hi = t.you.hand.indexOf("hurricane");
   t = playCard(t, hi, null);
-  const after = t.you.slots.map((x) => x?.uid ?? "-");
+  const after = t.enemy.slots.map((x) => x?.uid ?? "-");
   const sameSlots =
     before[0] === after[0] &&
     before[2] === after[2] &&
@@ -678,6 +682,7 @@ function shortDeckAndShuffle(fails: QaFail[], ok: string[]): void {
     1,
     1,
   );
+  m.youCardUpgrades = { hero_mana: 2 };
   m.you.hand = ["skeleton", "hero_mana", "poison"];
   m.you.deck = [];
   m.you.graveyard = [];
@@ -949,7 +954,7 @@ function spellsAll(fails: QaFail[], ok: string[]): void {
           }
           break;
         case "fear":
-          if (s.enemy.attackBanSchool !== s.you.faction || s.enemy.attackBanTurns < 2) {
+          if (s.enemy.attackBanSchool !== s.you.faction || s.enemy.attackBanTurns < 1) {
             bad = `бан школы ${s.enemy.attackBanSchool}/${s.enemy.attackBanTurns}`;
           }
           break;
@@ -1010,7 +1015,7 @@ function spellsAll(fails: QaFail[], ok: string[]): void {
           }
           // L1: один удар → смерть
           if ((g2?.attacksLeft ?? 0) === 1 && u2.canAttack) {
-            s = attackWith(s, 0, "hero");
+            s = attackWith(s, 0, 0);
             if (s.you.slots[0]) bad = "после последнего удара должен пасть";
           }
           break;
@@ -1078,6 +1083,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
   assert("rush spawn canAttack", () => {
     let s = boardForCreatures();
     s.you.hand = ["motardo"];
+    s.youCardUpgrades = { motardo: 2 };
     s.you.mana.hell = 9;
     s = playCard(s, 0, 0);
     if (!s.you.slots[0]?.canAttack) return "rush не дал атаку сразу";
@@ -1161,8 +1167,8 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
     s.you.slots[0] = v;
     s.enemy.slots[0] = dummy("spearman", "e1", 20);
     s = attackWith(s, 0, 0);
-    if ((s.you.slots[0]?.health ?? 0) !== 13) {
-      return `укус хил ${s.you.slots[0]?.health}, ждали 13 (8+5)`;
+    if ((s.you.slots[0]?.health ?? 0) !== 11) {
+      return `укус хил ${s.you.slots[0]?.health}, ждали 11 (8+3)`;
     }
     return null;
   });
@@ -1181,7 +1187,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
       s.you.slots[0] = arm(dummy("skeleton", "sk1", 1));
       s.you.slots[0]!.health = 1;
       s.you.slots[0]!.attack = 1;
-      s.enemy.slots[0] = dummy("crossbowman", "cb", 3);
+      s.enemy.slots[0] = { ...dummy("crossbowman", "cb", 3), upgradeLevel: 2 };
       s.enemy.slots[0]!.attack = 1;
       s.enemy.slots[0]!.health = 3;
       const before = s.you.mana.death ?? 0;
@@ -1206,7 +1212,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
     s.you.slots[0]!.attack = 2;
     s.you.slots[0]!.baseAttack = 2;
     s.you.slots[0]!.health = 2;
-    s.enemy.slots[0] = dummy("crossbowman", "cb", 3);
+    s.enemy.slots[0] = { ...dummy("crossbowman", "cb", 3), upgradeLevel: 2 };
     s.enemy.slots[0]!.attack = 1;
     s.enemy.slots[0]!.baseAttack = 1;
     s.enemy.slots[0]!.health = 3;
@@ -1252,7 +1258,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
     s.you.slots[0] = arm(dummy("mage", "mg1", 2));
     s.you.slots[0]!.attack = 4;
     s.you.slots[0]!.baseAttack = 4;
-    s.enemy.slots[0] = dummy("crossbowman", "cb", 10);
+    s.enemy.slots[0] = { ...dummy("crossbowman", "cb", 10), upgradeLevel: 2 };
     s.enemy.slots[0]!.attack = 3;
     s.enemy.slots[0]!.baseAttack = 3;
     s.enemy.slots[0]!.health = 10;
@@ -1270,7 +1276,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
     s.you.slots[0]!.attack = 2;
     s.you.slots[0]!.baseAttack = 2;
     s.you.slots[0]!.health = 2;
-    s.enemy.slots[0] = dummy("crossbowman", "cb", 3);
+    s.enemy.slots[0] = { ...dummy("crossbowman", "cb", 3), upgradeLevel: 2 };
     s.enemy.slots[0]!.attack = 1;
     s.enemy.slots[0]!.baseAttack = 1;
     s.enemy.slots[0]!.health = 3;
@@ -1294,6 +1300,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
       5,
     );
     s.you.mana = { ...s.you.mana, death: 10, nature: 10 };
+    s.youCardUpgrades = { poison: 2 };
     s.enemy.slots[0] = dummy("tank", "t1", 10);
     s.enemy.slots[0]!.health = 10;
     s.enemy.slots[0]!.baseHealth = 10;
@@ -1356,7 +1363,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
 
   assert("paladin_flex shield", () => {
     let s = boardForCreatures();
-    s.you.slots[0] = arm(dummy("paladin", "p1", 5));
+    s.you.slots[0] = arm({ ...dummy("paladin", "p1", 5), upgradeLevel: 2 });
     s.you.slots[1] = dummy("tank", "t1", 4);
     s = shieldWithPaladin(s, 0, 1);
     if (!s.you.slots[1]!.statuses.some((st) => st.type === "shield")) {
@@ -1369,6 +1376,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
     let s = boardForCreatures();
     s.you.slots[0] = dummy("tank", "t1", 4);
     s.you.hand = ["colossus"];
+    s.youCardUpgrades = { colossus: 3 };
     s.you.mana = { water: 9, hell: 9, death: 9, life: 9, nature: 9 };
     s = playCard(s, 0, 1);
     if (!s.you.slots[0]!.statuses.some((st) => st.type === "shield")) {
@@ -1379,7 +1387,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
 
   assert("imp_burn hits hero", () => {
     let s = boardForCreatures();
-    s.you.slots[0] = arm(dummy("imp", "i1", 4));
+    s.you.slots[0] = arm({ ...dummy("imp", "i1", 4), upgradeLevel: 2 });
     s.you.slots[0]!.attack = 2;
     s.you.slots[0]!.baseAttack = 2;
     s.enemy.slots[0] = null;
@@ -1393,7 +1401,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
 
   assert("lich_drain heal self", () => {
     let s = boardForCreatures();
-    const lich = arm(dummy("lich", "l1", 22));
+    const lich = arm({ ...dummy("lich", "l1", 22), upgradeLevel: 2 });
     lich.baseHealth = 22;
     lich.health = 10;
     s.you.slots[0] = lich;
@@ -1467,7 +1475,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
 
   assert("spider_poison on hit", () => {
     let s = boardForCreatures();
-    s.you.slots[0] = arm(dummy("spider", "sp1", 2));
+    s.you.slots[0] = arm({ ...dummy("spider", "sp1", 2), upgradeLevel: 2 });
     s.you.slots[0]!.attack = 3;
     s.enemy.slots[0] = dummy("tank", "t1", 40);
     s = attackWith(s, 0, 0);
@@ -1479,7 +1487,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
 
   assert("scorpion_poison on hit", () => {
     let s = boardForCreatures();
-    s.you.slots[0] = arm(dummy("scorpicora", "sc1", 3));
+    s.you.slots[0] = arm({ ...dummy("scorpicora", "sc1", 3), upgradeLevel: 2 });
     s.you.slots[0]!.attack = 5;
     s.enemy.slots[0] = dummy("tank", "t1", 40);
     s = attackWith(s, 0, 0);
@@ -1491,7 +1499,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
 
   assert("basilisk_gaze sleep", () => {
     let s = boardForCreatures();
-    s.you.slots[0] = arm(dummy("basilisk", "b1", 4));
+    s.you.slots[0] = arm({ ...dummy("basilisk", "b1", 4), upgradeLevel: 2 });
     s.you.slots[0]!.attack = 7;
     s.enemy.slots[0] = dummy("tank", "t1", 40);
     s = attackWith(s, 0, 0);
@@ -1505,6 +1513,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
     let s = boardForCreatures();
     s.you.slots[0] = arm(dummy("water_spirit", "w1", 2));
     s.you.hand = ["clawfiend"];
+    s.youCardUpgrades = { clawfiend: 2 };
     s.you.mana.water = 9;
     const before = s.you.slots[0]!.health;
     s = playCard(s, 0, 1);
@@ -1516,8 +1525,9 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
 
   assert("hornet_pack ATK", () => {
     let s = boardForCreatures();
-    s.you.slots[0] = arm(dummy("hornet_warrior", "h1", 1));
+    s.you.slots[0] = arm({ ...dummy("hornet_warrior", "h1", 1), upgradeLevel: 2 });
     s.you.hand = ["hornet_warrior"];
+    s.youCardUpgrades = { hornet_warrior: 2 };
     s.you.mana.nature = 9;
     s = playCard(s, 0, 1);
     if ((s.you.slots[0]!.swarmBonus ?? 0) < 1 || s.you.slots[0]!.attack < 2) {
@@ -1532,7 +1542,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
     s.you.hp = 10;
     s = endPlayerTurn(s);
     s = endEnemyTurn(s);
-    if (s.you.hp < 13) return `леприкон не хильнул, hp=${s.you.hp}`;
+    if (s.you.hp < 11) return `леприкон не хильнул, hp=${s.you.hp}`;
     return null;
   });
 
@@ -1551,7 +1561,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
 
   assert("valkyrie move slot", () => {
     let s = boardForCreatures();
-    s.you.slots[0] = arm(dummy("valkyrie", "vk1", 4));
+    s.you.slots[0] = arm({ ...dummy("valkyrie", "vk1", 4), upgradeLevel: 2 });
     s = moveUnitToEmptySlot(s, 0, 2);
     if (s.you.slots[0] || !s.you.slots[2]) return "валькирия не переместилась";
     if (s.you.slots[2]!.canAttack) return "ход после перемещения не потрачен";
@@ -1560,7 +1570,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
 
   assert("aquilite_swap move", () => {
     let s = boardForCreatures();
-    s.you.slots[1] = arm(dummy("aquilite", "aq1", 1));
+    s.you.slots[1] = arm({ ...dummy("aquilite", "aq1", 1), upgradeLevel: 2 });
     s = moveUnitToEmptySlot(s, 1, 3);
     if (s.you.slots[1] || !s.you.slots[3]) return "акулит не переместился";
     return null;
@@ -1618,7 +1628,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
   assert("flex summon needs mana else no spawn", () => {
     let s = boardForCreatures();
     s.you.mana.death = 1;
-    s.you.slots[0] = arm(dummy("necro_mage", "nm0", 3));
+    s.you.slots[0] = arm({ ...dummy("necro_mage", "nm0", 3), upgradeLevel: 2 });
     s = summonSkeletonWithNecro(s, 0, 2);
     if (s.you.slots[2]) return "при 1 смерти скелет не должен появиться (нужно 2)";
     return null;
@@ -1626,7 +1636,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
 
   assert("mermaid sleep", () => {
     let s = boardForCreatures();
-    s.you.slots[0] = arm(dummy("mermaid", "mr1", 4));
+    s.you.slots[0] = arm({ ...dummy("mermaid", "mr1", 4), upgradeLevel: 2 });
     s.enemy.slots[1] = dummy("tank", "t1", 4);
     s = sleepWithMermaid(s, 0, 1);
     if (!s.enemy.slots[1]!.statuses.some((st) => st.type === "sleep")) {
@@ -1637,7 +1647,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
 
   assert("succubus sleep male", () => {
     let s = boardForCreatures();
-    s.you.slots[0] = arm(dummy("succubus", "su1", 3));
+    s.you.slots[0] = arm({ ...dummy("succubus", "su1", 3), upgradeLevel: 2 });
     s.enemy.slots[1] = dummy("spearman", "sp1", 2);
     s = sleepWithSuccubus(s, 0, 1);
     if (!s.enemy.slots[1]!.statuses.some((st) => st.type === "sleep")) {
@@ -1655,9 +1665,103 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
     return null;
   });
 
+  assert("succubus L1 immune male attack", () => {
+    let s = boardForCreatures();
+    s.you.slots[0] = arm(dummy("spearman", "m1", 2));
+    s.enemy.slots[0] = { ...dummy("succubus", "su1", 3), upgradeLevel: 1 };
+    const targets = validAttackTargets(s, 0);
+    if (targets.includes(0)) return "мужчина смог выбрать суккуба ур.1 целью";
+    return null;
+  });
+
+  assert("succubus sleeps female", () => {
+    let s = boardForCreatures();
+    s.you.slots[0] = arm({ ...dummy("succubus", "su1", 3), upgradeLevel: 2 });
+    s.enemy.slots[1] = dummy("mermaid", "mr1", 4);
+    s = sleepWithSuccubus(s, 0, 1);
+    if (!s.enemy.slots[1]!.statuses.some((st) => st.type === "sleep")) {
+      return "суккуб не усыпила женщину";
+    }
+    return null;
+  });
+
+  assert("angel hits any lane", () => {
+    let s = boardForCreatures();
+    s.you.slots[0] = arm({ ...dummy("angel", "an1", 4), upgradeLevel: 1 });
+    s.enemy.slots[2] = dummy("tank", "t2", 4);
+    if (!validAttackTargets(s, 0).includes(2)) return "ангел не достаёт чужой слот";
+    return null;
+  });
+
+  assert("cerberus L1 hits only opposite", () => {
+    let s = boardForCreatures();
+    s.you.slots[1] = arm({ ...dummy("cerberus", "cb1", 4), upgradeLevel: 1 });
+    s.enemy.slots[0] = dummy("tank", "t0", 4);
+    s.enemy.slots[1] = dummy("elf", "e1", 4);
+    s.enemy.slots[2] = dummy("spider", "sp2", 4);
+    const t = validAttackTargets(s, 1).filter((x) => x !== "hero");
+    if (t.length !== 1 || t[0] !== 1) return `цербер ур.1 цели ${t.join(",")}`;
+    return null;
+  });
+
+  assert("basilisk hits only opposite", () => {
+    let s = boardForCreatures();
+    s.you.slots[1] = arm({ ...dummy("basilisk", "bs1", 4), upgradeLevel: 2 });
+    s.enemy.slots[0] = dummy("tank", "t0", 4);
+    s.enemy.slots[1] = dummy("elf", "e1", 4);
+    s.enemy.slots[2] = dummy("spider", "sp2", 4);
+    const t = validAttackTargets(s, 1).filter((x) => x !== "hero");
+    if (t.length !== 1 || t[0] !== 1) return `василиск цели ${t.join(",")}`;
+    return null;
+  });
+
+  assert("necro L3 shot then one skeleton", () => {
+    let s = boardForCreatures();
+    s.you.mana.death = 2;
+    s.you.slots[0] = arm({ ...dummy("necro_mage", "nm3s", 4), upgradeLevel: 3 });
+    s.enemy.slots[1] = dummy("tank", "t3", 8);
+    const hp = s.enemy.slots[1]!.health;
+    s = attackWith(s, 0, 1);
+    if ((s.enemy.slots[1]?.health ?? 0) >= hp) return "выстрел ур.3 не прошёл";
+    if (!necroFlexReady(s, 0)) return "после выстрела призыв недоступен";
+    s = summonSkeletonWithNecro(s, 0, 2);
+    if (s.you.slots[2]?.cardId !== "skeleton") return "после выстрела скелет не призван";
+    if (s.you.slots.filter((u) => u?.cardId === "skeleton").length !== 1) {
+      return "после выстрела должен быть один скелет";
+    }
+    if (s.you.slots[0]?.canAttack || s.you.slots[0]?.necroShotPending) {
+      return "после выстрела и призыва действие должно кончиться";
+    }
+    return null;
+  });
+
+  assert("necro cannot shoot hero", () => {
+    let s = boardForCreatures();
+    s.you.slots[0] = arm({ ...dummy("necro_mage", "nmh", 4), upgradeLevel: 1 });
+    s.enemy.slots[1] = dummy("tank", "t1", 4);
+    if (validAttackTargets(s, 0).includes("hero")) return "некромант целится в героя";
+    return null;
+  });
+
+  assert("angel L3 second blessing", () => {
+    let s = boardForCreatures();
+    s.you.slots[0] = arm({ ...dummy("angel", "a3", 4), upgradeLevel: 3 });
+    s.you.slots[1] = dummy("tank", "t1", 4);
+    s.you.slots[2] = dummy("elf", "e2", 4);
+    const a1 = s.you.slots[1]!.attack;
+    const a2 = s.you.slots[2]!.attack;
+    s = healWithAngel(s, 0, 1);
+    if (!s.you.slots[0]?.canAttack) return "после первого дара ангел закончил ход";
+    s = healWithAngel(s, 0, 2);
+    if (s.you.slots[1]!.attack !== a1 + 1 || s.you.slots[2]!.attack !== a2 + 1) {
+      return "ангел ур.3 не дал два дара";
+    }
+    return null;
+  });
+
   assert("banshee stun", () => {
     let s = boardForCreatures();
-    s.you.slots[0] = arm(dummy("banshee", "bn1", 3));
+    s.you.slots[0] = arm({ ...dummy("banshee", "bn1", 3), upgradeLevel: 2 });
     s.enemy.slots[0] = dummy("tank", "t1", 4);
     s = stunWithBanshee(s, 0, 0);
     if (!s.enemy.slots[0]!.statuses.some((st) => st.type === "sleep")) {
@@ -1804,6 +1908,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
     let s = boardForCreatures();
     s.you.mana = { water: 9, hell: 9, death: 9, life: 9, nature: 9 };
     s.you.hand = ["nothingness"];
+    s.youCardUpgrades = { nothingness: 3 };
     s.enemy.slots[0] = arm(dummy("mage", "mgX", 4));
     s = playCard(s, 0, 0);
     if (!s.enemy.slots[0]?.stripped) return "не stripped сразу";
@@ -1829,7 +1934,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
 
   assert("leshy swap stats", () => {
     let s = boardForCreatures();
-    s.you.slots[0] = arm(dummy("leshy", "ls1", 7));
+    s.you.slots[0] = arm({ ...dummy("leshy", "ls1", 7), upgradeLevel: 2 });
     const ally = dummy("tank", "tk1", 4);
     ally.attack = 3;
     ally.baseAttack = 3;
@@ -1862,7 +1967,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
 
   assert("arbiter verdict 1/1", () => {
     let s = boardForCreatures();
-    s.you.slots[0] = arm(dummy("arbiter", "ar1", 6));
+    s.you.slots[0] = arm({ ...dummy("arbiter", "ar1", 6), upgradeLevel: 2 });
     s.you.slots[1] = dummy("tank", "t1", 4);
     s.enemy.slots[0] = dummy("colossus", "c1", 14);
     s = verdictWithArbiter(s, 0);
@@ -1939,7 +2044,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
 
   assert("immune_death blocks banish school", () => {
     let s = boardForCreatures();
-    s.enemy.slots[0] = dummy("bone_rex", "br1", 5);
+    s.enemy.slots[0] = { ...dummy("bone_rex", "br1", 5), upgradeLevel: 2 };
     s.you.hand = ["banish"];
     s.you.mana.death = 9;
     s = playCard(s, 0, 0);
@@ -1949,7 +2054,7 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
 
   assert("immune_hell_death blocks poison school", () => {
     let s = boardForCreatures();
-    s.enemy.slots[0] = dummy("inferno", "inf1", 6);
+    s.enemy.slots[0] = { ...dummy("inferno", "inf1", 6), upgradeLevel: 2 };
     s.you.hand = ["poison"];
     s.you.mana.death = 9;
     s = playCard(s, 0, 0);

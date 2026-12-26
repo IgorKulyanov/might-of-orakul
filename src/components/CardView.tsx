@@ -25,6 +25,7 @@ import {
   creatureFaceStats,
   defaultUpgradeLevel,
   isUpgradeableCard,
+  upgradeAttackPattern,
   upgradeStatBonus,
 } from "../game/cardUpgrades";
 import { patternGlyphForCard } from "../game/rangedStyle";
@@ -226,7 +227,11 @@ export function CardView({
   const hp = liveHealth ?? baseHp;
   const fullHp = maxHealth ?? baseHp;
   const fullAtk = maxAttack ?? baseAtk;
-  const pattern = (c.attackPattern ?? "melee") as AttackPattern;
+  const pattern = (
+    displayLv != null
+      ? upgradeAttackPattern(c.id, displayLv, c.attackPattern ?? "melee")
+      : (c.attackPattern ?? "melee")
+  ) as AttackPattern;
   const patternGlyph = patternGlyphForCard(c.id, pattern);
   const manaCost = manaCostOverride ?? c.manaCost ?? {};
   const interactive = Boolean(onClick) && !(locked && !onClick);

@@ -15,7 +15,6 @@ import {
   PATTERN_LABEL,
   SCHOOL_COLOR,
   cardArtUrl,
-  creatureGender,
   formatManaCost,
   getCard,
   isFemaleWarrior,
@@ -128,6 +127,7 @@ import {
 import {
   defaultUpgradeLevel,
   isUpgradeableCard,
+  upgradeAttackPattern,
 } from "../game/cardUpgrades";
 import { botSkillsFor, makeBotRng } from "../game/botDeck";
 import { castOracleSkill } from "../game/oracleSkillCombat";
@@ -2581,7 +2581,6 @@ export function Battle({
     // Хилл ангела по союзнику
     if (
       state.selectedSlot != null &&
-      state.selectedSlot !== i &&
       angelHealReady(state, state.selectedSlot) &&
       creature
     ) {
@@ -3150,12 +3149,11 @@ export function Battle({
       return;
     }
 
-    // Режим «умение»: суккуб — усыпить мужчину (в т.ч. напротив)
+    // Режим «умение»: суккуб — усыпить цель (в т.ч. напротив)
     if (
       wantSkill &&
       succubusReady &&
-      enemyUnit &&
-      creatureGender(enemyUnit.cardId) === "male"
+      enemyUnit
     ) {
       void runLocked(async () => {
         await playFx(
@@ -3266,7 +3264,7 @@ export function Battle({
       succubusReady &&
       enemyUnit &&
       i !== from &&
-      creatureGender(enemyUnit.cardId) === "male"
+      enemyUnit
     ) {
       void runLocked(async () => {
         await playFx(
@@ -3371,7 +3369,13 @@ export function Battle({
 
     const c = state.you.slots[from];
     const pat = c
-      ? PATTERN_LABEL[getCard(c.cardId).attackPattern ?? "melee"]
+      ? PATTERN_LABEL[
+          upgradeAttackPattern(
+            c.cardId,
+            c.upgradeLevel ?? defaultUpgradeLevel(c.cardId),
+            getCard(c.cardId).attackPattern ?? "melee",
+          )
+        ]
       : "";
     pushHint(`Эта цель недоступна (${pat}). Кликни подсвеченную красным`);
   };
@@ -4098,7 +4102,13 @@ export function Battle({
         return "Ничтожество: супер-умение снято — можно только бить как обычно";
       }
       const pat = c
-        ? PATTERN_LABEL[getCard(c.cardId).attackPattern ?? "melee"]
+        ? PATTERN_LABEL[
+            upgradeAttackPattern(
+              c.cardId,
+              c.upgradeLevel ?? defaultUpgradeLevel(c.cardId),
+              getCard(c.cardId).attackPattern ?? "melee",
+            )
+          ]
         : "";
       if (attackTargets.has("hero") && attackTargets.size === 1) {
         return `Атака ${pat}: кликни героя сверху или пустой слот врага`;
@@ -4698,8 +4708,7 @@ export function Battle({
                               succubusReady &&
                               state.selectedSlot != null &&
                               (flexIntent === "skill" ||
-                                i !== state.selectedSlot) &&
-                              creatureGender(s.cardId) === "male") ||
+                                i !== state.selectedSlot)) ||
                             (!busy &&
                               bansheeReady &&
                               state.selectedSlot != null &&

@@ -485,6 +485,7 @@ export const CARD_UPGRADE_DEFS: Record<string, CardUpgradeDef> = {
   cerberus: {
     bonusAtk: [-1, 0, 1],
     bonusHp: [-6, 0, 0],
+    patternByLevel: { 1: "melee", 2: "lane_cleave3", 3: "lane_cleave3" },
     defaultLevel: 1,
   },
   imp: {

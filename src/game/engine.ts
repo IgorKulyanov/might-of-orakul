@@ -80,7 +80,6 @@ import {
   leprechaunAllyHeal,
   leprechaunHeroHeal,
   leshyCanTargetEnemy,
-  mercenaryRiposteSplash,
   mermaidSleepTurns,
   motardoHeroBonus,
   orcKillExtraTurn,
@@ -378,9 +377,9 @@ function syncWaterTide(p: PlayerState, log: string[]): void {
   const active = p.slots.some((s) => {
     if (!s || !hasAbility(s.cardId, "water_tide", s)) return false;
     const lv = hostUpgradeLevel(s, s.cardId);
-    // L3 — всегда; L2 — только если ещё не бил в этот ход
+    // L3 — всегда; L2 — пока стоит и ещё не бил в этот ход (в т.ч. ход выхода)
     if (clawfiendTideAlways(lv)) return true;
-    return s.canAttack;
+    return !s.struckThisTurn;
   });
   const want = active ? 3 : 0;
   let gained = false;
@@ -1102,11 +1101,11 @@ function tickEndOwnerEffects(p: PlayerState, log: string[]): void {
 function canPhysicallyAttack(
   attackerId: string,
   defenderId: string,
-  defender?: CreatureInstance | null,
+  _defender?: CreatureInstance | null,
 ): boolean {
-  // Суккуб: мужчины не бьют, только женщины (или магия — не сюда)
-  if (abilityOf(defenderId, defender) === "succubus_flex") {
-    if (creatureGender(attackerId) === "male") return false;
+  // Суккуб с ур.1: мужчины не выбирают её целью удара. Это не умение ур.2.
+  if (defenderId === "succubus" && creatureGender(attackerId) === "male") {
+    return false;
   }
   return true;
 }
@@ -1588,7 +1587,8 @@ export function validAttackTargets(
     foe.forEach((s, i) => {
       if (s && okUnit(s)) targets.push(i);
     });
-    targets.push("hero");
+    // Некромант стреляет в существо, не в оракула.
+    if (atk.cardId !== "necro_mage") targets.push("hero");
     return targets;
   }
 
@@ -1736,6 +1736,15 @@ function tryRiposte(
     return;
   }
   const lv = hostUpgradeLevel(victim, victim.cardId);
+  if (victim.cardId === "mercenary") {
+    const incoming = patternOf(atk.cardId, atk);
+    if (incoming === "ranged") {
+      log.unshift(
+        `${getCard(victim.cardId).name}: отвечает только на ближний удар`,
+      );
+      return;
+    }
+  }
   let power = victim.attack;
   if (victim.cardId === "archer" && archerHalfRiposte(lv)) {
     power = Math.max(1, Math.floor(victim.attack / 2));
@@ -1749,22 +1758,6 @@ function tryRiposte(
   log.unshift(
     `${getCard(victim.cardId).name}: ответный выстрел по ${getCard(atk.cardId).name} на ${dmg} → ${Math.max(0, atk.health)} HP`,
   );
-  if (
-    victim.cardId === "mercenary" &&
-    mercenaryRiposteSplash(lv)
-  ) {
-    for (const i of [attackerSlot - 1, attackerSlot + 1]) {
-      if (i < 0 || i > 4) continue;
-      const n = attackerOwner.slots[i];
-      if (!n || n.health <= 0) continue;
-      const splash = Math.max(1, Math.floor(power / 2));
-      dealToCreature(n, splash, log, attackerOwner.slots);
-      log.unshift(
-        `${getCard(victim.cardId).name}: задела ${getCard(n.cardId).name} (−${splash})`,
-      );
-      removeIfDead(attackerOwner, i, log, state);
-    }
-  }
   for (let i = 0; i < attackerOwner.slots.length; i++) {
     removeIfDead(attackerOwner, i, log, state);
   }
@@ -1839,6 +1832,7 @@ function meleeStrike(
     { shieldPierce: strikeShieldPierce(atk) },
   );
   atk.canAttack = false;
+  atk.struckThisTurn = true;
 
   log.unshift(
     `${getCard(atk.cardId).name} бьёт ${getCard(def.cardId).name} на ${aDmg} → ${Math.max(0, def.health)} HP`,
@@ -2315,7 +2309,10 @@ function applyOnHitExtras(
     );
   }
   if (def && def.health > 0 && hasAbility(atk.cardId, "spider_poison", atk)) {
-    const amt = spiderPoisonAmount(hostUpgradeLevel(atk, atk.cardId));
+    const amt =
+      atk.cardId === "hornet_queen"
+        ? 1
+        : spiderPoisonAmount(hostUpgradeLevel(atk, atk.cardId));
     if (!def.statuses.some((st) => st.type === "poison")) {
       applyPoisonStatus(def, amt, { steady: true });
     }
@@ -2449,6 +2446,7 @@ function rangedHit(
     { shieldPierce: strikeShieldPierce(atk) },
   );
   atk.canAttack = false;
+  atk.struckThisTurn = true;
   log.unshift(
     `${getCard(atk.cardId).name} (лучник) бьёт ${getCard(def.cardId).name} на ${dmg} → ${def.health} HP`,
   );
@@ -2591,6 +2589,7 @@ function cleaveHit(
   }
 
   atk.canAttack = false;
+  atk.struckThisTurn = true;
   log.unshift(
     `${getCard(atk.cardId).name} бьёт [${names.join(", ")}] по ~${shown}`,
   );
@@ -2603,6 +2602,7 @@ function cleaveHit(
       tryRiposte(defenderOwner, attackerOwner, fromSlot, victim, log, state);
     }
   }
+  atk.struckThisTurn = true;
   tryVampireGrow(attackerOwner, fromSlot, log);
 }
 
@@ -3472,7 +3472,7 @@ function applySpellEffects(
         for (const s of foe.slots) {
           if (!s) continue;
           if (hasAbility(s.cardId, "immune_spells", s)) continue;
-          const pat = patternOf(s.cardId);
+          const pat = patternOf(s.cardId, s);
           if (
             pat === "ranged" ||
             hasAbility(s.cardId, "mage_flex", s) ||
@@ -3517,7 +3517,7 @@ function applySpellEffects(
         let n = 0;
         for (const u of caster.slots) {
           if (!u) continue;
-          const pat = patternOf(u.cardId);
+          const pat = patternOf(u.cardId, u);
           const isAim =
             pat === "ranged" ||
             hasAbility(u.cardId, "mage_flex", u) ||
@@ -4064,7 +4064,18 @@ export function playCard(
       ...next.log,
     ].slice(0, 10);
   } else {
-    const need = spellNeedsTarget(card.spellEffects ?? []);
+    const spellLvNow = battleUpgradeLevel(next, next.active, cardId);
+    const need = spellNeedsTarget(
+      resolveSpellEffects(
+        cardId,
+        card.spellEffects && card.spellEffects.length > 0
+          ? card.spellEffects
+          : cardId === "hero_mana"
+            ? [{ type: "gain_mana" as const, amount: 1 }]
+            : [],
+        spellLvNow,
+      ),
+    );
     if (need === "ally_pair") {
       next.log = ["Выбери стража, затем подопечного", ...next.log].slice(
         0,
@@ -4204,7 +4215,7 @@ export function playCard(
   return next;
 }
 
-/** Ангел: действие хода — союзник навсегда +1/+1 (вместо атаки). */
+/** Ангел: действие хода — союзник навсегда +1/+1 (вместо атаки). Ур.3 — два дара. */
 export function healWithAngel(
   state: BattleState,
   fromSlot: number,
@@ -4222,15 +4233,36 @@ export function healWithAngel(
     return next;
   }
 
-  const buff = angelBuffAmount(hostUpgradeLevel(healer, healer.cardId));
-  target.permAttack += buff.atk;
-  target.permHealth += buff.hp;
-  target.attack += buff.atk;
-  target.health += buff.hp;
-  healer.canAttack = false;
-  next.selectedSlot = null;
+  const lv = hostUpgradeLevel(healer, healer.cardId);
+  const buff = angelBuffAmount(lv);
+  if (buff.atk <= 0 && buff.hp <= 0) return state;
+  const gifts = lv >= 3 ? 2 : 1;
+  const left = healer.angelGiftsLeft ?? gifts;
+  if (left <= 0) return state;
+
+  const bothOnSelf =
+    lv >= 3 &&
+    left === 1 &&
+    toSlot === fromSlot &&
+    healer.angelFirstUid === healer.uid;
+  const atkGain = bothOnSelf ? 2 : buff.atk;
+  const hpGain = bothOnSelf ? 2 : buff.hp;
+  target.permAttack += atkGain;
+  target.permHealth += hpGain;
+  target.attack += atkGain;
+  target.health += hpGain;
+  healer.angelFirstUid = healer.angelFirstUid ?? target.uid;
+  healer.angelGiftsLeft = left - 1;
+  if ((healer.angelGiftsLeft ?? 0) > 0) {
+    healer.canAttack = true;
+    next.selectedSlot = fromSlot;
+  } else {
+    healer.canAttack = false;
+    healer.angelGiftsLeft = 0;
+    next.selectedSlot = null;
+  }
   next.log = [
-    `${getCard(healer.cardId).name} благословляет ${getCard(target.cardId).name}: +${buff.atk}/+${buff.hp} → ${target.attack}/${target.health}`,
+    `${getCard(healer.cardId).name} благословляет ${getCard(target.cardId).name}: +${atkGain}/+${hpGain} → ${target.attack}/${target.health}`,
     ...next.log,
   ].slice(0, 10);
   return next;
@@ -4261,6 +4293,20 @@ export function buffWithMage(
   if (toSlot === "hero") {
     me.maxHp += heal;
     me.hp += heal;
+    const lvHero = hostUpgradeLevel(mage, mage.cardId);
+    if (lvHero >= 3) {
+      const ally = me.slots.find(
+        (u) => u && u.uid !== mage.uid && u.health < effectiveBase(u).hp,
+      ) ?? me.slots.find((u) => u && u.uid !== mage.uid);
+      if (ally) {
+        ally.permHealth += heal;
+        ally.health += heal;
+        next.log = [
+          `${getCard(mage.cardId).name} также лечит ${getCard(ally.cardId).name} +${heal}`,
+          ...next.log,
+        ].slice(0, 10);
+      }
+    }
     mage.canAttack = false;
     next.selectedSlot = null;
     next.log = [
@@ -4672,13 +4718,14 @@ export function balthazarFlexReady(
 
 export function necroFlexReady(state: BattleState, fromSlot: number): boolean {
   const u = state.you.slots[fromSlot];
-  if (!u || !u.canAttack || abilityOf(u.cardId, u) !== "necro_flex") {
+  if (!u || abilityOf(u.cardId, u) !== "necro_flex") {
     return false;
   }
+  if (!u.canAttack && !u.necroShotPending) return false;
   const empty = state.you.slots.filter((s) => !s).length;
   if (empty < 1) return false;
   const want = Math.min(
-    necroSummonCount(hostUpgradeLevel(u, u.cardId)),
+    u.necroShotPending ? 1 : necroSummonCount(hostUpgradeLevel(u, u.cardId)),
     empty,
   );
   const cost = flexSummonManaCostForCount(u.cardId, want);
@@ -5046,13 +5093,16 @@ export function summonSkeletonWithNecro(
   const next = structuredClone(state) as BattleState;
   const me = next.you;
   const necro = me.slots[fromSlot];
-  if (!necro || !necro.canAttack) return state;
+  if (!necro || (!necro.canAttack && !necro.necroShotPending)) return state;
   if (abilityOf(necro.cardId, necro) !== "necro_flex") return state;
   if (me.slots[toSlot]) {
     next.log = ["Слот занят", ...next.log].slice(0, 10);
     return next;
   }
-  const want = necroSummonCount(hostUpgradeLevel(necro, necro.cardId));
+  const necroLv = hostUpgradeLevel(necro, necro.cardId);
+  const want = necro.necroShotPending
+    ? 1
+    : necroSummonCount(necroLv);
   const slots: number[] = [toSlot];
   if (want >= 2) {
     for (let i = 0; i < 5 && slots.length < want; i++) {
@@ -5076,6 +5126,7 @@ export function summonSkeletonWithNecro(
     );
   }
   necro.canAttack = false;
+  necro.necroShotPending = false;
   next.selectedSlot = null;
   syncBoardAuras(me, next.log);
   next.log = [
@@ -5263,13 +5314,6 @@ export function sleepWithSuccubus(
     next.log = ["Нужна цель для усыпления", ...next.log].slice(0, 10);
     return next;
   }
-  if (creatureGender(tgt.cardId) !== "male") {
-    next.log = [
-      `Суккуб усыпляет только мужчин (не ${getCard(tgt.cardId).name})`,
-      ...next.log,
-    ].slice(0, 10);
-    return next;
-  }
   const turns = succubusSleepTurns(hostUpgradeLevel(src, src.cardId));
   tgt.canAttack = false;
   tgt.statuses = tgt.statuses.filter((st) => st.type !== "sleep");
@@ -5328,6 +5372,19 @@ export function attackWith(
   const foe = next.enemy;
   const atk = me.slots[fromSlot];
   if (!atk || !atk.canAttack) return state;
+  if (atk.necroShotPending) {
+    const blocked = structuredClone(state) as BattleState;
+    blocked.log = [
+      "Некромант уже выстрелил — осталось призвать скелета",
+      ...blocked.log,
+    ].slice(0, 10);
+    return blocked;
+  }
+  if (target === "hero" && atk.cardId === "necro_mage") {
+    const next = structuredClone(state) as BattleState;
+    next.log = ["Некромант стреляет только в существо", ...next.log].slice(0, 10);
+    return next;
+  }
 
   const pattern = patternOf(atk.cardId, atk);
   const valid = validAttackTargets(state, fromSlot);
@@ -5369,6 +5426,7 @@ export function attackWith(
     }
     const hd = strikeOracleFace(me, foe, atk, next.log, next);
     atk.canAttack = false;
+    atk.struckThisTurn = true;
     next.log = [
       `${getCard(atk.cardId).name} бьёт героя на ${hd}`,
       ...next.log,
@@ -5376,6 +5434,7 @@ export function attackWith(
     applyOnHitExtras(atk, null, me, foe, next.log);
     tryWaterGolemHeal(atk, next.log);
     tryVampireGrow(me, fromSlot, next.log);
+    if (hasAbility(atk.cardId, "water_tide", atk)) syncWaterTide(me, next.log);
   } else if (pattern === "melee") {
     if (target !== fromSlot) {
       next.log = ["Обычный юнит бьёт только напротив", ...next.log].slice(
@@ -5412,6 +5471,7 @@ export function attackWith(
       names.push(getCard(s.cardId).name);
     });
     atk.canAttack = false;
+    atk.struckThisTurn = true;
     next.log = [
       `${getCard(atk.cardId).name} бьёт всех [${names.join(", ") || "пусто"}] по ${atk.attack}`,
       ...next.log,
@@ -5422,6 +5482,20 @@ export function attackWith(
 
   if (lureCtx) finishLure(atk, lureSlot != null || aoeHitsLure, next.log);
   tryElfDoubleShot(me.slots[fromSlot]);
+  const necroAfter = me.slots[fromSlot];
+  if (
+    necroAfter &&
+    necroAfter.cardId === "necro_mage" &&
+    hostUpgradeLevel(necroAfter, necroAfter.cardId) >= 3 &&
+    typeof target === "number"
+  ) {
+    necroAfter.necroShotPending = true;
+    necroAfter.canAttack = false;
+    next.log = [
+      "Некромант ур.3: можно ещё призвать одного скелета",
+      ...next.log,
+    ].slice(0, 10);
+  }
   tryLastStandAfterAttack(me, fromSlot, next.log, next);
   next.selectedSlot = null;
   pruneLingering(next);
@@ -5474,6 +5548,10 @@ function refreshCanAttack(p: PlayerState): void {
     if (!s) return;
     s.elfExtraUsed = false;
     s.killRefreshUsed = false;
+    s.struckThisTurn = false;
+    s.necroShotPending = false;
+    s.angelGiftsLeft = undefined;
+    s.angelFirstUid = undefined;
     if (s.statuses.some((st) => st.type === "traitor")) {
       s.canAttack = false;
       return;
@@ -5483,7 +5561,7 @@ function refreshCanAttack(p: PlayerState): void {
       return;
     }
     if (p.muteRangedTurns > 0 && !hasAbility(s.cardId, "immune_spells", s)) {
-      const pat = patternOf(s.cardId);
+      const pat = patternOf(s.cardId, s);
       if (
         pat === "ranged" ||
         hasAbility(s.cardId, "mage_flex", s) ||
@@ -5616,7 +5694,7 @@ function resolveTraitorStrikes(
     const owner = state[live.side];
     const fromSlot = live.slot;
     const atk = live.unit;
-    const pattern = patternOf(atk.cardId);
+    const pattern = patternOf(atk.cardId, atk);
     const candidates: number[] = [];
     if (pattern === "ranged" || pattern === "aoe_all" || pattern === "cleave3") {
       owner.slots.forEach((s, i) => {
@@ -5690,12 +5768,13 @@ function putToSleep(
   target: CreatureInstance,
   log: string[],
   byName: string,
+  turns = 1,
 ): void {
   target.canAttack = false;
   target.statuses = target.statuses.filter((st) => st.type !== "sleep");
-  target.statuses.push({ type: "sleep", amount: 1 });
+  target.statuses.push({ type: "sleep", amount: Math.max(1, turns) });
   log.unshift(
-    `${byName} усыпляет ${getCard(target.cardId).name} на следующий ход`,
+    `${byName} усыпляет ${getCard(target.cardId).name} на ${Math.max(1, turns)} ход.`,
   );
 }
 
@@ -6709,7 +6788,7 @@ function aiScoreSpell(
       }
       case "sniper_buff": {
         const aim = myUnits.filter(({ s }) => {
-          const pat = patternOf(s.cardId);
+          const pat = patternOf(s.cardId, s);
           return (
             pat === "ranged" ||
             hasAbility(s.cardId, "mage_flex", s) ||
@@ -6734,7 +6813,7 @@ function aiScoreSpell(
       }
       case "mute_ranged": {
         const bows = foeUnits.filter(({ s }) => {
-          const pat = patternOf(s.cardId);
+          const pat = patternOf(s.cardId, s);
           return (
             pat === "ranged" ||
             hasAbility(s.cardId, "mage_flex", s) ||
@@ -6867,7 +6946,7 @@ function aiStepRng(seed: number, turn: number, nChoices: number): () => number {
 function aiThreatOf(u: CreatureInstance): number {
   let t = u.attack * 3 + u.health;
   if (abilityOf(u.cardId, u) === "vampire_grow") t += 18;
-  const pat = patternOf(u.cardId);
+  const pat = patternOf(u.cardId, u);
   if (pat === "melee" || pat === "melee_lane3" || pat === "lane_cleave3") t += 8;
   if (pat === "aoe_all" || pat === "cleave3") t += 10;
   if (u.attack >= 4) t += 8;
@@ -6882,7 +6961,7 @@ function aiComputeMission(me: PlayerState, foe: PlayerState): AiMission {
     const e = foe.slots[i];
     if (!e) continue;
     foeBoardThreat += aiThreatOf(e);
-    const pat = patternOf(e.cardId);
+    const pat = patternOf(e.cardId, e);
     if (
       (pat === "melee" ||
         pat === "melee_lane3" ||
@@ -6902,7 +6981,7 @@ function aiComputeMission(me: PlayerState, foe: PlayerState): AiMission {
     const a = me.slots[i];
     if (!a || !a.canAttack) continue;
     if (a.statuses.some((st) => st.type === "traitor")) continue;
-    const pat = patternOf(a.cardId);
+    const pat = patternOf(a.cardId, a);
     if (pat === "melee") {
       const b = foe.slots[i];
       if (!b || !canPhysicallyAttack(a.cardId, b.cardId, b)) {
@@ -6950,7 +7029,11 @@ function aiScoreCreatureSlot(
   const bonus = upgradeStatBonus(cardId, upgradeLevel);
   const myAtk = (card.attack ?? 0) + bonus.atk;
   const myHp = (card.health ?? 0) + bonus.hp;
-  const pat = patternOf(cardId);
+  const pat = upgradeAttackPattern(
+    cardId,
+    upgradeLevel,
+    card.attackPattern ?? "melee",
+  );
   const enemy = foe.slots[slot];
   let score = 0;
 
@@ -6969,7 +7052,7 @@ function aiScoreCreatureSlot(
   if (enemy) {
     const eAtk = enemy.attack;
     const eHp = enemy.health;
-    const ePat = patternOf(enemy.cardId);
+    const ePat = patternOf(enemy.cardId, enemy);
     const eVamp = abilityOf(enemy.cardId, enemy) === "vampire_grow";
     const weKill = myAtk >= eHp;
     const theyKill = eAtk >= myHp;
@@ -7039,7 +7122,7 @@ function aiPickStrikeTarget(
     else sc += (Math.min(atk.attack, t.health) + t.attack * 2.5 + threat * 0.25) * tradeMul;
 
     if (abilityOf(t.cardId, t) === "vampire_grow") sc += 30;
-    const tPat = patternOf(t.cardId);
+    const tPat = patternOf(t.cardId, t);
     if (tPat === "melee" || tPat === "melee_lane3") {
       // Снять угрозу с нашего оракула
       sc += me.slots[i] ? 10 : 22;
@@ -7066,7 +7149,7 @@ function aiScoreCombatUnit(
   if (!atk || !atk.canAttack) return -1e9;
   if (atk.statuses.some((st) => st.type === "traitor")) return -1e9;
 
-  const pat = patternOf(atk.cardId);
+  const pat = patternOf(atk.cardId, atk);
   let score = 0;
 
   if (pat === "melee") {
@@ -7102,7 +7185,14 @@ function aiScoreCombatUnit(
         (abilityOf(t.cardId, t) === "vampire_grow" ? 25 : 0);
     }
   } else if (pat === "ranged" || pat === "cleave3" || pat === "aoe_all") {
-    const pick = aiPickStrikeTarget(me, foe, atk, true, mission, tradeMul);
+    const pick = aiPickStrikeTarget(
+      me,
+      foe,
+      atk,
+      atk.cardId !== "necro_mage",
+      mission,
+      tradeMul,
+    );
     if (pick === "hero" || pick == null) {
       score = 55 + atk.attack * 5 + (foe.hp <= atk.attack ? 200 : 0);
       if (mission.canLethal) score += 100;
@@ -7286,7 +7376,13 @@ export function takeAiStep(
       const ev = aiScoreSpell(id, me, foe);
       // Бесполезный каст (снайпер без стрелков, пустое поле и т.п.)
       if (ev.score <= 0) continue;
-      const need = spellNeedsTarget(card.spellEffects ?? []);
+      const need = spellNeedsTarget(
+        resolveSpellEffects(
+          id,
+          card.spellEffects ?? [],
+          battleUpgradeLevel(next, me.id, id),
+        ),
+      );
       if (need === "enemy" && (ev.target == null || !foe.slots[ev.target])) {
         continue;
       }
@@ -7554,7 +7650,7 @@ export function takeAiStep(
     const fm = skill.flexMul;
     for (let i = 0; i < 5; i++) {
       const atk = me.slots[i];
-      if (!atk || !atk.canAttack) continue;
+      if (!atk || (!atk.canAttack && !atk.necroShotPending)) continue;
       if (atk.statuses.some((st) => st.type === "traitor")) continue;
       const ab = abilityOf(atk.cardId, atk);
 
@@ -7622,9 +7718,6 @@ export function takeAiStep(
           const s = foe.slots[j];
           if (!s) continue;
           if (ab === "mermaid_flex" && isFemaleWarrior(s.cardId)) continue;
-          if (ab === "succubus_flex" && creatureGender(s.cardId) !== "male") {
-            continue;
-          }
           let sc = aiThreatOf(s);
           if (abilityOf(s.cardId, s) === "vampire_grow") sc += 16;
           if (mission.openLanes.includes(j)) sc += 14;
@@ -7657,7 +7750,9 @@ export function takeAiStep(
         if (empty >= 0 && !me.slots[empty]) {
           let summonN = 1;
           if (ab === "necro_flex") {
-            const want = necroSummonCount(hostUpgradeLevel(atk, atk.cardId));
+            const want = atk.necroShotPending
+              ? 1
+              : necroSummonCount(hostUpgradeLevel(atk, atk.cardId));
             summonN = 1;
             if (want >= 2) {
               let free = 1;
@@ -7787,16 +7882,16 @@ export function takeAiStep(
             if (
               mission.openLanes.includes(a) &&
               ub.attack > ua.attack &&
-              (patternOf(ub.cardId) === "melee" ||
-                patternOf(ub.cardId) === "melee_lane3")
+              (patternOf(ub.cardId, ub) === "melee" ||
+                patternOf(ub.cardId, ub) === "melee_lane3")
             ) {
               sc += ub.attack * 3;
             }
             if (
               mission.openLanes.includes(b) &&
               ua.attack > ub.attack &&
-              (patternOf(ua.cardId) === "melee" ||
-                patternOf(ua.cardId) === "melee_lane3")
+              (patternOf(ua.cardId, ua) === "melee" ||
+                patternOf(ua.cardId, ua) === "melee_lane3")
             ) {
               sc += ua.attack * 3;
             }
@@ -8127,7 +8222,13 @@ export function takeAiStep(
       // Не крутим рамп бесконечно — тот же лимит, что у игрока (ур. карты).
       return null;
     }
-    const need = spellNeedsTarget(card.spellEffects ?? []);
+    const need = spellNeedsTarget(
+      resolveSpellEffects(
+        id,
+        card.spellEffects ?? [],
+        battleUpgradeLevel(next, "enemy", id),
+      ),
+    );
     const target = best.target;
     payMana(me.mana, costOf(id));
     me.hand.splice(best.hi, 1);
@@ -8255,13 +8356,29 @@ export function takeAiStep(
     if (flex.type === "angel_buff") {
       const t = me.slots[flex.toSlot];
       if (!t) return null;
-      t.permAttack += 2;
-      t.permHealth += 2;
-      t.attack += 2;
-      t.health += 2;
+      const buff = angelBuffAmount(hostUpgradeLevel(atk, atk.cardId));
+      const gifts = hostUpgradeLevel(atk, atk.cardId) >= 3 ? 2 : 1;
+      const targets = [t];
+      if (gifts > 1) {
+        const second = me.slots.find(
+          (u) => u && u.uid !== t.uid && u.uid !== atk.uid,
+        );
+        if (second) targets.push(second);
+        else targets.push(t);
+      }
+      for (const one of targets) {
+        const stronger =
+          gifts > 1 && targets.length === 2 && targets[0] === targets[1] && one.uid === atk.uid;
+        const atkGain = stronger ? 2 : buff.atk;
+        const hpGain = stronger ? 2 : buff.hp;
+        one.permAttack += atkGain;
+        one.permHealth += hpGain;
+        one.attack += atkGain;
+        one.health += hpGain;
+      }
       atk.canAttack = false;
       next.log.unshift(
-        `Соперник: ${name} +2/+2 на ${getCard(t.cardId).name}`,
+        `Соперник: ${name} +${buff.atk}/+${buff.hp} на ${getCard(t.cardId).name}`,
       );
       next.log = next.log.slice(0, 10);
       return {
@@ -8280,11 +8397,19 @@ export function takeAiStep(
     if (flex.type === "mage_buff") {
       const t = me.slots[flex.toSlot];
       if (!t) return null;
-      t.permHealth += 3;
-      t.health += 3;
+      const heal = mageHealAmount(hostUpgradeLevel(atk, atk.cardId));
+      t.permHealth += heal;
+      t.health += heal;
+      if (hostUpgradeLevel(atk, atk.cardId) >= 3) {
+        const neighbor = me.slots.find((u) => u && u.uid !== t.uid);
+        if (neighbor) {
+          neighbor.permHealth += heal;
+          neighbor.health += heal;
+        }
+      }
       atk.canAttack = false;
       next.log.unshift(
-        `Соперник: ${name} +3 HP на ${getCard(t.cardId).name}`,
+        `Соперник: ${name} +${heal} HP на ${getCard(t.cardId).name}`,
       );
       next.log = next.log.slice(0, 10);
       return {
@@ -8301,11 +8426,19 @@ export function takeAiStep(
     }
 
     if (flex.type === "mage_oracle") {
-      me.maxHp += 3;
-      me.hp += 3;
+      const heal = mageHealAmount(hostUpgradeLevel(atk, atk.cardId));
+      me.maxHp += heal;
+      me.hp += heal;
+      if (hostUpgradeLevel(atk, atk.cardId) >= 3) {
+        const ally = me.slots.find((u) => u && u.uid !== atk.uid);
+        if (ally) {
+          ally.permHealth += heal;
+          ally.health += heal;
+        }
+      }
       atk.canAttack = false;
       next.log.unshift(
-        `Соперник: ${name} +3 HP оракулу → ${me.hp}/${me.maxHp}`,
+        `Соперник: ${name} +${heal} HP оракулу → ${me.hp}/${me.maxHp}`,
       );
       next.log = next.log.slice(0, 10);
       return {
@@ -8324,7 +8457,16 @@ export function takeAiStep(
     if (flex.type === "sleep") {
       const t = foe.slots[flex.toSlot];
       if (!t) return null;
-      putToSleep(t, next.log, name);
+      const lv = hostUpgradeLevel(atk, atk.cardId);
+      const turns =
+        atk.cardId === "banshee"
+          ? bansheeStunTurns(lv)
+          : atk.cardId === "mermaid"
+            ? mermaidSleepTurns(lv)
+            : atk.cardId === "succubus"
+              ? succubusSleepTurns(lv)
+              : 1;
+      putToSleep(t, next.log, name, turns);
       atk.canAttack = false;
       next.log = next.log.slice(0, 10);
       return {
@@ -8609,7 +8751,7 @@ export function takeAiStep(
         me,
         foe,
         atk,
-        true,
+        atk.cardId !== "necro_mage",
         mission,
         skill.tradeMul,
       );
@@ -8707,6 +8849,8 @@ export function takeAiStep(
     }
 
     if (lureCtx) finishLure(atk, lureSlot != null || aoeHitsLure, next.log);
+    atk.struckThisTurn = true;
+    if (hasAbility(atk.cardId, "water_tide", atk)) syncWaterTide(me, next.log);
     tryLastStandAfterAttack(me, i, next.log, next);
     pruneLingering(next);
     next.log = next.log.slice(0, 10);
@@ -8813,7 +8957,15 @@ export function spellTargetMode(
   if (!id) return null;
   const card = getCard(id);
   if (card.kind !== "spell") return null;
-  return spellNeedsTarget(card.spellEffects ?? []);
+  const base =
+    card.spellEffects && card.spellEffects.length > 0
+      ? card.spellEffects
+      : id === "hero_mana"
+        ? [{ type: "gain_mana" as const, amount: 1 }]
+        : [];
+  return spellNeedsTarget(
+    resolveSpellEffects(id, base, battleUpgradeLevel(state, state.active, id)),
+  );
 }
 
 /** Союзник подходит под фильтр заклинания (напр. бонус нежити → только death). */
@@ -8841,7 +8993,7 @@ export function marionetteIsRanged(
   cardId: string,
   host?: CreatureInstance | null,
 ): boolean {
-  const pat = patternOf(cardId);
+  const pat = patternOf(cardId, host);
   return (
     pat === "ranged" ||
     pat === "aoe_all" ||
