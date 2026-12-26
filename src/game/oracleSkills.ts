@@ -10,6 +10,11 @@ import type {
   PlayerState,
 } from "./types";
 import { getCard } from "./cards";
+import {
+  abilityUnlockedAt,
+  clampUpgradeLevel,
+  defaultUpgradeLevel,
+} from "./cardUpgrades";
 import { isEpicGift } from "./oracleGifts";
 import { normalizeProgress } from "./progression";
 
@@ -18,7 +23,11 @@ export function unitImmuneToOracleSkills(u: CreatureInstance): boolean {
   if (u.stripped) return false;
   try {
     const c = getCard(u.cardId);
-    return c.ability === "immune_spells" || (c.abilities ?? []).includes("immune_spells");
+    const listed =
+      c.ability === "immune_spells" || (c.abilities ?? []).includes("immune_spells");
+    if (!listed) return false;
+    const lv = clampUpgradeLevel(u.upgradeLevel ?? defaultUpgradeLevel(u.cardId));
+    return abilityUnlockedAt(u.cardId, "immune_spells", lv);
   } catch {
     return false;
   }

@@ -818,10 +818,19 @@ function mitigatedDamage(raw: number, def: CreatureInstance): number {
   return Math.floor(raw / 2);
 }
 
-/** Исходящий урон с учётом «Пыль в глаза». */
-function outgoingDamage(owner: PlayerState, raw: number): number {
+/** Исходящий урон с учётом «Пыль в глаза». Иммунные к заклинаниям бьют полной силой. */
+function outgoingDamage(
+  owner: PlayerState,
+  raw: number,
+  attacker?: CreatureInstance | null,
+): number {
   if (raw <= 0) return 0;
-  if (owner.weakenDamageTurns > 0) return Math.max(1, Math.floor(raw / 2));
+  if (owner.weakenDamageTurns > 0) {
+    if (attacker && hasAbility(attacker.cardId, "immune_spells", attacker)) {
+      return raw;
+    }
+    return Math.max(1, Math.floor(raw / 2));
+  }
   return raw;
 }
 
@@ -1502,7 +1511,7 @@ function strikeOracleFace(
 ): number {
   const hd = hurtOracle(
     defender,
-    outgoingDamage(attacker, strikePower(atk)),
+    outgoingDamage(attacker, strikePower(atk), atk),
     log,
   );
   if (state) {
@@ -1733,7 +1742,7 @@ function tryRiposte(
   }
   const dmg = dealToCreature(
     atk,
-    outgoingDamage(defenderOwner, power),
+    outgoingDamage(defenderOwner, power, victim),
     log,
     attackerOwner.slots,
   );
@@ -1824,7 +1833,7 @@ function meleeStrike(
   const power = strikePower(atk);
   const aDmg = dealToCreature(
     def,
-    outgoingDamage(attackerOwner, power),
+    outgoingDamage(attackerOwner, power, atk),
     log,
     defenderOwner.slots,
     { shieldPierce: strikeShieldPierce(atk) },
@@ -2430,7 +2439,7 @@ function rangedHit(
     ? findTankByUid(defenderOwner.slots, def.guardedByUid)
     : null;
   const tankHpBefore = tank?.health ?? null;
-  let raw = outgoingDamage(attackerOwner, strikePower(atk));
+  let raw = outgoingDamage(attackerOwner, strikePower(atk), atk);
   raw = applyRangedWards(atk, def, raw, log);
   const dmg = dealToCreature(
     def,
@@ -2551,7 +2560,7 @@ function cleaveHit(
         : power;
     shown = dealToCreature(
       def,
-      outgoingDamage(attackerOwner, raw),
+      outgoingDamage(attackerOwner, raw, atk),
       log,
       defenderOwner.slots,
       { shieldPierce: strikeShieldPierce(atk) },
@@ -2831,7 +2840,9 @@ function applySpellEffects(
         state.calmTurnsLeft = Math.max(state.calmTurnsLeft, 1);
         for (const side of [caster, foe]) {
           for (const s of side.slots) {
-            if (s) s.canAttack = false;
+            if (!s) continue;
+            if (hasAbility(s.cardId, "immune_spells", s)) continue;
+            s.canAttack = false;
           }
         }
         if (eff.denyEnemyMana) foe.skipManaGrowth = true;
@@ -2897,18 +2908,34 @@ function applySpellEffects(
           );
           break;
         }
-        for (let i = units.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          const t = units[i]!;
-          units[i] = units[j]!;
-          units[j] = t;
-        }
-        for (const i of idxs) foe.slots[i] = null;
+        const movable: number[] = [];
         idxs.forEach((slot, k) => {
-          foe.slots[slot] = units[k]!;
+          const unit = units[k]!;
+          if (hasAbility(unit.cardId, "immune_spells", unit)) return;
+          movable.push(slot);
+        });
+        if (movable.length < 2) {
+          log.unshift(
+            `${caster.name}: ураган — некого перемешать, иммунные стоят на месте`,
+          );
+          break;
+        }
+        const moving = movable.map((slot) => foe.slots[slot]!);
+        for (let i = moving.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const t = moving[i]!;
+          moving[i] = moving[j]!;
+          moving[j] = t;
+        }
+        if (moving.every((u, i) => u.uid === foe.slots[movable[i]!]!.uid)) {
+          const last = moving.pop()!;
+          moving.unshift(last);
+        }
+        movable.forEach((slot, k) => {
+          foe.slots[slot] = moving[k]!;
         });
         log.unshift(
-          `${caster.name}: ураган перемешал поле врага (${units.length})`,
+          `${caster.name}: ураган перемешал поле врага (${moving.length})`,
         );
         break;
       }
@@ -3444,6 +3471,7 @@ function applySpellEffects(
         foe.muteRangedTurns = Math.max(foe.muteRangedTurns, eff.turns);
         for (const s of foe.slots) {
           if (!s) continue;
+          if (hasAbility(s.cardId, "immune_spells", s)) continue;
           const pat = patternOf(s.cardId);
           if (
             pat === "ranged" ||
@@ -5378,7 +5406,7 @@ export function attackWith(
     foe.slots.forEach((s) => {
       if (!s) return;
       if (!canPhysicallyAttack(atk.cardId, s.cardId, s)) return;
-      dealToCreature(s, outgoingDamage(me, strikePower(atk)), next.log, undefined, {
+      dealToCreature(s, outgoingDamage(me, strikePower(atk), atk), next.log, undefined, {
         coverSlots: foe.slots,
       });
       names.push(getCard(s.cardId).name);
@@ -5454,7 +5482,7 @@ function refreshCanAttack(p: PlayerState): void {
       s.canAttack = false;
       return;
     }
-    if (p.muteRangedTurns > 0) {
+    if (p.muteRangedTurns > 0 && !hasAbility(s.cardId, "immune_spells", s)) {
       const pat = patternOf(s.cardId);
       if (
         pat === "ranged" ||
@@ -5975,8 +6003,11 @@ function beginTurn(
   // После добора (кладбище могло уйти в колоду) — пересчитать ауры жреца и т.п.
   syncBoardAuras(p, log);
   if (opts?.calm) {
+    refreshCanAttack(p);
     p.slots.forEach((s) => {
-      if (s) s.canAttack = false;
+      if (!s) return;
+      if (hasAbility(s.cardId, "immune_spells", s)) return;
+      s.canAttack = false;
     });
   } else {
   refreshCanAttack(p);
@@ -8597,7 +8628,7 @@ export function takeAiStep(
       const names: string[] = [];
       foe.slots.forEach((s, idx) => {
         if (!s || !canPhysicallyAttack(atk.cardId, s.cardId, s)) return;
-        dealToCreature(s, outgoingDamage(me, strikePower(atk)), next.log, undefined, {
+        dealToCreature(s, outgoingDamage(me, strikePower(atk), atk), next.log, undefined, {
           coverSlots: foe.slots,
         });
         names.push(getCard(s.cardId).name);
@@ -8906,7 +8937,7 @@ export function playMarionette(
   payMana(me.mana, cost);
   consumeOracleWaterDiscount(me, cardId, next.log);
   me.hand.splice(handIndex, 1);
-  let dmg = outgoingDamage(foe, puppet.attack);
+  let dmg = outgoingDamage(foe, puppet.attack, puppet);
 
   if (target.kind === "enemy_hero") {
     dmg = hurtOracle(foe, dmg, next.log);

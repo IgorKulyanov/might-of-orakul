@@ -17,6 +17,7 @@ import {
   mageFlexReady,
   moveUnitToEmptySlot,
   playCard,
+  seedBoardCreature,
   playGuardianBond,
   playMarionette,
   selectHand,
@@ -37,6 +38,8 @@ import {
   spellBlockedByImmunity,
 } from "./engine";
 import { BASE_HEROES, emptyMana, FACTIONS, getHero, HEROES } from "./heroes";
+import { castOracleSkill } from "./oracleSkillCombat";
+import { unitImmuneToOracleSkills } from "./oracleSkills";
 import { canPay, growMana } from "./mana";
 import {
   arenaAll,
@@ -2103,6 +2106,131 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
     s = summonHornetWithQueen(s, 0, 2);
     if (s.you.slots[2]?.upgradeLevel !== 3) {
       return `шершень призван ур.${s.you.slots[2]?.upgradeLevel}, ждали 3`;
+    }
+    return null;
+  });
+
+  assert("wave skips unicorn L2", () => {
+    let s = boardForCreatures();
+    s.you.hand = ["wave"];
+    s.you.mana = { water: 9, hell: 9, death: 9, life: 9, nature: 9 };
+    s.youCardUpgrades = { wave: 2 };
+    const uni = seedBoardCreature("unicorn", 2);
+    s.enemy.slots[0] = uni;
+    s = playCard(s, 0, null);
+    if (s.enemy.slots[0]?.health !== uni.health) {
+      return `волна сняла HP единорога ур.2: ${s.enemy.slots[0]?.health}`;
+    }
+    return null;
+  });
+
+  assert("wave hits unicorn L1", () => {
+    let s = boardForCreatures();
+    s.you.hand = ["wave"];
+    s.you.mana = { water: 9, hell: 9, death: 9, life: 9, nature: 9 };
+    s.youCardUpgrades = { wave: 2 };
+    const uni = seedBoardCreature("unicorn", 1);
+    const before = uni.health;
+    s.enemy.slots[0] = uni;
+    s = playCard(s, 0, null);
+    const after = s.enemy.slots[0]?.health ?? 0;
+    if (after >= before) {
+      return `волна не задела единорога ур.1: ${before}→${after}`;
+    }
+    return null;
+  });
+
+  assert("hurricane does not move immune unicorn L2", () => {
+    let s = boardForCreatures();
+    s.you.hand = ["hurricane"];
+    s.you.mana.nature = 9;
+    s.youCardUpgrades = { hurricane: 1 };
+    const uni = seedBoardCreature("unicorn", 2);
+    const elfA = seedBoardCreature("elf", 1);
+    const elfB = seedBoardCreature("elf", 1);
+    s.enemy.slots[0] = uni;
+    s.enemy.slots[1] = elfA;
+    s.enemy.slots[2] = elfB;
+    s = playCard(s, 0, null);
+    if (s.enemy.slots[0]?.uid !== uni.uid) {
+      return "ураган сдвинул единорога ур.2";
+    }
+    if (s.enemy.slots[0]?.health !== uni.health) {
+      return `ураган снял HP единорога: ${s.enemy.slots[0]?.health}`;
+    }
+    return null;
+  });
+
+  assert("calm leaves immune unicorn able to attack", () => {
+    let s = boardForCreatures();
+    s.you.hand = ["calm"];
+    s.you.mana.nature = 9;
+    const uni = seedBoardCreature("unicorn", 2);
+    uni.canAttack = true;
+    const elf = seedBoardCreature("elf", 1);
+    elf.canAttack = true;
+    s.enemy.slots[0] = uni;
+    s.enemy.slots[1] = elf;
+    s = playCard(s, 0, null);
+    if (!s.enemy.slots[0]?.canAttack) {
+      return "затишье сняло атаку единорога ур.2";
+    }
+    if (s.enemy.slots[1]?.canAttack) {
+      return "затишье не остановило обычного эльфа";
+    }
+    return null;
+  });
+
+  assert("dust eyes does not halve immune unicorn", () => {
+    let s = boardForCreatures();
+    const uni = seedBoardCreature("unicorn", 2);
+    uni.canAttack = true;
+    const tank = seedBoardCreature("tank", 1);
+    s.enemy.slots[0] = uni;
+    s.you.slots[0] = tank;
+    s.enemy.weakenDamageTurns = 2;
+    s = {
+      ...s,
+      you: s.enemy,
+      enemy: s.you,
+      active: "you",
+    };
+    s.you.slots = [uni, null, null, null, null];
+    s.enemy.slots = [tank, null, null, null, null];
+    s.you.weakenDamageTurns = 2;
+    const before = tank.health;
+    s = attackWith(s, 0, 0);
+    const dealt = before - (s.enemy.slots[0]?.health ?? 0);
+    if (dealt !== uni.attack) {
+      return `пыль срезала удар единорога: ${dealt}, ждали ${uni.attack}`;
+    }
+    return null;
+  });
+
+  assert("oracle skill respects unicorn level", () => {
+    const l1 = seedBoardCreature("unicorn", 1);
+    const l2 = seedBoardCreature("unicorn", 2);
+    if (unitImmuneToOracleSkills(l1)) {
+      return "единорог ур.1 не должен быть иммунен к умениям";
+    }
+    if (!unitImmuneToOracleSkills(l2)) {
+      return "единорог ур.2 должен быть иммунен к умениям";
+    }
+    let s = boardForCreatures();
+    s.you.faction = "death";
+    s.you.heroId = "hero_death";
+    s.you.mana.death = 9;
+    s.you.oracleSkillLoadout = ["death_mana_strike", null, null, null];
+    s.enemy.slots[0] = seedBoardCreature("unicorn", 2);
+    const hp = s.enemy.slots[0]!.health;
+    let blocked = false;
+    try {
+      s = castOracleSkill(s, { skillId: "death_mana_strike", targetSlot: 0 });
+    } catch {
+      blocked = true;
+    }
+    if (!blocked || s.enemy.slots[0]?.health !== hp) {
+      return "удар маной прошёл по единорогу ур.2";
     }
     return null;
   });
