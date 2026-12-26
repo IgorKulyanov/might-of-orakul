@@ -699,7 +699,7 @@ export function SplashMenu({
               data-tut="hub-cabinet"
               onClick={onCabinet}
             >
-              <img src="/menu/cabinet.webp" alt="" />
+              <img src="/menu/cabinet.webp?v=2" alt="" />
               <span>Личный кабинет</span>
             </button>
             <button
