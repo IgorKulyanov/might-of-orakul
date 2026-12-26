@@ -1025,7 +1025,7 @@ button {
 
   .splash-actions.is-pics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    max-width: 340px;
+    max-width: 300px;
     gap: 0.5rem 0.55rem;
   }
 
