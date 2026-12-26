@@ -2561,6 +2561,7 @@ export default function App() {
           yourName={displayName}
           yourLevel={level}
           enemyLevel={8}
+          cardUpgrades={owned.cardUpgrades}
           enemyCardUpgrades={schoolTrailEnemyUpgrades(
             trailFight.faction,
             trailFight.step,
@@ -2720,6 +2721,7 @@ export default function App() {
         yourName={displayName}
         yourLevel={level}
         enemyLevel={8}
+        cardUpgrades={owned.cardUpgrades}
         enemyCardUpgrades={schoolTrailEnemyUpgrades(
           trailFight.faction,
           trailFight.step,

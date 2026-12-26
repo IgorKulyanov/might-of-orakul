@@ -81,6 +81,8 @@ type Props = {
   tutFlip?: string;
   /** Живое пламя на арте, пока юнит горит. */
   burning?: boolean;
+  /** Имя токена, если на столе не полная карта. */
+  nameOverride?: string;
 };
 
 type EffectMark = {
@@ -120,6 +122,7 @@ export function CardView({
   onClick,
   tutFlip,
   burning = false,
+  nameOverride,
 }: Props) {
   if (facedown) {
     let backArt = "";
@@ -490,7 +493,7 @@ export function CardView({
               />
               <BurnFlameCanvas active={burning} />
               <div className="card-footer">
-                <div className="card-name">{c.name}</div>
+                <div className="card-name">{nameOverride || c.name}</div>
               </div>
             </div>
           </div>

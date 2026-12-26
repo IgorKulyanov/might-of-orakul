@@ -2040,6 +2040,105 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
     return null;
   });
 
+  assert("kelpie survives spider 3 + mischief 2", () => {
+    let s = boardForCreatures();
+    s.you.slots[0] = dummy("kelpie", "kp8", 8);
+    s.enemy.slots[0] = arm({ ...dummy("spider", "sp3", 15), upgradeLevel: 3, attack: 3 });
+    s.enemy.slots[1] = arm({ ...dummy("neutral_archer", "ar1", 6), attack: 2 });
+    s.active = "enemy";
+    s.enemy.hand = [];
+    s.enemy.deck = [];
+    let guard = 0;
+    while (guard++ < 12 && s.active === "enemy" && !s.winner) {
+      const step = takeAiStep(s);
+      if (!step) break;
+      s = step.state;
+    }
+    const hp = s.you.slots[0]?.health ?? 0;
+    if (hp !== 3) return `после ударов келпи ${hp} HP, ждали 3`;
+    s = endEnemyTurn(s);
+    const after = s.you.slots[0]?.health ?? 0;
+    if (after !== 1) return `яд L3 снял не 2: келпи ${after} HP`;
+    return null;
+  });
+
+  assert("wave skips mech guardian L2", () => {
+    let s = boardForCreatures();
+    s.you.hand = ["wave"];
+    s.you.mana = { water: 9, hell: 9, death: 9, life: 9, nature: 9 };
+    s.youCardUpgrades = { wave: 2 };
+    const guardU = dummy("mech_guardian", "mg2", 42);
+    guardU.upgradeLevel = 2;
+    s.enemy.slots[0] = guardU;
+    s = playCard(s, 0, null);
+    if (s.enemy.slots[0]?.health !== 42) {
+      return `волна сняла HP стража ур.2: ${s.enemy.slots[0]?.health}`;
+    }
+    return null;
+  });
+
+  assert("wave hits mech guardian L1", () => {
+    let s = boardForCreatures();
+    s.you.hand = ["wave"];
+    s.you.mana = { water: 9, hell: 9, death: 9, life: 9, nature: 9 };
+    s.youCardUpgrades = { wave: 2 };
+    const guardU = dummy("mech_guardian", "mg1", 36);
+    guardU.upgradeLevel = 1;
+    s.enemy.slots[0] = guardU;
+    s = playCard(s, 0, null);
+    if (s.enemy.slots[0]?.health !== 30) {
+      return `волна по стражу ур.1: ${s.enemy.slots[0]?.health}, ждали 30`;
+    }
+    return null;
+  });
+
+  assert("hornet queen summon keeps upgrade", () => {
+    let s = boardForCreatures();
+    s.you.mana.nature = 2;
+    s.youCardUpgrades = { hornet_warrior: 3, hornet_queen: 2 };
+    s.you.slots[0] = arm({
+      ...dummy("hornet_queen", "hq2", 5),
+      upgradeLevel: 2,
+    });
+    s = summonHornetWithQueen(s, 0, 2);
+    if (s.you.slots[2]?.upgradeLevel !== 3) {
+      return `шершень призван ур.${s.you.slots[2]?.upgradeLevel}, ждали 3`;
+    }
+    return null;
+  });
+
+  assert("undead strike skips spell immunity", () => {
+    let s = boardForCreatures();
+    s.you.hand = ["undead_strike"];
+    s.you.mana.death = 9;
+    const rex = dummy("bone_rex", "br3", 28);
+    rex.upgradeLevel = 3;
+    s.enemy.slots[0] = rex;
+    s = playCard(s, 0, null);
+    if (s.enemy.slots[0]?.health !== 28) {
+      return `атака нежити пробила иммун рекса: ${s.enemy.slots[0]?.health}`;
+    }
+    return null;
+  });
+
+  assert("AI face hit uses oracle armor", () => {
+    let s = boardForCreatures();
+    s.you.oracleSkillLoadout = ["life_tough", null, null, null];
+    s.you.hp = 20;
+    s.enemy.slots[0] = arm({ ...dummy("spider", "spf", 10), attack: 3 });
+    s.active = "enemy";
+    s.enemy.hand = [];
+    s.enemy.deck = [];
+    // слот напротив пуст — удар в оракула
+    s.you.slots = [null, null, null, null, null];
+    const step = takeAiStep(s);
+    if (!step) return "ИИ не ударил";
+    if (step.state.you.hp !== 18) {
+      return `жёсткость не сработала: HP ${step.state.you.hp}, ждали 18`;
+    }
+    return null;
+  });
+
   assert("kelpie water_ally_rush L3", () => {
     let s = boardForCreatures();
     s.youCardUpgrades = { kelpie: 3 };

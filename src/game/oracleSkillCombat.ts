@@ -208,6 +208,7 @@ export function makeSproutToken(): CreatureInstance {
   return {
     uid: uidLocal(),
     cardId: "spider",
+    tokenName: "Росток",
     baseAttack: 1,
     baseHealth: 1,
     permAttack: 0,

@@ -1492,6 +1492,27 @@ function strikeShieldPierce(atk: CreatureInstance): number {
   return spearmanShieldPierce(hostUpgradeLevel(atk, atk.cardId));
 }
 
+/** Удар в оракула: страж, броня умений, второй шанс. Не сырой hp -= . */
+function strikeOracleFace(
+  attacker: PlayerState,
+  defender: PlayerState,
+  atk: CreatureInstance,
+  log: string[],
+  state?: BattleState,
+): number {
+  const hd = hurtOracle(
+    defender,
+    outgoingDamage(attacker, strikePower(atk)),
+    log,
+  );
+  if (state) {
+    for (let i = 0; i < defender.slots.length; i++) {
+      removeIfDead(defender, i, log, state);
+    }
+  }
+  return hd;
+}
+
 function cleaveSlots(center: number): number[] {
   const out = [center];
   if (center - 1 >= 0) out.push(center - 1);
@@ -1741,9 +1762,9 @@ function tryRiposte(
   const heroChance = crossbowRiposteHeroChance(lv);
   if (heroChance > 0 && Math.random() < heroChance) {
     const poke = Math.max(1, Math.floor(victim.attack / 2));
-    attackerOwner.hp -= poke;
+    const dealt = hurtOracle(attackerOwner, poke, log);
     log.unshift(
-      `${getCard(victim.cardId).name}: ответка задела героя (−${poke})`,
+      `${getCard(victim.cardId).name}: ответка задела героя (−${dealt})`,
     );
   }
 }
@@ -2195,7 +2216,7 @@ function applyBalthazarBurn(
     removeIfDead(foe, i, log, state);
   }
   if (hitOracle) {
-    foe.hp = Math.max(0, foe.hp - amount);
+    hurtOracle(foe, amount, log);
   }
   log.unshift(
     hitOracle
@@ -2344,18 +2365,18 @@ function applyOnHitExtras(
       hostUpgradeLevel(atk, atk.cardId),
     );
     if (poke > 0) {
-      defenderOwner.hp -= poke;
+      const dealt = hurtOracle(defenderOwner, poke, log);
       log.unshift(
-        `${getCard(atk.cardId).name}: искры ада −${poke} герою врага`,
+        `${getCard(atk.cardId).name}: искры ада −${dealt} герою врага`,
       );
     }
   }
   {
     const bonus = motardoHeroBonus(hostUpgradeLevel(atk, atk.cardId));
     if (atk.cardId === "motardo" && bonus > 0) {
-      defenderOwner.hp -= bonus;
+      const dealt = hurtOracle(defenderOwner, bonus, log);
       log.unshift(
-        `${getCard(atk.cardId).name}: бензин в лицо −${bonus} герою`,
+        `${getCard(atk.cardId).name}: бензин в лицо −${dealt} герою`,
       );
     }
   }
@@ -2379,9 +2400,9 @@ function applyOnHitExtras(
     }
     const poke = lichHeroPoke(lv);
     if (poke > 0) {
-      defenderOwner.hp -= poke;
+      const dealt = hurtOracle(defenderOwner, poke, log);
       log.unshift(
-        `${getCard(atk.cardId).name}: холод могилы −${poke} герою врага`,
+        `${getCard(atk.cardId).name}: холод могилы −${dealt} герою врага`,
       );
     }
   }
@@ -2619,7 +2640,8 @@ function applySpellEffects(
         healOracle(caster, eff.amount);
         log.unshift(`${caster.name}: +${eff.amount} HP`);
         break;
-      case "damage_all_enemies":
+      case "damage_all_enemies": {
+        let hit = 0;
         foe.slots.forEach((s, i) => {
           if (!s) return;
           if (hasAbility(s.cardId, "immune_spells", s)) {
@@ -2632,15 +2654,27 @@ function applySpellEffects(
             coverSlots: foe.slots,
           });
           removeIfDead(foe, i, log, state);
+          hit += 1;
         });
-        log.unshift(`${caster.name}: ${eff.amount} всем вражеским существам`);
+        log.unshift(
+          hit
+            ? `${caster.name}: ${eff.amount} по ${hit} вражеским существам`
+            : `${caster.name}: заклинание никого не задело`,
+        );
         break;
+      }
       case "damage_undead": {
         const names: string[] = [];
         for (const side of [caster, foe]) {
           side.slots.forEach((s, i) => {
             if (!s) return;
             if (getCard(s.cardId).school !== "death") return;
+            if (spellBlockedByImmunity("death", s.cardId, s)) {
+              log.unshift(
+                `${getCard(s.cardId).name} невосприимчив к заклинаниям`,
+              );
+              return;
+            }
             dealToCreature(s, eff.amount, log, undefined, {
               coverSlots: side.slots,
             });
@@ -5050,7 +5084,11 @@ export function summonHornetWithQueen(
     return next;
   }
   payMana(me.mana, cost);
-  me.slots[toSlot] = spawnCreature("hornet_warrior", next.rules);
+  me.slots[toSlot] = spawnCreature(
+    "hornet_warrior",
+    next.rules,
+    battleUpgradeLevel(next, "you", "hornet_warrior"),
+  );
   queen.canAttack = false;
   next.selectedSlot = null;
   syncBoardAuras(me, next.log);
@@ -5301,11 +5339,7 @@ export function attackWith(
       next.log = ["Слот занят — бей существо", ...next.log].slice(0, 10);
       return next;
     }
-    const hd = hurtOracle(
-      foe,
-      outgoingDamage(me, strikePower(atk)),
-      next.log,
-    );
+    const hd = strikeOracleFace(me, foe, atk, next.log, next);
     atk.canAttack = false;
     next.log = [
       `${getCard(atk.cardId).name} бьёт героя на ${hd}`,
@@ -5344,7 +5378,7 @@ export function attackWith(
     foe.slots.forEach((s) => {
       if (!s) return;
       if (!canPhysicallyAttack(atk.cardId, s.cardId, s)) return;
-      dealToCreature(s, atk.attack, next.log, undefined, {
+      dealToCreature(s, outgoingDamage(me, strikePower(atk)), next.log, undefined, {
         coverSlots: foe.slots,
       });
       names.push(getCard(s.cardId).name);
@@ -8476,7 +8510,7 @@ export function takeAiStep(
     if (!atk || !atk.canAttack) return null;
     const lethalFocus = mission.canLethal;
 
-    const pattern = patternOf(atk.cardId);
+    const pattern = patternOf(atk.cardId, atk);
     let hitSlots: number[] = [];
     let hitHero = false;
 
@@ -8500,20 +8534,22 @@ export function takeAiStep(
         meleeStrike(me, foe, i, i, next.log, next);
         hitSlots = [i];
       } else if (!block) {
-        foe.hp -= atk.attack;
+        const hd = strikeOracleFace(me, foe, atk, next.log, next);
         atk.canAttack = false;
         next.log.unshift(
-          `Соперник: ${getCard(atk.cardId).name} бьёт тебя на ${atk.attack}`,
+          `Соперник: ${getCard(atk.cardId).name} бьёт тебя на ${hd}`,
         );
+        applyOnHitExtras(atk, null, me, foe, next.log);
         tryWaterGolemHeal(atk, next.log);
         tryVampireGrow(me, i, next.log);
         hitHero = true;
       } else {
-        foe.hp -= atk.attack;
+        const hd = strikeOracleFace(me, foe, atk, next.log, next);
         atk.canAttack = false;
         next.log.unshift(
-          `Соперник: ${getCard(atk.cardId).name} не может бить ${getCard(block.cardId).name} — удар в героя`,
+          `Соперник: ${getCard(atk.cardId).name} не может бить ${getCard(block.cardId).name} — удар в героя на ${hd}`,
         );
+        applyOnHitExtras(atk, null, me, foe, next.log);
         tryWaterGolemHeal(atk, next.log);
         tryVampireGrow(me, i, next.log);
         hitHero = true;
@@ -8528,11 +8564,12 @@ export function takeAiStep(
         meleeStrike(me, foe, i, lane, next.log, next);
         hitSlots = [lane];
       } else {
-        foe.hp -= atk.attack;
+        const hd = strikeOracleFace(me, foe, atk, next.log, next);
         atk.canAttack = false;
         next.log.unshift(
-          `Соперник: ${getCard(atk.cardId).name} бьёт тебя на ${atk.attack}`,
+          `Соперник: ${getCard(atk.cardId).name} бьёт тебя на ${hd}`,
         );
+        applyOnHitExtras(atk, null, me, foe, next.log);
         tryVampireGrow(me, i, next.log);
         hitHero = true;
       }
@@ -8546,9 +8583,10 @@ export function takeAiStep(
         skill.tradeMul,
       );
       if (pick === "hero" || pick == null) {
-        foe.hp -= atk.attack;
+        const hd = strikeOracleFace(me, foe, atk, next.log, next);
         atk.canAttack = false;
-        next.log.unshift(`Соперник: лучник бьёт героя на ${atk.attack}`);
+        next.log.unshift(`Соперник: лучник бьёт героя на ${hd}`);
+        applyOnHitExtras(atk, null, me, foe, next.log);
         tryVampireGrow(me, i, next.log);
         hitHero = true;
       } else {
@@ -8559,7 +8597,7 @@ export function takeAiStep(
       const names: string[] = [];
       foe.slots.forEach((s, idx) => {
         if (!s || !canPhysicallyAttack(atk.cardId, s.cardId, s)) return;
-        dealToCreature(s, atk.attack, next.log, undefined, {
+        dealToCreature(s, outgoingDamage(me, strikePower(atk)), next.log, undefined, {
           coverSlots: foe.slots,
         });
         names.push(getCard(s.cardId).name);
@@ -8573,11 +8611,12 @@ export function takeAiStep(
         foe.slots.forEach((_, idx) => removeIfDead(foe, idx, next.log, next));
         tryVampireGrow(me, i, next.log);
       } else {
-        foe.hp -= atk.attack;
+        const hd = strikeOracleFace(me, foe, atk, next.log, next);
         atk.canAttack = false;
         next.log.unshift(
-          `Соперник: ${getCard(atk.cardId).name} бьёт героя на ${atk.attack}`,
+          `Соперник: ${getCard(atk.cardId).name} бьёт героя на ${hd}`,
         );
+        applyOnHitExtras(atk, null, me, foe, next.log);
         tryVampireGrow(me, i, next.log);
         hitHero = true;
       }
@@ -8591,11 +8630,12 @@ export function takeAiStep(
         cleaveHit(me, foe, i, i, next.log, next);
         hitSlots = laneHits;
       } else {
-        foe.hp -= atk.attack;
+        const hd = strikeOracleFace(me, foe, atk, next.log, next);
         atk.canAttack = false;
         next.log.unshift(
-          `Соперник: ${getCard(atk.cardId).name} бьёт героя на ${atk.attack}`,
+          `Соперник: ${getCard(atk.cardId).name} бьёт героя на ${hd}`,
         );
+        applyOnHitExtras(atk, null, me, foe, next.log);
         tryVampireGrow(me, i, next.log);
         hitHero = true;
       }
@@ -8626,9 +8666,10 @@ export function takeAiStep(
         cleaveHit(me, foe, i, bestCenter, next.log, next);
         hitSlots = cleaveSlots(bestCenter);
       } else {
-        foe.hp -= atk.attack;
+        const hd = strikeOracleFace(me, foe, atk, next.log, next);
         atk.canAttack = false;
-        next.log.unshift(`Соперник: клеов по герою ${atk.attack}`);
+        next.log.unshift(`Соперник: клеов по герою ${hd}`);
+        applyOnHitExtras(atk, null, me, foe, next.log);
         tryVampireGrow(me, i, next.log);
         hitHero = true;
       }
@@ -8865,10 +8906,10 @@ export function playMarionette(
   payMana(me.mana, cost);
   consumeOracleWaterDiscount(me, cardId, next.log);
   me.hand.splice(handIndex, 1);
-  const dmg = outgoingDamage(foe, puppet.attack);
+  let dmg = outgoingDamage(foe, puppet.attack);
 
   if (target.kind === "enemy_hero") {
-    foe.hp -= dmg;
+    dmg = hurtOracle(foe, dmg, next.log);
     next.log = [
       `Марионетка ${getCard(puppet.cardId).name} бьёт героя врага на ${dmg}`,
       ...next.log,
@@ -8891,7 +8932,7 @@ export function playMarionette(
         ...next.log,
       ].slice(0, 10);
     } else {
-      me.hp -= dmg;
+      dmg = hurtOracle(me, dmg, next.log);
       next.log = [
         `Марионетка ${getCard(puppet.cardId).name} бьёт твоего оракула на ${dmg}`,
         ...next.log,

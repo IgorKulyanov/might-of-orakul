@@ -1178,11 +1178,14 @@ function BoardCard({
         burning={showBurn}
         lured={!!creature.lure}
         canAttack={ready}
+        nameOverride={creature.tokenName}
         upgradeLevel={
-          creature.upgradeLevel ??
-          (isUpgradeableCard(creature.cardId)
-            ? defaultUpgradeLevel(creature.cardId)
-            : null)
+          creature.tokenName
+            ? null
+            : creature.upgradeLevel ??
+              (isUpgradeableCard(creature.cardId)
+                ? defaultUpgradeLevel(creature.cardId)
+                : null)
         }
         hideUpgradePlan
         flippable
