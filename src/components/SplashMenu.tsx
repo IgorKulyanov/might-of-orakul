@@ -669,7 +669,7 @@ export function SplashMenu({
               data-tut="hub-dailies"
               onClick={() => setPanel("solo")}
             >
-              <img src="/menu/dailies.webp" alt="" />
+              <img src="/menu/dailies.webp?v=2" alt="" />
               <span>Ежедневные задания</span>
             </button>
             {onFactionWar ? (
