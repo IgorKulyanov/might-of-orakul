@@ -660,7 +660,7 @@ export function SplashMenu({
                 onMulti();
               }}
             >
-              <img src="/menu/duel.jpg" alt="" />
+              <img src="/menu/duel.webp" alt="" />
               <span>Дуэль</span>
             </button>
             <button
@@ -669,7 +669,7 @@ export function SplashMenu({
               data-tut="hub-dailies"
               onClick={() => setPanel("solo")}
             >
-              <img src="/menu/dailies.jpg" alt="" />
+              <img src="/menu/dailies.webp" alt="" />
               <span>Ежедневные задания</span>
             </button>
             {onFactionWar ? (
@@ -689,7 +689,7 @@ export function SplashMenu({
                   onFactionWar();
                 }}
               >
-                <img src="/menu/war.jpg" alt="" />
+                <img src="/menu/war.webp" alt="" />
                 <span>Война фракций</span>
               </button>
             ) : null}
@@ -699,7 +699,7 @@ export function SplashMenu({
               data-tut="hub-cabinet"
               onClick={onCabinet}
             >
-              <img src="/menu/cabinet.jpg" alt="" />
+              <img src="/menu/cabinet.webp" alt="" />
               <span>Личный кабинет</span>
             </button>
             <button
@@ -719,7 +719,7 @@ export function SplashMenu({
                 onCollection();
               }}
             >
-              <img src="/menu/cards.jpg" alt="" />
+              <img src="/menu/cards.webp" alt="" />
               <span>Карты</span>
             </button>
             {showDev && onDev ? (
