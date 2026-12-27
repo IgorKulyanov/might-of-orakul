@@ -178,6 +178,7 @@ export function SplashMenu({
   const [musicVol, setMusicVol] = useState(() => getMusicVolume());
   const [sfxVol, setSfxVol] = useState(() => getSfxVolume());
   const settingsRef = useRef<HTMLDivElement>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
   const [hubLayout, setHubLayout] = useState<HubLayout>(() => loadHubLayout());
   const [hubTuneOpen, setHubTuneOpen] = useState(false);
   const [hubTuneClicks, setHubTuneClicks] = useState(false);
@@ -242,6 +243,25 @@ export function SplashMenu({
   }, [panel]);
 
   useEffect(() => {
+    if (panel !== "root") return;
+    const sync = () => {
+      const el = actionsRef.current;
+      const splash = el?.closest(".splash") as HTMLElement | null;
+      if (!el || !splash) return;
+      splash.style.setProperty("--menu-blur-top", `${Math.max(0, Math.round(el.getBoundingClientRect().top))}px`);
+    };
+    sync();
+    const el = actionsRef.current;
+    const observer = el ? new ResizeObserver(sync) : null;
+    if (el && observer) observer.observe(el);
+    window.addEventListener("resize", sync);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", sync);
+    };
+  }, [panel]);
+
+  useEffect(() => {
     if (!settingsOpen) return;
     const onDoc = (e: PointerEvent) => {
       const el = settingsRef.current;
@@ -297,6 +317,17 @@ export function SplashMenu({
         )}
         {panel === "solo" ? null : (
           <>
+            {SPLASH_SLIDES.map((src, i) => (
+              <div
+                key={`soft-${src}`}
+                className={`splash-soft-blur ${i === index ? "is-on" : ""}`}
+              >
+                <div
+                  className="splash-soft-blur-img is-portrait"
+                  style={{ backgroundImage: `url("${src}")` }}
+                />
+              </div>
+            ))}
             <div className="splash-veil" />
             <div className="splash-embers" />
           </>
@@ -643,7 +674,7 @@ export function SplashMenu({
               {liveOps.announcement.trim()}
             </p>
           ) : null}
-          <div className="splash-actions is-pics" data-panel="root">
+          <div ref={actionsRef} className="splash-actions is-pics" data-panel="root">
             <button
               type="button"
               className="splash-pic is-lead"
