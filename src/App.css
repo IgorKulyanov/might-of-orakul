@@ -935,17 +935,36 @@ button {
 
 .splash:has(.splash-actions.is-pics) {
   overflow: auto;
+  place-items: stretch;
 }
 
 .splash-content:has(.splash-actions.is-pics) {
+  display: flex;
+  flex-direction: column;
   width: min(980px, 100%);
+  min-height: 100dvh;
+  padding-top: clamp(3.4rem, 8vw, 4.6rem);
+  padding-bottom: 0.55rem;
 }
 
 .splash-actions.is-pics {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0.55rem 0.5rem;
-  max-width: 740px;
+  width: min(780px, 100%);
+  max-width: 780px;
   align-items: start;
+  margin-top: auto;
+  padding: 0.85rem 0.8rem 0.7rem;
+  border-radius: 24px;
+  border: 1px solid rgba(232, 196, 110, 0.62);
+  background:
+    linear-gradient(180deg, rgba(42, 26, 10, 0.78), rgba(8, 10, 16, 0.88)),
+    radial-gradient(circle at 50% 0%, rgba(232, 196, 110, 0.16), transparent 58%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 230, 170, 0.28),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.35),
+    0 16px 36px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(12px);
 }
 
 .splash-pic {
@@ -971,8 +990,10 @@ button {
   background: transparent;
   box-shadow: none;
   filter:
-    drop-shadow(0 0 1px rgba(236, 204, 122, 0.9))
-    drop-shadow(0 7px 12px rgba(0, 0, 0, 0.42));
+    brightness(1.16)
+    saturate(1.12)
+    drop-shadow(0 0 1px rgba(236, 204, 122, 0.95))
+    drop-shadow(0 8px 14px rgba(0, 0, 0, 0.5));
 }
 
 .splash-pic span {
@@ -988,14 +1009,15 @@ button {
   font-size: clamp(0.68rem, 1.4vw, 0.86rem);
   line-height: 1.15;
   letter-spacing: 0.03em;
-  color: #f4e2ae;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 8px rgba(0, 0, 0, 0.7);
+  color: #ffe7a8;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 10px rgba(0, 0, 0, 0.75);
 }
 
 .splash-pic:hover img,
 .splash-pic:focus-visible img {
   filter:
-    brightness(1.08)
+    brightness(1.24)
+    saturate(1.16)
     drop-shadow(0 0 1.4px rgba(255, 230, 160, 0.95))
     drop-shadow(0 0 12px color-mix(in srgb, var(--gold) 48%, transparent))
     drop-shadow(0 8px 14px rgba(0, 0, 0, 0.46));
@@ -1018,13 +1040,22 @@ button {
 
 @media (max-width: 760px) {
   .splash-content:has(.splash-actions.is-pics) {
-    padding-bottom: 0.7rem;
+    padding-top: 3.1rem;
+    padding-bottom: 0.4rem;
   }
 
   .splash-actions.is-pics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    max-width: 248px;
-    gap: 0.42rem 0.46rem;
+    width: min(292px, 100%);
+    max-width: 292px;
+    gap: 0.38rem 0.42rem;
+    padding: 0.62rem 0.55rem 0.5rem;
+    border-radius: 20px;
+  }
+
+  .splash-actions.is-pics .splash-pic img {
+    width: 112px;
+    margin-inline: auto;
   }
 
   .splash-pic span {
