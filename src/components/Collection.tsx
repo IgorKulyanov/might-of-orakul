@@ -728,14 +728,14 @@ export function Collection({
             className={tab === "currency" ? "primary" : "ghost"}
             data-tut="hub-shop-currency"
             onClick={() => setTab("currency")}
-            title="Алмазы и золото"
+            title="Рынок"
           >
             <span className="shop-tab-icons" aria-hidden>
               <GameIcon name="diamond" size={14} />
               <span className="shop-tab-slash">/</span>
               <GameIcon name="gold" size={14} />
             </span>
-            <span className="shop-tab-label">Валюта</span>
+            <span className="shop-tab-label">Рынок</span>
           </button>
         </div>
       </header>

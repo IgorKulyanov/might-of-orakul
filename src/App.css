@@ -56,7 +56,12 @@ button {
 .chip {
   border-radius: 12px;
   border: 1px solid var(--line);
-  padding: 0.55rem 1rem;
+  min-height: 44px;
+  padding: 0.7rem 1.15rem;
+  font-family: var(--display);
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
   color: var(--ink);
   background: transparent;
   transition:
@@ -531,8 +536,11 @@ button {
 .dailies-hub-tune-actions .ghost {
   flex: 1 1 auto;
   min-width: 7rem;
-  padding: 0.4rem 0.55rem;
-  font-size: 0.78rem;
+  min-height: 44px;
+  padding: 0.55rem 0.75rem;
+  font-family: var(--display);
+  font-size: 15px;
+  font-weight: 700;
 }
 
 /* Вуаль только у низа — арт сверху остаётся читаемым */
@@ -597,10 +605,21 @@ button {
   background: rgba(14, 16, 24, 0.92);
 }
 
+.splash-top-right .ghost {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.5rem 0.9rem;
+  font-family: var(--display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
 .splash-mail-btn {
   position: relative;
-  min-width: 2.4rem;
-  font-size: 1.05rem;
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 1.35rem;
   line-height: 1;
 }
 
@@ -5656,8 +5675,11 @@ html.is-hand-dragging .oracle-folio {
 }
 
 .cabinet-skill-actions .ghost {
-  font-size: 0.72rem;
-  padding: 0.2rem 0.35rem;
+  min-height: 42px;
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 700;
+  padding: 0.45rem 0.65rem;
 }
 
 .oracle-block.heal-target {
@@ -6195,9 +6217,12 @@ html.is-hand-dragging .oracle-folio {
     min-width: 0;
     width: auto;
     flex: 1 1 8rem;
+    min-height: 44px;
     max-width: 11rem;
-    padding: 0.48rem 0.5rem;
-    font-size: 0.76rem;
+    padding: 0.55rem 0.6rem;
+    font-family: var(--display);
+    font-size: 15px;
+    font-weight: 700;
   }
 
   .oracle-bar {
@@ -6382,8 +6407,11 @@ html.is-hand-dragging .oracle-folio {
   .battle .end-turn-btn,
   .battle .attack-all-btn {
     flex: 1 1 7rem;
-    font-size: 0.72rem;
-    padding: 0.42rem 0.4rem;
+    min-height: 44px;
+    font-family: var(--display);
+    font-size: 15px;
+    font-weight: 700;
+    padding: 0.5rem 0.5rem;
   }
 
   .oracle-face {
@@ -8098,14 +8126,19 @@ html.is-hand-dragging .oracle-folio {
 
 .auth-screen .auth-form .primary.large,
 .auth-screen .auth-form .ghost.large {
-  min-height: 2.35rem;
-  padding: 0.45rem 0.85rem;
-  font-size: 0.95rem;
+  min-height: 48px;
+  padding: 0.7rem 1rem;
+  font-family: var(--display);
+  font-size: 17px;
+  font-weight: 700;
 }
 
 .auth-screen .auth-card > .ghost {
-  font-size: 0.82rem;
-  padding: 0.25rem;
+  min-height: 44px;
+  font-family: var(--display);
+  font-size: 15px;
+  font-weight: 700;
+  padding: 0.5rem 0.75rem;
 }
 
 .school-trails-screen {
@@ -8992,8 +9025,11 @@ html.is-hand-dragging .oracle-folio {
 }
 
 .hero-buy-row button {
-  font-size: 0.72rem;
-  padding: 0.35rem 0.4rem;
+  min-height: 42px;
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 700;
+  padding: 0.45rem 0.55rem;
 }
 
 .hero-buy-hint {
@@ -11041,10 +11077,10 @@ html.is-hand-dragging .oracle-folio {
 }
 
 .splash-gear {
-  min-width: 2.35rem;
-  min-height: 2.15rem;
-  padding: 0.35rem 0.55rem;
-  font-size: 1.15rem;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.45rem 0.65rem;
+  font-size: 1.35rem;
   line-height: 1;
   border-radius: 999px;
 }
@@ -11078,8 +11114,11 @@ html.is-hand-dragging .oracle-folio {
   gap: 0.35rem;
   width: 100%;
   justify-content: flex-start;
-  padding: 0.4rem 0.45rem;
-  font-size: 0.78rem;
+  min-height: 44px;
+  padding: 0.55rem 0.7rem;
+  font-family: var(--display);
+  font-size: 15px;
+  font-weight: 700;
   white-space: nowrap;
 }
 
@@ -11105,8 +11144,11 @@ html.is-hand-dragging .oracle-folio {
 .splash-logout {
   position: static;
   flex-shrink: 0;
-  font-size: 0.82rem;
-  padding: 0.4rem 0.85rem;
+  min-height: 44px;
+  font-family: var(--display);
+  font-size: 15px;
+  font-weight: 700;
+  padding: 0.5rem 0.95rem;
   border-radius: 999px;
 }
 
@@ -12415,11 +12457,14 @@ html.is-hand-dragging .oracle-folio {
 
 .cabinet-hand-actions .primary,
 .cabinet-hand-actions .ghost {
-  min-width: 1.55rem;
-  padding: 0.12rem 0.35rem;
-  font-size: 0.78rem;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0.3rem 0.5rem;
+  font-family: var(--display);
+  font-size: 16px;
+  font-weight: 700;
   line-height: 1;
-  border-radius: 4px;
+  border-radius: 8px;
 }
 
 .cabinet-zone-case {
@@ -13721,11 +13766,14 @@ html.is-hand-dragging .oracle-folio {
 
 .oracle-book-slot .cabinet-card-actions .primary,
 .oracle-book-slot .cabinet-card-actions .ghost {
-  min-width: 1.5rem;
-  padding: 0.12rem 0.28rem;
-  font-size: 0.68rem;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0.25rem 0.4rem;
+  font-family: var(--display);
+  font-size: 13px;
+  font-weight: 700;
   line-height: 1;
-  border-radius: 4px;
+  border-radius: 8px;
 }
 
 .oracle-book-slot.is-draggable {
@@ -13971,9 +14019,10 @@ html.is-hand-dragging .oracle-folio {
 
   .oracle-book-slot .cabinet-card-actions .primary,
   .oracle-book-slot .cabinet-card-actions .ghost {
-    min-width: 1.25rem;
-    padding: 0.06rem 0.2rem;
-    font-size: 0.62rem;
+    min-width: 32px;
+    min-height: 32px;
+    padding: 0.22rem 0.36rem;
+    font-size: 13px;
   }
 }
 
@@ -14087,9 +14136,11 @@ html.is-hand-dragging .oracle-folio {
 
 .cabinet-card-actions .primary,
 .cabinet-card-actions .ghost {
-  padding: 0.28rem 0.55rem;
-  font-size: 0.72rem;
-  min-height: 0;
+  min-height: 42px;
+  padding: 0.45rem 0.6rem;
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .badge-in-deck {
@@ -14166,12 +14217,21 @@ html.is-hand-dragging .oracle-folio {
     gap: 0.3rem;
   }
 
+  .tabs,
+  .filters {
+    gap: 0.5rem;
+  }
+
   .tabs .chip,
   .filters .chip,
   .tabs button,
   .filters button {
-    font-size: 0.72rem;
-    padding: 0.28rem 0.45rem;
+    min-height: 46px;
+    font-family: var(--display);
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    padding: 0.62rem 0.95rem;
   }
 
   .collection .grid,
@@ -14227,9 +14287,11 @@ html.is-hand-dragging .oracle-folio {
   .collection .shop-meta .primary,
   .collection .shop-meta .ghost {
     width: 100%;
-    font-size: 0.65rem;
-    padding: 0.28rem 0.3rem;
-    min-height: 0;
+    min-height: 42px;
+    font-family: var(--display);
+    font-size: 13px;
+    font-weight: 700;
+    padding: 0.45rem 0.4rem;
   }
 
   .collection .shop-meta .ghost .game-ico {
@@ -14318,8 +14380,11 @@ html.is-hand-dragging .oracle-folio {
 
   .cabinet-card-actions .primary,
   .cabinet-card-actions .ghost {
-    padding: 0.22rem 0.35rem;
-    font-size: 0.62rem;
+    min-height: 42px;
+    padding: 0.45rem 0.4rem;
+    font-family: var(--display);
+    font-size: 13px;
+    font-weight: 700;
     flex: 1 1 auto;
   }
 
@@ -14329,8 +14394,11 @@ html.is-hand-dragging .oracle-folio {
 
   .cabinet-section-actions .ghost,
   .cabinet-section-actions .primary {
-    font-size: 0.68rem;
-    padding: 0.28rem 0.4rem;
+    min-height: 44px;
+    font-family: var(--display);
+    font-size: 15px;
+    font-weight: 700;
+    padding: 0.55rem 0.75rem;
   }
 
   .cabinet-oracle-showcase,
@@ -14395,14 +14463,18 @@ html.is-hand-dragging .oracle-folio {
   .primary,
   .ghost,
   .chip {
-    padding: 0.4rem 0.7rem;
-    border-radius: 8px;
-    font-size: 0.85rem;
+    min-height: 44px;
+    padding: 0.62rem 0.95rem;
+    border-radius: 12px;
+    font-family: var(--display);
+    font-size: 16px;
+    font-weight: 700;
   }
 
   .large {
-    padding: 0.55rem 0.9rem;
-    font-size: 0.92rem;
+    min-height: 50px;
+    padding: 0.78rem 1.1rem;
+    font-size: 17px;
   }
 
   .page-bar,
@@ -14460,9 +14532,12 @@ html.is-hand-dragging .oracle-folio {
 
   .battle .end-turn-btn,
   .battle .attack-all-btn {
-    padding: 0.38rem 0.4rem;
-    font-size: 0.7rem;
-    max-width: 9.5rem;
+    min-height: 44px;
+    padding: 0.55rem 0.6rem;
+    font-family: var(--display);
+    font-size: 15px;
+    font-weight: 700;
+    max-width: 11rem;
   }
 
   .oracle-face {
@@ -14480,12 +14555,12 @@ html.is-hand-dragging .oracle-folio {
     font-size: 0.7rem;
   }
 
-  /* Магазин / кабинет — 4 в ряд, мельче */
+  /* Магазин / кабинет — 3 в ряд, чтобы кнопки оставались крупными */
   .collection .grid,
   .deck-pool-grid,
   .cabinet-card-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0.55rem 0.4rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.7rem 0.5rem;
   }
 
   .collection .grid-item {
@@ -14494,12 +14569,12 @@ html.is-hand-dragging .oracle-folio {
   }
 
   .collection .grid-item .card {
-    --card-w: min(78px, calc((100vw - 2.4rem) / 4.5));
+    --card-w: min(112px, calc((100vw - 2.6rem) / 3.25));
     --card-h: calc(var(--card-w) * 1.52);
   }
 
   .cabinet-card-item .card.compact {
-    --card-w: min(72px, calc((100vw - 1.6rem) / 4.4));
+    --card-w: min(104px, calc((100vw - 1.8rem) / 3.2));
     --card-h: calc(var(--card-w) * 1.5);
   }
 
@@ -14524,8 +14599,11 @@ html.is-hand-dragging .oracle-folio {
   .collection .grid-meta button,
   .collection .shop-meta .primary,
   .collection .shop-meta .ghost {
-    font-size: 0.58rem;
-    padding: 0.18rem 0.22rem;
+    min-height: 42px;
+    font-family: var(--display);
+    font-size: 13px;
+    font-weight: 700;
+    padding: 0.42rem 0.35rem;
   }
 
   .collection .shop-meta .ghost .game-ico {
@@ -14582,17 +14660,17 @@ html.is-hand-dragging .oracle-folio {
   .collection .grid,
   .deck-pool-grid,
   .cabinet-card-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0.65rem 0.45rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.7rem 0.5rem;
   }
 
   .collection .grid-item .card {
-    --card-w: min(72px, calc((100vw - 2.2rem) / 4.45));
+    --card-w: min(104px, calc((100vw - 2.2rem) / 3.25));
     --card-h: calc(var(--card-w) * 1.52);
   }
 
   .cabinet-card-item .card.compact {
-    --card-w: min(66px, calc((100vw - 1.3rem) / 4.35));
+    --card-w: min(96px, calc((100vw - 1.4rem) / 3.2));
     --card-h: calc(var(--card-w) * 1.5);
   }
 
