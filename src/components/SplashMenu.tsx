@@ -729,7 +729,7 @@ export function SplashMenu({
             </button>
             <button
               type="button"
-              className="splash-pic is-rest is-cards"
+              className="splash-pic is-rest"
               data-tut="hub-shop"
               disabled={!liveOps.shopEnabled}
               onClick={() => {

@@ -1123,6 +1123,9 @@ button {
   }
 
   .splash-actions.is-pics .splash-pic.is-rest {
+    align-self: stretch;
+    height: 100%;
+    grid-template-rows: auto 1fr;
     padding: 0.38rem 0.22rem 0.42rem;
     border-radius: 18px;
     border: 1.5px solid rgba(232, 197, 71, 0.78);
@@ -1136,13 +1139,11 @@ button {
     width: min(108px, 100%);
   }
 
-  .splash-actions.is-pics .splash-pic.is-cards {
-    overflow: hidden;
-  }
-
-  .splash-actions.is-pics .splash-pic.is-cards img {
-    transform: translateY(14px) scale(1.28);
-    transform-origin: center bottom;
+  .splash-actions.is-pics .splash-pic.is-rest span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.35em;
   }
 
   .splash-pic span {
@@ -1216,15 +1217,6 @@ button {
 
   .splash-actions.is-pics .splash-pic img {
     width: 156px;
-  }
-
-  .splash-actions.is-pics .splash-pic.is-cards {
-    overflow: hidden;
-  }
-
-  .splash-actions.is-pics .splash-pic.is-cards img {
-    transform: translateY(16px) scale(1.28);
-    transform-origin: center bottom;
   }
 
   .splash-actions.is-pics .splash-pic span {
