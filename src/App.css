@@ -1202,11 +1202,15 @@ button {
   .splash-actions.is-pics .splash-pic.is-lead,
   .splash-actions.is-pics .splash-pic.is-rest {
     flex: 0 0 auto;
-    width: 168px;
+    width: 196px;
   }
 
   .splash-actions.is-pics .splash-pic img {
     width: 156px;
+  }
+
+  .splash-actions.is-pics .splash-pic span {
+    white-space: nowrap;
   }
 }
 
