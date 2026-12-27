@@ -729,7 +729,7 @@ export function SplashMenu({
             </button>
             <button
               type="button"
-              className="splash-pic is-rest"
+              className="splash-pic is-rest is-cards"
               data-tut="hub-shop"
               disabled={!liveOps.shopEnabled}
               onClick={() => {
@@ -744,7 +744,7 @@ export function SplashMenu({
                 onCollection();
               }}
             >
-              <img src="/menu/cards.webp?v=3" alt="" />
+              <img src="/menu/cards.webp?v=4" alt="" />
               <span>Карты</span>
             </button>
             {showDev && onDev ? (

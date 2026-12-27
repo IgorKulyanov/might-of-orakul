@@ -1136,6 +1136,15 @@ button {
     width: min(108px, 100%);
   }
 
+  .splash-actions.is-pics .splash-pic.is-cards {
+    overflow: hidden;
+  }
+
+  .splash-actions.is-pics .splash-pic.is-cards img {
+    transform: translateY(7px) scale(1.18);
+    transform-origin: center bottom;
+  }
+
   .splash-pic span {
     display: block;
     min-height: 1.35em;
@@ -1155,7 +1164,7 @@ button {
 
   .splash-slide.is-portrait,
   .splash-soft-blur-img.is-portrait {
-    background-size: cover;
+    background-size: contain;
     background-position: center center;
   }
 
@@ -1207,6 +1216,15 @@ button {
 
   .splash-actions.is-pics .splash-pic img {
     width: 156px;
+  }
+
+  .splash-actions.is-pics .splash-pic.is-cards {
+    overflow: hidden;
+  }
+
+  .splash-actions.is-pics .splash-pic.is-cards img {
+    transform: translateY(10px) scale(1.18);
+    transform-origin: center bottom;
   }
 
   .splash-actions.is-pics .splash-pic span {
