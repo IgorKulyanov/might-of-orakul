@@ -975,8 +975,8 @@ button {
   overflow: hidden;
   pointer-events: none;
   transition: opacity 1.4s ease;
-  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 18px, #000 100%);
-  mask-image: linear-gradient(180deg, transparent 0, #000 18px, #000 100%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 36px, #000 100%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 36px, #000 100%);
 }
 
 .splash-soft-blur.is-on {
@@ -993,7 +993,7 @@ button {
   background-repeat: no-repeat;
   background-position: center center;
   background-size: contain;
-  filter: blur(4px);
+  filter: blur(3px);
   transform: scale(1.015);
 }
 
@@ -1096,7 +1096,7 @@ button {
     grid-template-columns: repeat(6, minmax(0, 1fr));
     width: 100%;
     max-width: none;
-    gap: 0.95rem 0.28rem;
+    gap: 1.05rem 0.28rem;
     padding: 0.45rem 0.2rem 0;
   }
 
@@ -1132,7 +1132,7 @@ button {
   display: flex;
   justify-content: center;
   gap: 0.4rem;
-  margin-top: 0.35rem;
+  margin-top: 0.2rem;
 }
 
 .splash-dots span {
@@ -14425,7 +14425,7 @@ html.is-hand-dragging .oracle-folio {
   }
 
   .splash-actions.is-pics {
-    gap: 0.95rem 0.14rem;
+    gap: 1.05rem 0.14rem;
   }
 
   .splash-wallet {
