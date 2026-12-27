@@ -1141,7 +1141,7 @@ button {
   }
 
   .splash-actions.is-pics .splash-pic.is-cards img {
-    transform: translateY(7px) scale(1.18);
+    transform: translateY(14px) scale(1.28);
     transform-origin: center bottom;
   }
 
@@ -1223,7 +1223,7 @@ button {
   }
 
   .splash-actions.is-pics .splash-pic.is-cards img {
-    transform: translateY(10px) scale(1.18);
+    transform: translateY(16px) scale(1.28);
     transform-origin: center bottom;
   }
 
