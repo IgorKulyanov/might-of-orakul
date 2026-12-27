@@ -9,6 +9,7 @@ import {
   campaignFoeName,
   campaignMilestoneReward,
   canFightNode,
+  canRepickCampaignDifficulty,
   isCampaignLockedToday,
   nextCampaignNode,
   type CampaignDifficulty,
@@ -25,6 +26,7 @@ type Props = {
   onOpen?: () => void;
   onAcceptFight: (node: number) => void;
   onSelectDifficulty: (d: CampaignDifficulty) => void;
+  onRepickDifficulty: () => void;
 };
 
 export function CampaignMap({
@@ -34,6 +36,7 @@ export function CampaignMap({
   onOpen,
   onAcceptFight,
   onSelectDifficulty,
+  onRepickDifficulty,
 }: Props) {
   useEffect(() => {
     onOpen?.();
@@ -47,6 +50,14 @@ export function CampaignMap({
   const [preview, setPreview] = useState<number | null>(null);
   // Без сложности бои недоступны — всегда требуем выбор (и после миграции v1).
   const needPick = !campaign.difficulty && !locked;
+  const canRepick = canRepickCampaignDifficulty(campaign);
+  const handleBack = () => {
+    if (!needPick && canRepick) {
+      onRepickDifficulty();
+      return;
+    }
+    onBack();
+  };
   const diff = campaign.difficulty;
   const meta = diff ? CAMPAIGN_DIFFICULTY_META[diff] : null;
 
@@ -293,7 +304,7 @@ export function CampaignMap({
           </div>
         </div>
       )}
-      <FloatingBackButton onBack={onBack} />
+      <FloatingBackButton onBack={handleBack} />
     </div>
   );
 }

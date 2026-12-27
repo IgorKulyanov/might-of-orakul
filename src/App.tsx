@@ -81,6 +81,7 @@ import {
   applyCampaignWin,
   campaignFoeLevel,
   selectCampaignDifficulty,
+  clearCampaignDifficulty,
   refreshCampaignDay,
   loadCampaign,
   resetCampaignProgress,
@@ -3020,6 +3021,9 @@ export default function App() {
         onOpen={() => setCampaign(refreshCampaignDay(campaignRef.current))}
         onSelectDifficulty={(d) =>
           setCampaign(selectCampaignDifficulty(campaignRef.current, d))
+        }
+        onRepickDifficulty={() =>
+          setCampaign(clearCampaignDifficulty(campaignRef.current))
         }
         onAcceptFight={(node) => {
           setCampaignNode(node);

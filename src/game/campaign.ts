@@ -239,6 +239,25 @@ export function selectCampaignDifficulty(
   return next;
 }
 
+/** Пока нет ни одной победы и ни одного поражения, сложность можно выбрать заново. */
+export function canRepickCampaignDifficulty(state: CampaignState): boolean {
+  const s = normalizeCampaign(state);
+  if (!s.difficulty || s.cleared > 0 || isCampaignLockedToday(s)) return false;
+  return s.retriesLeft === CAMPAIGN_DIFFICULTY_META[s.difficulty].retries;
+}
+
+export function clearCampaignDifficulty(state: CampaignState): CampaignState {
+  const s = normalizeCampaign(state);
+  if (!canRepickCampaignDifficulty(s)) return s;
+  const next: CampaignState = {
+    ...s,
+    difficulty: null,
+    retriesLeft: 0,
+  };
+  saveCampaign(next);
+  return next;
+}
+
 export function isCampaignLockedToday(state: CampaignState): boolean {
   const s = normalizeCampaign(state);
   return !!s.lostDay && s.lostDay === todayKey();
