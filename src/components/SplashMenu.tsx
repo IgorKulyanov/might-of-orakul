@@ -147,8 +147,6 @@ export function SplashMenu({
   onDev,
   showDev,
   onLogout,
-  heroName,
-  displayName,
   gold = 0,
   diamonds = 0,
   owned,
@@ -665,10 +663,6 @@ export function SplashMenu({
             <span>Карточные дуэли</span>
           </p>
           <h1 className="splash-brand">Might of Orakul</h1>
-          <p className="splash-tag">
-            <strong>{displayName}</strong>
-            {seeker ? " · искатель" : ` · оракул ${heroName}`}
-          </p>
           {liveOps.announcement.trim() ? (
             <p className="splash-announce" role="status">
               {liveOps.announcement.trim()}

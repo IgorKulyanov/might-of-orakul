@@ -944,7 +944,7 @@ button {
   flex-direction: column;
   width: min(980px, 100%);
   min-height: 100dvh;
-  padding-top: clamp(3.4rem, 8vw, 4.6rem);
+  padding-top: clamp(4.3rem, 10vw, 5.4rem);
   padding-bottom: 0.55rem;
 }
 
@@ -1088,7 +1088,7 @@ button {
 
 @media (max-width: 760px) {
   .splash-content:has(.splash-actions.is-pics) {
-    padding-top: 3.1rem;
+    padding-top: 4.15rem;
     padding-bottom: 0.4rem;
   }
 
