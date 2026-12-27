@@ -646,7 +646,7 @@ export function SplashMenu({
           <div className="splash-actions is-pics" data-panel="root">
             <button
               type="button"
-              className="splash-pic"
+              className="splash-pic is-lead"
               disabled={!liveOps.pvpEnabled}
               onClick={() => {
                 if (!liveOps.pvpEnabled) {
@@ -665,7 +665,7 @@ export function SplashMenu({
             </button>
             <button
               type="button"
-              className="splash-pic"
+              className="splash-pic is-lead"
               data-tut="hub-dailies"
               onClick={() => setPanel("solo")}
             >
@@ -675,7 +675,7 @@ export function SplashMenu({
             {onFactionWar ? (
               <button
                 type="button"
-                className="splash-pic"
+                className="splash-pic is-rest"
                 disabled={!liveOps.factionWarEnabled}
                 onClick={() => {
                   if (!liveOps.factionWarEnabled) {
@@ -695,7 +695,7 @@ export function SplashMenu({
             ) : null}
             <button
               type="button"
-              className="splash-pic"
+              className="splash-pic is-rest"
               data-tut="hub-cabinet"
               onClick={onCabinet}
             >
@@ -704,7 +704,7 @@ export function SplashMenu({
             </button>
             <button
               type="button"
-              className="splash-pic"
+              className="splash-pic is-rest"
               data-tut="hub-shop"
               disabled={!liveOps.shopEnabled}
               onClick={() => {

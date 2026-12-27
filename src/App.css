@@ -949,10 +949,10 @@ button {
 }
 
 .splash-actions.is-pics {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0.55rem 0.5rem;
-  width: min(780px, 100%);
-  max-width: 780px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.45rem 0.4rem;
+  width: min(560px, 100%);
+  max-width: 560px;
   align-items: start;
   margin-top: auto;
   padding: 0.2rem 0 0.15rem;
@@ -960,6 +960,14 @@ button {
   background: transparent;
   box-shadow: none;
   backdrop-filter: none;
+}
+
+.splash-actions.is-pics .splash-pic.is-lead {
+  grid-column: span 3;
+}
+
+.splash-actions.is-pics .splash-pic.is-rest {
+  grid-column: span 2;
 }
 
 .splash-pic {
@@ -977,7 +985,8 @@ button {
 
 .splash-pic img {
   display: block;
-  width: 100%;
+  width: min(100%, 148px);
+  margin-inline: auto;
   aspect-ratio: 1 / 1;
   object-fit: contain;
   border: 0;
@@ -1001,11 +1010,14 @@ button {
   background: transparent;
   font-family: var(--display);
   font-weight: 700;
-  font-size: clamp(0.68rem, 1.4vw, 0.86rem);
+  font-size: clamp(0.92rem, 2.4vw, 1.08rem);
   line-height: 1.15;
   letter-spacing: 0.03em;
-  color: #ffe7a8;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 10px rgba(0, 0, 0, 0.75);
+  color: #fff6d2;
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 1),
+    0 0 8px rgba(0, 0, 0, 0.9),
+    0 0 14px rgba(255, 220, 120, 0.35);
 }
 
 .splash-pic:hover img,
@@ -1040,24 +1052,27 @@ button {
   }
 
   .splash-actions.is-pics {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     width: 100%;
     max-width: none;
-    gap: 0.28rem 0.18rem;
-    padding: 0 0.15rem;
+    gap: 0.32rem 0.28rem;
+    padding: 0 0.2rem;
   }
 
-  .splash-actions.is-pics .splash-pic img {
-    width: min(72px, 100%);
-    margin-inline: auto;
+  .splash-actions.is-pics .splash-pic.is-lead img {
+    width: min(132px, 100%);
+  }
+
+  .splash-actions.is-pics .splash-pic.is-rest img {
+    width: min(108px, 100%);
   }
 
   .splash-pic span {
     display: block;
-    min-height: 2.3em;
-    padding-inline: 0.05rem;
-    font-size: 0.62rem;
-    line-height: 1.1;
+    min-height: 1.4em;
+    padding-inline: 0.08rem;
+    font-size: 0.84rem;
+    line-height: 1.12;
   }
 }
 
