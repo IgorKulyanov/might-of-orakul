@@ -744,7 +744,7 @@ export function SplashMenu({
                 onCollection();
               }}
             >
-              <img src="/menu/cards.webp?v=2" alt="" />
+              <img src="/menu/cards.webp?v=3" alt="" />
               <span>Карты</span>
             </button>
             {showDev && onDev ? (
