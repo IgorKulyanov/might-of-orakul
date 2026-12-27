@@ -950,16 +950,35 @@ button {
 
 .splash-actions.is-pics {
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 0.45rem 0.4rem;
+  gap: 0.85rem 0.4rem;
   width: min(560px, 100%);
   max-width: 560px;
   align-items: start;
   margin-top: auto;
-  padding: 0.2rem 0 0.15rem;
+  padding: 0.55rem 0 0.15rem;
   border: 0;
   background: transparent;
   box-shadow: none;
   backdrop-filter: none;
+  position: relative;
+  isolation: isolate;
+}
+
+.splash-actions.is-pics::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: 0;
+  bottom: -2.4rem;
+  width: 100vw;
+  transform: translateX(-50%);
+  pointer-events: none;
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  background: linear-gradient(180deg, rgba(7, 9, 15, 0.08), rgba(7, 9, 15, 0.28));
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 16%, #000 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 16%, #000 100%);
 }
 
 .splash-actions.is-pics .splash-pic.is-lead {
@@ -1010,14 +1029,14 @@ button {
   background: transparent;
   font-family: var(--display);
   font-weight: 700;
-  font-size: clamp(0.92rem, 2.4vw, 1.08rem);
+  font-size: clamp(1.02rem, 2.6vw, 1.18rem);
   line-height: 1.15;
   letter-spacing: 0.03em;
-  color: #fff6d2;
+  color: #ffd978;
   text-shadow:
     0 1px 2px rgba(0, 0, 0, 1),
-    0 0 8px rgba(0, 0, 0, 0.9),
-    0 0 14px rgba(255, 220, 120, 0.35);
+    0 0 10px rgba(0, 0, 0, 0.95),
+    0 0 16px rgba(255, 206, 84, 0.55);
 }
 
 .splash-pic:hover img,
@@ -1055,8 +1074,8 @@ button {
     grid-template-columns: repeat(6, minmax(0, 1fr));
     width: 100%;
     max-width: none;
-    gap: 0.32rem 0.28rem;
-    padding: 0 0.2rem;
+    gap: 0.72rem 0.28rem;
+    padding: 0.45rem 0.2rem 0;
   }
 
   .splash-actions.is-pics .splash-pic.is-lead img {
@@ -1069,9 +1088,9 @@ button {
 
   .splash-pic span {
     display: block;
-    min-height: 1.4em;
-    padding-inline: 0.08rem;
-    font-size: 0.84rem;
+    min-height: 1.35em;
+    padding: 0.18rem 0.08rem 0.28rem;
+    font-size: 1.02rem;
     line-height: 1.12;
   }
 }
@@ -1091,7 +1110,7 @@ button {
   display: flex;
   justify-content: center;
   gap: 0.4rem;
-  margin-top: 0.75rem;
+  margin-top: 0.35rem;
 }
 
 .splash-dots span {
@@ -14384,7 +14403,7 @@ html.is-hand-dragging .oracle-folio {
   }
 
   .splash-actions.is-pics {
-    gap: 0.22rem 0.14rem;
+    gap: 0.72rem 0.14rem;
   }
 
   .splash-wallet {
