@@ -297,17 +297,6 @@ export function SplashMenu({
         )}
         {panel === "solo" ? null : (
           <>
-            {SPLASH_SLIDES.map((src, i) => (
-              <div
-                key={`blur-${src}`}
-                className={`splash-blur-cut ${i === index ? "is-on" : ""}`}
-              >
-                <div
-                  className="splash-blur-cut-img is-portrait"
-                  style={{ backgroundImage: `url("${src}")` }}
-                />
-              </div>
-            ))}
             <div className="splash-veil" />
             <div className="splash-embers" />
           </>

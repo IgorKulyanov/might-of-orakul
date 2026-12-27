@@ -262,38 +262,6 @@ button {
   z-index: 1;
 }
 
-/* Невидимая диагональ: левый низ → верхний правый угол. Ниже неё фон размыт. */
-.splash-blur-cut {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  opacity: 0;
-  transition: opacity 1.4s ease;
-  clip-path: polygon(0 100%, 100% 0, 100% 100%);
-  pointer-events: none;
-}
-
-.splash-blur-cut.is-on {
-  opacity: 1;
-}
-
-.splash-blur-cut-img {
-  position: absolute;
-  inset: -18px;
-  background-size: contain;
-  background-repeat: no-repeat;
-  background-position: center center;
-  filter: blur(16px) brightness(0.92);
-  transform: scale(1.04);
-}
-
-@media (max-aspect-ratio: 10/11) {
-  .splash-blur-cut-img.is-portrait {
-    background-size: cover;
-    background-position: center center;
-  }
-}
-
 /* Экран «Ежедневные миссии»: кадр 9:16 = арт, кнопки в % картинки */
 .splash.is-dailies-menu .splash-stage {
   background: #1a2230;
@@ -575,9 +543,10 @@ button {
   background: linear-gradient(
     180deg,
     transparent 0%,
-    transparent 68%,
-    rgba(7, 9, 15, 0.35) 84%,
-    rgba(7, 9, 15, 0.82) 100%
+    transparent 58%,
+    rgba(7, 9, 15, 0.28) 74%,
+    rgba(7, 9, 15, 0.78) 90%,
+    rgba(7, 9, 15, 0.92) 100%
   );
   pointer-events: none;
 }
@@ -1071,27 +1040,24 @@ button {
   }
 
   .splash-actions.is-pics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    width: min(292px, 100%);
-    max-width: 292px;
-    gap: 0.38rem 0.42rem;
-    padding: 0;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    width: 100%;
+    max-width: none;
+    gap: 0.28rem 0.18rem;
+    padding: 0 0.15rem;
   }
 
   .splash-actions.is-pics .splash-pic img {
-    width: 112px;
+    width: min(72px, 100%);
     margin-inline: auto;
   }
 
-  .splash-actions.is-pics .splash-pic:nth-child(odd):last-child {
-    grid-column: 1 / -1;
-    justify-self: center;
-    width: 112px;
-  }
-
   .splash-pic span {
-    min-height: 1.9em;
-    font-size: 0.78rem;
+    display: block;
+    min-height: 2.3em;
+    padding-inline: 0.05rem;
+    font-size: 0.62rem;
+    line-height: 1.1;
   }
 }
 
@@ -14403,7 +14369,7 @@ html.is-hand-dragging .oracle-folio {
   }
 
   .splash-actions.is-pics {
-    gap: 0.55rem 0.6rem;
+    gap: 0.22rem 0.14rem;
   }
 
   .splash-wallet {
