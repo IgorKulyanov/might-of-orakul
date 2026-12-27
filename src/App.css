@@ -262,14 +262,14 @@ button {
   z-index: 1;
 }
 
-/* Невидимая диагональ: левый низ → середина правого края. Ниже неё фон размыт. */
+/* Невидимая диагональ: левый низ → верхний правый угол. Ниже неё фон размыт. */
 .splash-blur-cut {
   position: absolute;
   inset: 0;
   z-index: 2;
   opacity: 0;
   transition: opacity 1.4s ease;
-  clip-path: polygon(0 100%, 100% 50%, 100% 100%);
+  clip-path: polygon(0 100%, 100% 0, 100% 100%);
   pointer-events: none;
 }
 
