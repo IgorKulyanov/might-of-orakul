@@ -93,21 +93,11 @@ function loadHubLayout(): HubLayout {
   }
 }
 
-/** На ПК кадр замка — квадрат, как главное меню. Координаты хранятся от полного портрета 1280. */
-const HUB_DESKTOP_CROP_TOP = 180;
-const HUB_DESKTOP_CROP_H = 720;
-const HUB_PORTRAIT_H = 1280;
-
-function hubTopForView(top: number, wide: boolean): number {
-  if (!wide) return top;
-  return (((top / 100) * HUB_PORTRAIT_H - HUB_DESKTOP_CROP_TOP) / HUB_DESKTOP_CROP_H) * 100;
-}
-
-function hubLabelStyle(layout: HubLabelLayout, wide: boolean): CSSProperties {
+function hubLabelStyle(layout: HubLabelLayout): CSSProperties {
   const rot = layout.rotate ? ` rotate(${layout.rotate}deg)` : "";
   return {
     left: `${layout.left}%`,
-    top: `${hubTopForView(layout.top, wide)}%`,
+    top: `${layout.top}%`,
     transform: `translate(-50%, -50%)${rot}`,
   };
 }
@@ -190,17 +180,6 @@ export function SplashMenu({
   const [hubLayout, setHubLayout] = useState<HubLayout>(() => loadHubLayout());
   const [hubTuneOpen, setHubTuneOpen] = useState(false);
   const [hubTuneClicks, setHubTuneClicks] = useState(false);
-  const [hubWide, setHubWide] = useState(
-    () => typeof window !== "undefined" && window.matchMedia("(min-width: 769px)").matches,
-  );
-
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 769px)");
-    const sync = () => setHubWide(mq.matches);
-    sync();
-    mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
-  }, []);
   const [liveOps, setLiveOps] = useState<LiveOpsFlags>(() => getLiveOpsFlags());
 
   useEffect(() => {
@@ -520,6 +499,7 @@ export function SplashMenu({
 
       {panel === "solo" ? (
         <div className="dailies-hub" aria-label="Ежедневные миссии">
+          <div className="dailies-hub-stage">
           <div
             className="dailies-hub-frame"
             style={{ backgroundImage: `url("${SPLASH_DAILIES_BG}")` }}
@@ -532,7 +512,7 @@ export function SplashMenu({
             <button
               type="button"
               className="dailies-hub-plaque dailies-hub-trail"
-              style={hubLabelStyle(hubLayout.trail, hubWide)}
+              style={hubLabelStyle(hubLayout.trail)}
               disabled={!liveOps.campaignEnabled}
               onClick={() => {
                 if (hubTuneOpen && !hubTuneClicks) return;
@@ -550,7 +530,7 @@ export function SplashMenu({
               type="button"
               className="dailies-hub-plaque dailies-hub-quests"
               data-tut="hub-dailies"
-              style={hubLabelStyle(hubLayout.quests, hubWide)}
+              style={hubLabelStyle(hubLayout.quests)}
               onClick={() => {
                 if (hubTuneOpen && !hubTuneClicks) return;
                 onDailies();
@@ -561,7 +541,7 @@ export function SplashMenu({
             <button
               type="button"
               className="dailies-hub-plaque dailies-hub-arena"
-              style={hubLabelStyle(hubLayout.arena, hubWide)}
+              style={hubLabelStyle(hubLayout.arena)}
               disabled={!liveOps.arenaEnabled}
               onClick={() => {
                 if (hubTuneOpen && !hubTuneClicks) return;
@@ -581,6 +561,7 @@ export function SplashMenu({
             >
               ← Назад
             </button>
+          </div>
           </div>
 
           {adminDebug.active ? (

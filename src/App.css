@@ -280,6 +280,10 @@ button {
   pointer-events: none;
 }
 
+.dailies-hub-stage {
+  display: contents;
+}
+
 .dailies-hub-frame {
   position: relative;
   width: min(100vw, calc(100dvh * 720 / 1280));
@@ -450,27 +454,41 @@ button {
   transform: translateX(-50%) scale(0.98);
 }
 
-/* ПК: то же квадратное поле, что у главного меню, а не узкая полоска замка */
+/* ПК: полная картинка замка с полом, поле той же ширины, что главное меню */
 @media (min-width: 769px) {
-  .dailies-hub-frame {
+  .dailies-hub-stage {
+    display: block;
+    position: relative;
     width: min(100vw, 100dvh);
     height: min(100dvh, 100vw);
+    overflow: hidden;
+    pointer-events: none;
+    background: #121820 url("/splash-dailies.webp?v=7") center 70% / cover no-repeat;
+  }
+
+  .dailies-hub-stage::before {
+    content: "";
+    position: absolute;
+    inset: -14%;
+    background: inherit;
+    filter: blur(16px) brightness(0.5);
+    transform: scale(1.04);
+  }
+
+  .dailies-hub-frame {
+    position: absolute;
+    z-index: 1;
+    left: 50%;
+    top: 0;
+    transform: translateX(-50%);
+    width: auto;
+    height: 100%;
     max-width: none;
     max-height: none;
-    aspect-ratio: 1 / 1;
-    background-size: cover;
-    background-position: center 32%;
-  }
-
-  .dailies-hub-plaque,
-  .dailies-hub-trail,
-  .dailies-hub-quests,
-  .dailies-hub-arena {
-    font-size: clamp(18px, 2.15vw, 28px);
-  }
-
-  .dailies-hub-back {
-    font-size: clamp(16px, 1.6vw, 20px);
+    aspect-ratio: 720 / 1280;
+    background-size: 100% 100%;
+    background-position: center center;
+    box-shadow: 0 0 36px rgba(0, 0, 0, 0.55);
   }
 }
 
