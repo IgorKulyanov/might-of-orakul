@@ -1791,6 +1791,20 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
     return null;
   });
 
+  assert("gravedigger hits only opposite", () => {
+    let s = boardForCreatures();
+    s.you.slots[1] = arm({
+      ...dummy("gravedigger", "gd0", 16),
+      upgradeLevel: 2,
+    });
+    s.enemy.slots[0] = dummy("tank", "t0", 4);
+    s.enemy.slots[1] = dummy("elf", "e1", 4);
+    s.enemy.slots[2] = dummy("spider", "sp2", 4);
+    const t = validAttackTargets(s, 1).filter((x) => x !== "hero");
+    if (t.length !== 1 || t[0] !== 1) return `могильщик цели ${t.join(",")}`;
+    return null;
+  });
+
   assert("basilisk hits only opposite", () => {
     let s = boardForCreatures();
     s.you.slots[1] = arm({ ...dummy("basilisk", "bs1", 4), upgradeLevel: 2 });
@@ -2066,6 +2080,67 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
     }
     if (s.you.slots[0]!.attack === 1 && s.you.slots[0]!.health === 1) {
       return "вердикт задел самого арбитра";
+    }
+    s.you.slots[0]!.canAttack = true;
+    s.you.slots[1]!.health = 8;
+    s.you.slots[1]!.attack = 4;
+    s = verdictWithArbiter(s, 0);
+    if (s.you.slots[1]!.health !== 8) return "арбитр вынес вердикт второй раз";
+    return null;
+  });
+
+  assert("arbiter AI verdict once", () => {
+    let s = boardForCreatures();
+    s.active = "enemy";
+    s.aiLevel = 8;
+    s.enemyCardUpgrades = { arbiter: 2 };
+    s.enemy.slots[0] = arm({ ...dummy("arbiter", "ar-ai", 6), upgradeLevel: 2 });
+    s.you.slots[0] = dummy("vampire", "v0", 16);
+    s.you.slots[1] = dummy("zombie", "z1", 11);
+    s.you.slots[2] = dummy("tank", "t2", 10);
+    const first = takeAiStep(s);
+    if (!first?.state.enemy.slots[0]?.arbiterVerdictUsed) {
+      return "бот не вынес вердикт";
+    }
+    s = first.state;
+    s.you.slots[0]!.health = 12;
+    s.you.slots[0]!.attack = 6;
+    s.enemy.slots[0]!.canAttack = true;
+    const second = takeAiStep(s);
+    if (second?.fx.kind === "spell" && second.fx.cardId === "arbiter") {
+      return "бот снова колдует вердикт";
+    }
+    if (second?.state.you.slots[0]?.health === 1 && second.state.you.slots[0]?.attack === 1) {
+      return "бот вынес вердикт второй раз";
+    }
+    return null;
+  });
+
+  assert("last stand 12 leaves vampire 13 alive", () => {
+    let s = boardForCreatures();
+    s.you.mana.hell = 9;
+    s.you.hand = ["last_stand"];
+    s.youCardUpgrades = { last_stand: 3, fire_lizard: 3 };
+    s.you.slots[0] = arm({
+      ...dummy("fire_lizard", "fl1", 18),
+      attack: 6,
+      baseAttack: 6,
+      baseHealth: 18,
+      upgradeLevel: 3,
+    });
+    s.enemy.slots[0] = {
+      ...dummy("vampire", "vp1", 16),
+      health: 13,
+      upgradeLevel: 1,
+    };
+    s = playCard(s, 0, 0);
+    if (s.you.slots[0]?.attack !== 12) {
+      return `ящер после бафа ${s.you.slots[0]?.attack}, ждали 12`;
+    }
+    s.you.slots[0]!.canAttack = true;
+    s = attackWith(s, 0, 0);
+    if (!s.enemy.slots[0] || s.enemy.slots[0].health !== 1) {
+      return `вампир ${s.enemy.slots[0]?.health ?? "мёртв"}, ждали 1`;
     }
     return null;
   });

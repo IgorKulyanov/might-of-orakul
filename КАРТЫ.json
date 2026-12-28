@@ -336,7 +336,7 @@
       },
       "attack": 4,
       "health": 16,
-      "attackPattern": "ranged",
+      "attackPattern": "melee",
       "text": "Ур.1 — только удар.\\nУр.2 — подъём из грейва 1 раз за бой.\\nУр.3 — без лимита; поднятый +1/+1.",
       "rarity": "rare",
       "premium": false,

@@ -4895,6 +4895,43 @@ function smashToOneOne(c: CreatureInstance): void {
   c.health = 1;
 }
 
+/** Вердикт арбитра: один раз за бой, общие правила для игрока и бота. */
+function applyArbiterVerdict(
+  me: PlayerState,
+  foe: PlayerState,
+  src: CreatureInstance,
+): number {
+  const lv = hostUpgradeLevel(src, src.cardId);
+  const spareLegends = arbiterSparesAllyLegend(lv);
+  const skipUid = src.uid;
+  let n = 0;
+  for (const side of [me, foe]) {
+    for (const u of side.slots) {
+      if (!u || u.uid === skipUid) continue;
+      if (
+        spareLegends &&
+        side === me &&
+        getCard(u.cardId).rarity === "legendary"
+      ) {
+        continue;
+      }
+      smashToOneOne(u);
+      n++;
+    }
+  }
+  src.arbiterVerdictUsed = true;
+  if (arbiterSelfBuff(lv)) {
+    src.permAttack += 1;
+    src.permHealth += 1;
+    src.baseAttack += 1;
+    src.baseHealth += 1;
+    src.attack += 1;
+    src.health += 1;
+  }
+  src.canAttack = false;
+  return n;
+}
+
 /**
  * Арбитр — Вердикт: все существа на поле → 1/1, кроме самого Арбитра.
  * Тратит действие атаки.
@@ -4919,35 +4956,8 @@ export function verdictWithArbiter(
     return next;
   }
 
+  const n = applyArbiterVerdict(me, foe, src);
   const lv = hostUpgradeLevel(src, src.cardId);
-  const spareLegends = arbiterSparesAllyLegend(lv);
-  const skipUid = src.uid;
-  let n = 0;
-  for (const side of [me, foe]) {
-    for (const u of side.slots) {
-      if (!u || u.uid === skipUid) continue;
-      if (
-        spareLegends &&
-        side === me &&
-        getCard(u.cardId).rarity === "legendary"
-      ) {
-        continue;
-      }
-      smashToOneOne(u);
-      n++;
-    }
-  }
-
-  src.arbiterVerdictUsed = true;
-  if (arbiterSelfBuff(lv)) {
-    src.permAttack += 1;
-    src.permHealth += 1;
-    src.baseAttack += 1;
-    src.baseHealth += 1;
-    src.attack += 1;
-    src.health += 1;
-  }
-  src.canAttack = false;
   next.selectedSlot = null;
   next.log = [
     n > 0
@@ -7864,7 +7874,7 @@ export function takeAiStep(
         }
       }
 
-      if (ab === "arbiter_flex" && skill.verdictOk) {
+      if (ab === "arbiter_flex" && skill.verdictOk && !atk.arbiterVerdictUsed) {
         let foePow = 0;
         let myPow = 0;
         let foeN = 0;
@@ -8641,16 +8651,8 @@ export function takeAiStep(
     }
 
     if (flex.type === "arbiter") {
-      const skipUid = atk.uid;
-      let n = 0;
-      for (const side of [me, foe]) {
-        for (const u of side.slots) {
-          if (!u || u.uid === skipUid) continue;
-          smashToOneOne(u);
-          n++;
-        }
-      }
-      atk.canAttack = false;
+      if (atk.arbiterVerdictUsed) return null;
+      const n = applyArbiterVerdict(me, foe, atk);
       next.log.unshift(
         n > 0
           ? `Соперник: Вердикт ${name} — ${n} существ стали 1/1`
