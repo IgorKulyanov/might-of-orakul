@@ -1488,6 +1488,7 @@ function patternOf(
 /** Исходящий ATK с учётом ярости берсерка ур.3. */
 function strikePower(atk: CreatureInstance): number {
   const rage = berserkRageBonus(
+    atk.cardId,
     hostUpgradeLevel(atk, atk.cardId),
     atk.health,
     effectiveBase(atk).hp,

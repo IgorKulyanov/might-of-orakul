@@ -2116,6 +2116,46 @@ function creaturesAll(fails: QaFail[], ok: string[]): void {
     return null;
   });
 
+  assert("wounded L3 fire lizard still hits for 6", () => {
+    let s = boardForCreatures();
+    s.you.slots[0] = arm({
+      ...dummy("fire_lizard", "flw", 18),
+      attack: 6,
+      baseAttack: 6,
+      baseHealth: 18,
+      health: 9,
+      upgradeLevel: 3,
+    });
+    s.enemy.slots[0] = {
+      ...dummy("vampire", "vpw", 16),
+      health: 16,
+      upgradeLevel: 1,
+    };
+    s = attackWith(s, 0, 0);
+    if (!s.enemy.slots[0] || s.enemy.slots[0].health !== 10) {
+      return `раненый ящер снял до ${s.enemy.slots[0]?.health ?? "смерти"}, ждали 10`;
+    }
+    return null;
+  });
+
+  assert("wounded L3 berserk hits for +3", () => {
+    let s = boardForCreatures();
+    s.you.slots[1] = arm({
+      ...dummy("berserk", "brw", 22),
+      attack: 8,
+      baseAttack: 8,
+      baseHealth: 22,
+      health: 11,
+      upgradeLevel: 3,
+    });
+    s.enemy.slots[1] = dummy("tank", "tkw", 30);
+    s = attackWith(s, 1, 1);
+    if (!s.enemy.slots[1] || s.enemy.slots[1].health !== 19) {
+      return `берсерк снял до ${s.enemy.slots[1]?.health ?? "смерти"}, ждали 19`;
+    }
+    return null;
+  });
+
   assert("last stand 12 leaves vampire 13 alive", () => {
     let s = boardForCreatures();
     s.you.mana.hell = 9;

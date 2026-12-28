@@ -1158,10 +1158,12 @@ export function berserkDecayAmount(level: CardUpgradeLevel): number {
 
 /** Берсерк ур.3: ярость при низком HP. */
 export function berserkRageBonus(
+  cardId: string,
   level: CardUpgradeLevel,
   health: number,
   maxHp: number,
 ): number {
+  if (cardId !== "berserk") return 0;
   if (level < 3) return 0;
   if (maxHp <= 0) return 0;
   return health * 2 <= maxHp ? 3 : 0;
