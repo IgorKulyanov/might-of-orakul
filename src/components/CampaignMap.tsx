@@ -25,6 +25,46 @@ import type { OwnedState } from "../game/types";
 import { FloatingBackButton } from "./FloatingBackButton";
 import { GameIcon } from "./GameIcon";
 
+function DiffIcon({ id }: { id: CampaignDifficulty }) {
+  if (id === "easy") {
+    return (
+      <svg className="campaign-diff-icon" viewBox="0 0 64 64" aria-hidden>
+        <circle cx="32" cy="32" r="28" fill="#2a4a28" stroke="#d4b15a" strokeWidth="2.5" />
+        <path
+          d="M32 14c8 8 12 14 12 22a12 12 0 1 1-24 0c0-8 4-14 12-22z"
+          fill="#8fce6a"
+        />
+        <path d="M32 22v22" stroke="#1d3a1c" strokeWidth="2.2" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (id === "medium") {
+    return (
+      <svg className="campaign-diff-icon" viewBox="0 0 64 64" aria-hidden>
+        <circle cx="32" cy="32" r="28" fill="#3a2a16" stroke="#d4b15a" strokeWidth="2.5" />
+        <path
+          d="M20 40 L32 16 L44 40 Z"
+          fill="#e0a84a"
+          stroke="#f3d48a"
+          strokeWidth="1.5"
+        />
+        <path d="M24 40h16" stroke="#f3d48a" strokeWidth="2.4" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg className="campaign-diff-icon" viewBox="0 0 64 64" aria-hidden>
+      <circle cx="32" cy="32" r="28" fill="#3a1814" stroke="#d4b15a" strokeWidth="2.5" />
+      <path
+        d="M32 14 L38 26 L52 28 L42 38 L45 52 L32 45 L19 52 L22 38 L12 28 L26 26 Z"
+        fill="#e07048"
+        stroke="#f0b090"
+        strokeWidth="1.4"
+      />
+    </svg>
+  );
+}
+
 type Props = {
   owned: OwnedState;
   campaign: CampaignState;
@@ -226,9 +266,8 @@ export function CampaignMap({
       {needPick && !placing && holdMap == null && (
         <div className="campaign-diff-pick">
           <h2>Выбери сложность</h2>
-          <p className="hint">
-            На сегодня одна тропа. Награды и бот зависят от выбора; доп.
-            попытки — только после поражения в бою.
+          <p className="campaign-diff-lead">
+            Одна тропа в день, чем больше сложность — тем больше награда!
           </p>
           <div className="campaign-diff-grid">
             {(Object.keys(CAMPAIGN_DIFFICULTY_META) as CampaignDifficulty[]).map(
@@ -238,9 +277,10 @@ export function CampaignMap({
                   <button
                     key={id}
                     type="button"
-                    className="campaign-diff-card"
+                    className={`campaign-diff-card is-${id}`}
                     onClick={() => onSelectDifficulty(id)}
                   >
+                    <DiffIcon id={id} />
                     <strong>{m.title}</strong>
                     <span>{m.blurb}</span>
                     <em className="inline-icos">
