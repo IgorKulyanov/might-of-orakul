@@ -15,7 +15,6 @@ import {
 } from "../game/arena";
 import { playerLevel } from "../game/owned";
 import type { OwnedState } from "../game/types";
-import { FloatingBackButton } from "./FloatingBackButton";
 import { GameIcon } from "./GameIcon";
 
 type Props = {
@@ -28,40 +27,9 @@ type Props = {
   onResetRun?: () => void;
 };
 
-function ModList({
-  mods,
-  startIndex = 0,
-  /** Индекс, с которого правило «новое» в этом бою (остальное — уже было). */
-  newFromIndex,
-}: {
-  mods: ArenaModId[];
-  startIndex?: number;
-  newFromIndex?: number;
-}) {
-  return (
-    <ul className="arena-mod-list">
-      {mods.map((id, i) => {
-        const meta = ARENA_MOD_CATALOG[id];
-        const roundNum = startIndex + i + 1;
-        const isNew =
-          newFromIndex != null ? i >= newFromIndex : false;
-        return (
-          <li
-            key={`${id}-${startIndex + i}`}
-            className={`arena-mod ${isNew ? "is-new" : "is-active"}`}
-          >
-            <div className="arena-mod-head">
-              <strong>
-                Бой {roundNum}: {meta.title}
-              </strong>
-              {isNew ? <em className="arena-mod-badge">новое</em> : null}
-            </div>
-            <span>{meta.text}</span>
-          </li>
-        );
-      })}
-    </ul>
-  );
+function rewardLabel(round: 1 | 2 | 3 | 4 | 5) {
+  const row = ARENA_ROUND_REWARDS[round];
+  return row.diamonds > 0 ? `${row.gold} + ${row.diamonds}` : `${row.gold}`;
 }
 
 export function ArenaHub({
@@ -72,7 +40,9 @@ export function ArenaHub({
   onAcceptFight,
   onResetRun,
 }: Props) {
-  const [howOpen, setHowOpen] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [laterOpen, setLaterOpen] = useState(false);
 
   useEffect(() => {
     onOpen?.();
@@ -86,283 +56,239 @@ export function ArenaHub({
   const lost = locked && !done;
   const modsToday = arena.dayMods;
   const fightMods = next != null ? arenaModsForRound(arena, next) : modsToday;
-  const reward =
-    next != null
-      ? ARENA_ROUND_REWARDS[next as 1 | 2 | 3 | 4 | 5]
-      : null;
   const foeLv = next != null ? arenaFoeLevel(level, arena.cleared) : null;
-  const newMod =
-    next != null && fightMods.length > 0
-      ? fightMods[fightMods.length - 1]!
-      : null;
+  const pastMods = next != null ? fightMods.slice(0, -1) : fightMods;
+  const newMod = next != null ? fightMods[fightMods.length - 1] : null;
+  const laterMods =
+    next != null ? modsToday.slice(fightMods.length) : [];
+  const laterFrom = fightMods.length + 1;
+  const badge =
+    next != null
+      ? `Бой ${next} / ${ARENA_ROUNDS}`
+      : done
+        ? `${ARENA_ROUNDS} / ${ARENA_ROUNDS}`
+        : "Закрыто";
 
   return (
-    <div className="arena-screen">
-      <header className="page-bar">
-        <span className="page-bar-slot" aria-hidden />
+    <div className="arena-screen is-compact">
+      <header className="arena-top">
         <h1>Арена</h1>
-        <span className="arena-progress-chip">
-          {arena.cleared}/{ARENA_ROUNDS}
-        </span>
+        <div className="arena-top-right">
+          <button
+            type="button"
+            className="arena-help-btn"
+            aria-label="Правила арены"
+            onClick={() => {
+              setCatalogOpen(false);
+              setRulesOpen(true);
+            }}
+          >
+            ?
+          </button>
+          <span className="arena-progress-chip">{badge}</span>
+        </div>
       </header>
 
-      <section className="arena-how" aria-label="Как устроена арена">
-        <p className="arena-how-lead">
-          Это <strong>не кампания</strong>. Короткий дневной челлендж: 5 боёв
-          подряд против чуть более сильного бота. Каждый день —{" "}
-          <strong>новый набор</strong> из ~20 правил. Правила{" "}
-          <strong>складываются</strong>: в бою 5 действуют все пять сразу.
-          Финиш 5/5 — пакет из <strong>15 осколков</strong>.
-        </p>
-        <ol className="arena-how-steps">
-          <li>
-            <strong>Бой 1</strong> — одно правило. <strong>Бой 5</strong> — все
-            пять вместе.
-          </li>
-          <li>
-            Метка «новое» — только что добавилось; остальные из списка тоже
-            уже работают.
-          </li>
-          <li>
-            <strong>Победа</strong> — награда раунда, затем возврат сюда:
-            прочитай новое правило и жми следующий бой.
-          </li>
-          <li>
-            <strong>Поражение</strong> или выход из боя = конец забега на
-            сегодня (награды за уже выигранные бои остаются).
-          </li>
-          <li>
-            Между боями можно уйти в меню — прогресс дня сохранится. Новый
-            полный забег — завтра.
-          </li>
-        </ol>
-        <button
-          type="button"
-          className="ghost arena-how-toggle"
-          onClick={() => setHowOpen((v) => !v)}
-          aria-expanded={howOpen}
-        >
-          {howOpen ? "Скрыть все правила" : "Что вообще бывают за правила?"}
-        </button>
-        {howOpen ? (
-          <ul className="arena-how-catalog">
-            {(
-              Object.entries(ARENA_MOD_CATALOG) as [
-                ArenaModId,
-                { title: string; text: string },
-              ][]
-            ).map(([id, meta]) => (
-              <li key={id}>
-                <strong>{meta.title}</strong>
-                <span>{meta.text}</span>
-              </li>
-            ))}
-          </ul>
+      {lost ? (
+        <p className="arena-lock-banner">Проигрыш — арена закрыта до завтра.</p>
+      ) : null}
+      {done ? (
+        <p className="arena-win-banner">Все 5 боёв дня пройдены.</p>
+      ) : null}
+
+      <ol className="arena-track" aria-label="Бои и награды">
+        {([1, 2, 3, 4, 5] as const).map((r) => {
+          const got = arena.cleared >= r;
+          const current = next === r;
+          const row = ARENA_ROUND_REWARDS[r];
+          return (
+            <li
+              key={r}
+              className={[
+                "arena-track-cell",
+                got ? "is-got" : "",
+                current ? "is-current" : "",
+                !got && !current ? "is-later" : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            >
+              <span className="arena-track-num">
+                {got ? "✓" : r}
+              </span>
+              <span className="arena-track-fight">Бой {r}</span>
+              <span className="arena-track-loot inline-icos">
+                {rewardLabel(r)}
+                {row.diamonds > 0 ? (
+                  <GameIcon name="diamond" size={11} />
+                ) : null}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+
+      <p className="arena-meta-line">
+        Твой ур: {level}
+        {foeLv != null ? ` • Бот: ~${foeLv}` : ""}
+        {` • Лучшая серия: ${arena.bestStreak}`}
+      </p>
+
+      <section className="arena-mods" aria-label="Правила текущего боя">
+        {pastMods.map((id, i) => {
+          const meta = ARENA_MOD_CATALOG[id];
+          return (
+            <p key={`${id}-${i}`} className="arena-mod-past">
+              <strong>Бой {i + 1}.</strong> {meta.title}
+              <span> — {meta.text}</span>
+            </p>
+          );
+        })}
+
+        {newMod ? (
+          <div className="arena-mod-new">
+            <div className="arena-mod-new-head">
+              <strong>{ARENA_MOD_CATALOG[newMod].title}</strong>
+              <em className="arena-mod-badge">НОВОЕ</em>
+            </div>
+            <p>{ARENA_MOD_CATALOG[newMod].text}</p>
+          </div>
+        ) : (
+          <p className="arena-mod-past">
+            {done
+              ? "Забег закрыт до завтра."
+              : "Сегодняшний забег окончен."}
+          </p>
+        )}
+
+        {laterMods.length > 0 ? (
+          <div className="arena-later">
+            <button
+              type="button"
+              className="arena-later-toggle"
+              aria-expanded={laterOpen}
+              onClick={() => setLaterOpen((v) => !v)}
+            >
+              Следующие испытания (Бой {laterFrom}
+              {laterMods.length > 1 ? `–${ARENA_ROUNDS}` : ""}){" "}
+              {laterOpen ? "▴" : "▾"}
+            </button>
+            {laterOpen ? (
+              <ul className="arena-later-list">
+                {laterMods.map((id, i) => {
+                  const meta = ARENA_MOD_CATALOG[id];
+                  return (
+                    <li key={`${id}-later-${i}`}>
+                      <strong>
+                        Бой {laterFrom + i}. {meta.title}
+                      </strong>
+                      <span>{meta.text}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+          </div>
         ) : null}
       </section>
 
-      {lost && (
-        <p className="arena-lock-banner">
-          Ты проиграл — арена закрыта до завтра. Награды за выигранные бои
-          уже у тебя. Завтра — новый набор правил из большого пула.
-        </p>
-      )}
-      {done && (
-        <div className="arena-win-banner">
-          <p>
-            Все 5 боёв дня пройдены. Лучшая серия: {arena.bestStreak}.
-          </p>
-          <p className="arena-win-loot">
-            Награды арены за забег (уже в кошельке, по боям):{" "}
-            <strong className="inline-icos">
-              <GameIcon name="gold" size={16} />
-              {Object.values(ARENA_ROUND_REWARDS).reduce((s, r) => s + r.gold, 0)}
-            </strong>
-            {" · "}
-            <strong className="inline-icos">
-              <GameIcon name="diamond" size={16} />
-              {Object.values(ARENA_ROUND_REWARDS).reduce(
-                (s, r) => s + r.diamonds,
-                0,
-              )}
-            </strong>{" "}
-            (40+60+80+100+150 золота · 0+0+1+2+5 алмазов). Плюс опыт и обычные
-            награды за каждый бой с ботом.
-          </p>
-        </div>
-      )}
-
-      <div className="arena-panel">
-        <div className="arena-stats">
-          <div>
-            <em>Сейчас</em>
-            <strong>
-              {done
-                ? "готово"
-                : lost
-                  ? "закрыто"
-                  : `бой ${next} / ${ARENA_ROUNDS}`}
-            </strong>
-          </div>
-          <div>
-            <em>Лучшая серия</em>
-            <strong>{arena.bestStreak}</strong>
-          </div>
-          <div>
-            <em>Твой ур.</em>
-            <strong>{level}</strong>
-          </div>
-          {foeLv != null && (
-            <div>
-              <em>Бот ≈</em>
-              <strong>{foeLv}</strong>
-            </div>
-          )}
-        </div>
-
-        {next != null && newMod ? (
-          <div className="arena-next-callout">
-            <p className="arena-next-eyebrow">В следующем бою добавится</p>
-            <h2>{ARENA_MOD_CATALOG[newMod].title}</h2>
-            <p>{ARENA_MOD_CATALOG[newMod].text}</p>
-            {fightMods.length > 1 ? (
-              <p className="hint">
-                Вместе с ним в бою уже действуют все правила из списка ниже
-                (не только новое). Например, если раньше выпали «Тяжёлые
-                заклинания» — цены спеллов всё ещё +1.
-              </p>
-            ) : (
-              <p className="hint">Это первый бой — только это правило.</p>
-            )}
-          </div>
-        ) : null}
-
-        <div className="arena-rules-rewards">
-          <div className="arena-rules-col">
-            <h2 className="arena-section-title">
-              {next != null
-                ? `Что будет действовать в бою ${next}`
-                : "Правила сегодняшнего забега"}
-            </h2>
-            <ModList
-              mods={next != null ? fightMods : modsToday}
-              newFromIndex={
-                next != null ? Math.max(0, fightMods.length - 1) : undefined
+      <div className="arena-dock">
+        {next != null ? (
+          <button
+            type="button"
+            className="arena-fight-btn"
+            onClick={() => onAcceptFight(next)}
+          >
+            В БОЙ ({next} / {ARENA_ROUNDS})
+          </button>
+        ) : (
+          <button type="button" className="arena-fight-btn" disabled>
+            {done ? "На сегодня всё" : "Закрыто до завтра"}
+          </button>
+        )}
+        <button type="button" className="arena-back-btn" onClick={onBack}>
+          ← Назад
+        </button>
+        {onResetRun && (locked || arena.cleared > 0) ? (
+          <button
+            type="button"
+            className="arena-reset-btn"
+            onClick={() => {
+              if (
+                window.confirm(
+                  "Сбросить сегодняшний забег? Прогресс боёв обнулится, правила дня останутся. Уже полученные награды не заберут.",
+                )
+              ) {
+                onResetRun();
               }
-            />
-
-            {next != null && modsToday.length > fightMods.length ? (
-              <>
-                <h2 className="arena-section-title">Если дойдёшь дальше</h2>
-                <p className="hint arena-later-hint">
-                  Эти правила ещё не включены — каждое откроется своим боем.
-                </p>
-                <ModList
-                  mods={modsToday.slice(fightMods.length)}
-                  startIndex={fightMods.length}
-                />
-              </>
-            ) : null}
-          </div>
-
-          <aside className="arena-rewards-col" aria-label="Награды арены">
-            <h2 className="arena-section-title">Награды за бои</h2>
-            <ul className="arena-reward-table">
-              {([1, 2, 3, 4, 5] as const).map((r) => {
-                const row = ARENA_ROUND_REWARDS[r];
-                const got = arena.cleared >= r;
-                const current = next === r;
-                return (
-                  <li
-                    key={r}
-                    className={[
-                      "arena-reward-row",
-                      got ? "is-got" : "",
-                      current ? "is-current" : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                  >
-                    <span className="arena-reward-round">Бой {r}</span>
-                    <span className="arena-reward-loot inline-icos">
-                      <GameIcon name="gold" size={14} />
-                      {row.gold}
-                      {row.diamonds > 0 ? (
-                        <>
-                          {" · "}
-                          <GameIcon name="diamond" size={14} />
-                          {row.diamonds}
-                        </>
-                      ) : null}
-                    </span>
-                    <em>
-                      {got ? "получено" : current ? "сейчас" : "дальше"}
-                    </em>
-                  </li>
-                );
-              })}
-            </ul>
-            <p className="arena-reward-total">
-              Забег целиком:{" "}
-              <span className="inline-icos">
-                <GameIcon name="gold" size={14} /> 430 ·{" "}
-                <GameIcon name="diamond" size={14} /> 8
-              </span>
-              {reward ? (
-                <>
-                  <br />
-                  За этот бой:{" "}
-                  <span className="inline-icos">
-                    <GameIcon name="gold" size={14} />
-                    {reward.gold}
-                    {reward.diamonds > 0 ? (
-                      <>
-                        {" · "}
-                        <GameIcon name="diamond" size={14} />
-                        {reward.diamonds}
-                      </>
-                    ) : null}
-                  </span>
-                </>
-              ) : null}
-            </p>
-          </aside>
-        </div>
-
-        <div className="arena-actions">
-          {next != null ? (
-            <button
-              type="button"
-              className="primary large"
-              onClick={() => onAcceptFight(next)}
-            >
-              В бой {next} из {ARENA_ROUNDS}
-            </button>
-          ) : (
-            <button type="button" className="ghost large" disabled>
-              {done ? "На сегодня всё" : "Закрыто до завтра"}
-            </button>
-          )}
-          {onResetRun && (locked || arena.cleared > 0) ? (
-            <button
-              type="button"
-              className="ghost large"
-              onClick={() => {
-                if (
-                  window.confirm(
-                    "Сбросить сегодняшний забег? Прогресс боёв обнулится, правила дня останутся. Уже полученные награды не заберут.",
-                  )
-                ) {
-                  onResetRun();
-                }
-              }}
-            >
-              Сбросить забег и начать снова
-            </button>
-          ) : null}
-        </div>
+            }}
+          >
+            Сбросить забег
+          </button>
+        ) : null}
       </div>
-      <FloatingBackButton onBack={onBack} />
+
+      {rulesOpen ? (
+        <div
+          className="arena-rules-overlay"
+          role="presentation"
+          onClick={() => setRulesOpen(false)}
+        >
+          <div
+            className="arena-rules-modal"
+            role="dialog"
+            aria-label="Правила арены"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2>Правила Арены</h2>
+            <p>
+              Короткий дневной челлендж: 5 боёв подряд против чуть более
+              сильного бота. Каждый день — новый набор правил. Они
+              складываются: в бою 5 действуют все пять сразу. Финиш 5/5 —
+              пакет из 15 осколков.
+            </p>
+            <ul>
+              <li>Бой 1 — одно правило. Бой 5 — все пять вместе.</li>
+              <li>Метка «НОВОЕ» — правило этого боя; прошлые тоже работают.</li>
+              <li>Победа — награда раунда и возврат сюда.</li>
+              <li>
+                Поражение или выход из боя закрывает забег на сегодня.
+                Награды за уже выигранные бои остаются.
+              </li>
+              <li>Можно уйти в меню между боями — прогресс дня сохранится.</li>
+            </ul>
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => setCatalogOpen((v) => !v)}
+            >
+              Какие бывают правила
+            </button>
+            {catalogOpen ? (
+              <ul className="arena-how-catalog">
+                {(
+                  Object.entries(ARENA_MOD_CATALOG) as [
+                    ArenaModId,
+                    { title: string; text: string },
+                  ][]
+                ).map(([id, meta]) => (
+                  <li key={id}>
+                    <strong>{meta.title}</strong>
+                    <span>{meta.text}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <button
+              type="button"
+              className="primary"
+              onClick={() => setRulesOpen(false)}
+            >
+              Понятно
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

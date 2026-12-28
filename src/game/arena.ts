@@ -174,8 +174,7 @@ export function arenaModsForRound(
 ): ArenaModId[] {
   const s = normalizeArena(state);
   const n = Math.max(1, Math.min(ARENA_ROUNDS, round));
-  const mod = s.dayMods[n - 1];
-  return mod ? [mod] : [];
+  return s.dayMods.slice(0, n);
 }
 
 export const ARENA_ROUND_REWARDS: Record<

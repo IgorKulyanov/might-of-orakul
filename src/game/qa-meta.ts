@@ -564,7 +564,7 @@ export function arenaAll(fails: QaFail[], ok: string[]): void {
     return null;
   });
 
-  check("round single mod", () => {
+  check("round stacked mods", () => {
     const fresh = normalizeArena(null);
     const withMods = {
       ...fresh,
@@ -580,8 +580,8 @@ export function arenaAll(fails: QaFail[], ok: string[]): void {
       ] as ArenaModId[],
     };
     const r3 = arenaModsForRound(withMods, 3);
-    if (r3.length !== 1) return `round3 len=${r3.length}`;
-    if (r3[0] !== "undead_surge") return "мод раунда 3";
+    if (r3.length !== 3) return `round3 len=${r3.length}`;
+    if (r3[2] !== "undead_surge") return "мод раунда 3";
     if (nextArenaRound(withMods) !== 3) return "next≠3";
     return null;
   });
