@@ -11,6 +11,7 @@ import {
   campaignMilestoneReward,
   canFightNode,
   canRepickCampaignDifficulty,
+  formatCampaignFlagLayoutTs,
   isCampaignLockedToday,
   loadPlacedCampaignFlags,
   nextCampaignNode,
@@ -19,6 +20,7 @@ import {
   type CampaignPoint,
   type CampaignState,
 } from "../game/campaign";
+import { useAdminDebugSession } from "../game/useAdminDebugSession";
 import type { OwnedState } from "../game/types";
 import { FloatingBackButton } from "./FloatingBackButton";
 import { GameIcon } from "./GameIcon";
@@ -55,15 +57,47 @@ export function CampaignMap({
   // Без сложности бои недоступны — всегда требуем выбор (и после миграции v1).
   const needPick = !campaign.difficulty && !locked;
   const canRepick = canRepickCampaignDifficulty(campaign);
-  const [placed, setPlaced] = useState(() => loadPlacedCampaignFlags());
+  const adminDebug = useAdminDebugSession();
+  const flagsAdmin = adminDebug.active;
+  const [placed, setPlaced] = useState(() =>
+    flagsAdmin ? loadPlacedCampaignFlags() : {},
+  );
   const [placeDiff, setPlaceDiff] = useState<CampaignDifficulty | null>(null);
   const [holdMap, setHoldMap] = useState<CampaignDifficulty | null>(null);
   const [draft, setDraft] = useState<CampaignPoint[]>([]);
-  const placing = placeDiff != null;
+  const [copied, setCopied] = useState(false);
+  const placing = flagsAdmin && placeDiff != null;
+  useEffect(() => {
+    if (flagsAdmin) {
+      setPlaced(loadPlacedCampaignFlags());
+      return;
+    }
+    setPlaced({});
+    setPlaceDiff(null);
+    setHoldMap(null);
+    setDraft([]);
+  }, [flagsAdmin]);
+  const shownFlags = (id: CampaignDifficulty): CampaignPoint[] =>
+    (flagsAdmin && placed[id]) || CAMPAIGN_NODE_POS[id];
   const rememberFlags = (id: CampaignDifficulty, pts: CampaignPoint[]) => {
-    if (pts.length !== CAMPAIGN_NODES) return;
+    if (!flagsAdmin || pts.length !== CAMPAIGN_NODES) return;
     savePlacedCampaignFlags(id, pts);
     setPlaced(loadPlacedCampaignFlags());
+  };
+  const copyFlags = async () => {
+    const layout = {
+      easy: shownFlags("easy"),
+      medium: shownFlags("medium"),
+      hard: shownFlags("hard"),
+    };
+    const text = formatCampaignFlagLayoutTs(layout);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      window.prompt("Скопируй раскладку:", text);
+    }
   };
   const handleBack = () => {
     if (placing) {
@@ -86,9 +120,7 @@ export function CampaignMap({
   const diff = campaign.difficulty;
   const meta = diff ? CAMPAIGN_DIFFICULTY_META[diff] : null;
   const viewDiff = placeDiff ?? holdMap ?? diff ?? "easy";
-  const nodePos = placing
-    ? draft
-    : (placed[viewDiff] ?? CAMPAIGN_NODE_POS[viewDiff]);
+  const nodePos = placing ? draft : shownFlags(viewDiff);
   const mapArt = CAMPAIGN_MAP_ART[viewDiff];
   const showMap = placing || holdMap != null || !needPick;
 
@@ -99,9 +131,11 @@ export function CampaignMap({
   }, [campaign.cleared, nodePos]);
 
   const startPlace = (id: CampaignDifficulty) => {
+    if (!flagsAdmin) return;
     setPlaceDiff(id);
     setHoldMap(null);
-    setDraft(placed[id] ?? loadPlacedCampaignFlags()[id] ?? []);
+    const saved = loadPlacedCampaignFlags()[id];
+    setDraft(saved ?? CAMPAIGN_NODE_POS[id].map((p) => ({ ...p })));
     setPreview(null);
   };
 
@@ -217,27 +251,32 @@ export function CampaignMap({
               },
             )}
           </div>
-          <div className="campaign-place-open">
-            <p className="hint">Флаги на картах можно расставить самому.</p>
-            {(Object.keys(CAMPAIGN_DIFFICULTY_META) as CampaignDifficulty[]).map(
-              (id) => (
-                <button
-                  key={id}
-                  type="button"
-                  className="ghost"
-                  onClick={() => startPlace(id)}
-                >
-                  Расставить флаги: {CAMPAIGN_DIFFICULTY_META[id].title}
-                </button>
-              ),
-            )}
-          </div>
+          {flagsAdmin && (
+            <div className="campaign-place-open">
+              <p className="hint">Админ: флаги тропы испытаний.</p>
+              {(Object.keys(CAMPAIGN_DIFFICULTY_META) as CampaignDifficulty[]).map(
+                (id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className="ghost"
+                    onClick={() => startPlace(id)}
+                  >
+                    Расставить флаги: {CAMPAIGN_DIFFICULTY_META[id].title}
+                  </button>
+                ),
+              )}
+              <button type="button" className="ghost" onClick={() => void copyFlags()}>
+                {copied ? "Скопировано" : "Скопировать координаты"}
+              </button>
+            </div>
+          )}
         </div>
       )}
 
       {showMap && (
         <>
-          {!placing && (
+          {!placing && flagsAdmin && (
             <div className="campaign-place-bar">
               <button
                 type="button"
@@ -245,6 +284,9 @@ export function CampaignMap({
                 onClick={() => startPlace(viewDiff)}
               >
                 Расставить флаги
+              </button>
+              <button type="button" className="ghost" onClick={() => void copyFlags()}>
+                {copied ? "Скопировано" : "Скопировать координаты"}
               </button>
             </div>
           )}
