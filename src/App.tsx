@@ -838,7 +838,7 @@ async function applyServerAdminFlags(
     try {
       for (const k of Object.keys(localStorage)) {
         if (
-          /^(orakul-arena|orakul-dailies|orakul-daily-missions|orakul-campaign|orakul-trail-|orakul-prologue-seen:|orakul_battle_tutorial)/i.test(
+          /^(orakul-arena|orakul-dailies|orakul-daily-missions|orakul-campaign(?!-flags)|orakul-trail-|orakul-prologue-seen:|orakul_battle_tutorial)/i.test(
             k,
           )
         ) {
@@ -860,7 +860,7 @@ async function applyServerAdminFlags(
     try {
       for (const k of Object.keys(localStorage)) {
         if (
-          /^(arcane-duel-|orakul-owned-backup:|orakul-arena|orakul-dailies|orakul-daily-missions|orakul-campaign|orakul_action)/i.test(
+          /^(arcane-duel-|orakul-owned-backup:|orakul-arena|orakul-dailies|orakul-daily-missions|orakul-campaign(?!-flags)|orakul_action)/i.test(
             k,
           )
         ) {

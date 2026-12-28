@@ -57,12 +57,24 @@ export function CampaignMap({
   const canRepick = canRepickCampaignDifficulty(campaign);
   const [placed, setPlaced] = useState(() => loadPlacedCampaignFlags());
   const [placeDiff, setPlaceDiff] = useState<CampaignDifficulty | null>(null);
+  const [holdMap, setHoldMap] = useState<CampaignDifficulty | null>(null);
   const [draft, setDraft] = useState<CampaignPoint[]>([]);
   const placing = placeDiff != null;
+  const rememberFlags = (id: CampaignDifficulty, pts: CampaignPoint[]) => {
+    if (pts.length !== CAMPAIGN_NODES) return;
+    savePlacedCampaignFlags(id, pts);
+    setPlaced(loadPlacedCampaignFlags());
+  };
   const handleBack = () => {
     if (placing) {
+      if (placeDiff) rememberFlags(placeDiff, draft);
       setPlaceDiff(null);
       setDraft([]);
+      if (draft.length === CAMPAIGN_NODES && placeDiff) setHoldMap(placeDiff);
+      return;
+    }
+    if (holdMap) {
+      setHoldMap(null);
       return;
     }
     if (!needPick && canRepick) {
@@ -73,12 +85,12 @@ export function CampaignMap({
   };
   const diff = campaign.difficulty;
   const meta = diff ? CAMPAIGN_DIFFICULTY_META[diff] : null;
-  const viewDiff = placeDiff ?? diff ?? "easy";
+  const viewDiff = placeDiff ?? holdMap ?? diff ?? "easy";
   const nodePos = placing
     ? draft
     : (placed[viewDiff] ?? CAMPAIGN_NODE_POS[viewDiff]);
   const mapArt = CAMPAIGN_MAP_ART[viewDiff];
-  const showMap = placing || !needPick;
+  const showMap = placing || holdMap != null || !needPick;
 
   const oraclePos = useMemo(() => {
     const idx = Math.min(campaign.cleared, CAMPAIGN_NODES - 1);
@@ -88,29 +100,32 @@ export function CampaignMap({
 
   const startPlace = (id: CampaignDifficulty) => {
     setPlaceDiff(id);
-    setDraft([]);
+    setHoldMap(null);
+    setDraft(placed[id] ?? loadPlacedCampaignFlags()[id] ?? []);
     setPreview(null);
   };
 
   const placeFlag = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!placing || draft.length >= CAMPAIGN_NODES) return;
+    if (!placing || !placeDiff || draft.length >= CAMPAIGN_NODES) return;
     const rect = e.currentTarget.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     const x = ((e.clientX - rect.left) / rect.width) * 100;
     const y = ((e.clientY - rect.top) / rect.height) * 100;
-    setDraft((prev) => [
-      ...prev,
-      {
-        x: Math.round(Math.min(100, Math.max(0, x)) * 10) / 10,
-        y: Math.round(Math.min(100, Math.max(0, y)) * 10) / 10,
-      },
-    ]);
+    const point = {
+      x: Math.round(Math.min(100, Math.max(0, x)) * 10) / 10,
+      y: Math.round(Math.min(100, Math.max(0, y)) * 10) / 10,
+    };
+    setDraft((prev) => {
+      const next = [...prev, point];
+      if (next.length === CAMPAIGN_NODES) rememberFlags(placeDiff, next);
+      return next;
+    });
   };
 
   const finishPlace = () => {
     if (!placeDiff || draft.length !== CAMPAIGN_NODES) return;
-    savePlacedCampaignFlags(placeDiff, draft);
-    setPlaced(loadPlacedCampaignFlags());
+    rememberFlags(placeDiff, draft);
+    setHoldMap(placeDiff);
     setPlaceDiff(null);
     setDraft([]);
   };
@@ -174,7 +189,7 @@ export function CampaignMap({
         </p>
       )}
 
-      {needPick && !placing && (
+      {needPick && !placing && holdMap == null && (
         <div className="campaign-diff-pick">
           <h2>Выбери сложность</h2>
           <p className="hint">

@@ -86,7 +86,8 @@ export const CAMPAIGN_MAP_ART: Record<CampaignDifficulty, string> = {
 
 export type CampaignPoint = { x: number; y: number };
 
-const PLACED_FLAGS_KEY = "orakul-campaign-flags-v1";
+const PLACED_FLAGS_KEY = "orakul-map-flags-v1";
+const LEGACY_PLACED_FLAGS_KEY = "orakul-campaign-flags-v1";
 
 function validFlagList(pts: unknown): pts is CampaignPoint[] {
   return (
@@ -106,8 +107,13 @@ export function loadPlacedCampaignFlags(): Partial<
   Record<CampaignDifficulty, CampaignPoint[]>
 > {
   try {
-    const raw = localStorage.getItem(PLACED_FLAGS_KEY);
+    const raw =
+      localStorage.getItem(PLACED_FLAGS_KEY) ||
+      localStorage.getItem(LEGACY_PLACED_FLAGS_KEY);
     if (!raw) return {};
+    if (!localStorage.getItem(PLACED_FLAGS_KEY)) {
+      localStorage.setItem(PLACED_FLAGS_KEY, raw);
+    }
     const parsed = JSON.parse(raw) as Partial<
       Record<CampaignDifficulty, unknown>
     >;
