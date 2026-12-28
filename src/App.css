@@ -6559,9 +6559,54 @@ html.is-hand-dragging .oracle-folio {
 
 @media (min-width: 721px) {
   .campaign-screen {
-    width: min(430px, 100%);
+    width: min(100vw, 100dvh);
     margin-left: auto;
     margin-right: auto;
+  }
+
+  .campaign-diff-pick {
+    margin: 1.1rem 1.4rem 1.2rem;
+    padding: 1.25rem 1.35rem 1.4rem;
+  }
+
+  .campaign-diff-pick h2 {
+    font-size: 1.45rem;
+  }
+
+  .campaign-diff-card {
+    min-height: 11.5rem;
+    padding: 1.05rem 1.05rem 1.15rem;
+  }
+
+  .campaign-diff-card strong {
+    font-size: 1.28rem;
+  }
+
+  .campaign-diff-card span {
+    font-size: 1rem;
+  }
+
+  .campaign-diff-card em {
+    font-size: 0.92rem;
+  }
+
+  .campaign-node {
+    width: 2rem;
+    height: 2rem;
+  }
+
+  .campaign-node-num {
+    font-size: 0.95rem;
+  }
+
+  .campaign-milestones {
+    gap: 0.75rem;
+    padding: 0 1rem;
+  }
+
+  .campaign-mile {
+    padding: 0.7rem 0.6rem;
+    font-size: 0.92rem;
   }
 }
 
