@@ -84,10 +84,62 @@ export const CAMPAIGN_MAP_ART: Record<CampaignDifficulty, string> = {
   hard: "/trails/campaign-hard.jpg",
 };
 
+export type CampaignPoint = { x: number; y: number };
+
+const PLACED_FLAGS_KEY = "orakul-campaign-flags-v1";
+
+function validFlagList(pts: unknown): pts is CampaignPoint[] {
+  return (
+    Array.isArray(pts) &&
+    pts.length === CAMPAIGN_NODES &&
+    pts.every(
+      (p) =>
+        p &&
+        typeof p === "object" &&
+        Number.isFinite((p as CampaignPoint).x) &&
+        Number.isFinite((p as CampaignPoint).y),
+    )
+  );
+}
+
+export function loadPlacedCampaignFlags(): Partial<
+  Record<CampaignDifficulty, CampaignPoint[]>
+> {
+  try {
+    const raw = localStorage.getItem(PLACED_FLAGS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Partial<
+      Record<CampaignDifficulty, unknown>
+    >;
+    const out: Partial<Record<CampaignDifficulty, CampaignPoint[]>> = {};
+    for (const diff of ["easy", "medium", "hard"] as CampaignDifficulty[]) {
+      const pts = parsed[diff];
+      if (validFlagList(pts)) {
+        out[diff] = pts.map((p) => ({ x: p.x, y: p.y }));
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function savePlacedCampaignFlags(
+  diff: CampaignDifficulty,
+  pts: CampaignPoint[],
+): void {
+  const all = loadPlacedCampaignFlags();
+  all[diff] = pts.map((p) => ({
+    x: Math.round(p.x * 10) / 10,
+    y: Math.round(p.y * 10) / 10,
+  }));
+  localStorage.setItem(PLACED_FLAGS_KEY, JSON.stringify(all));
+}
+
 /** Флаги снизу вверх по нарисованной тропе, финиш у сокровища или портала. */
 export const CAMPAIGN_NODE_POS: Record<
   CampaignDifficulty,
-  Array<{ x: number; y: number }>
+  CampaignPoint[]
 > = {
   easy: [
     { x: 48, y: 89 },

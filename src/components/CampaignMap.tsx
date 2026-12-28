@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { getHero, orakulArtUrl } from "../game/heroes";
 import { activeHeroId, playerLevel } from "../game/owned";
 import {
@@ -12,8 +12,11 @@ import {
   canFightNode,
   canRepickCampaignDifficulty,
   isCampaignLockedToday,
+  loadPlacedCampaignFlags,
   nextCampaignNode,
+  savePlacedCampaignFlags,
   type CampaignDifficulty,
+  type CampaignPoint,
   type CampaignState,
 } from "../game/campaign";
 import type { OwnedState } from "../game/types";
@@ -52,7 +55,16 @@ export function CampaignMap({
   // Без сложности бои недоступны — всегда требуем выбор (и после миграции v1).
   const needPick = !campaign.difficulty && !locked;
   const canRepick = canRepickCampaignDifficulty(campaign);
+  const [placed, setPlaced] = useState(() => loadPlacedCampaignFlags());
+  const [placeDiff, setPlaceDiff] = useState<CampaignDifficulty | null>(null);
+  const [draft, setDraft] = useState<CampaignPoint[]>([]);
+  const placing = placeDiff != null;
   const handleBack = () => {
+    if (placing) {
+      setPlaceDiff(null);
+      setDraft([]);
+      return;
+    }
     if (!needPick && canRepick) {
       onRepickDifficulty();
       return;
@@ -61,27 +73,47 @@ export function CampaignMap({
   };
   const diff = campaign.difficulty;
   const meta = diff ? CAMPAIGN_DIFFICULTY_META[diff] : null;
-  const nodePos = CAMPAIGN_NODE_POS[diff ?? "easy"];
-  const mapArt = CAMPAIGN_MAP_ART[diff ?? "easy"];
-  const mapRef = useRef<HTMLDivElement>(null);
-  const [artReady, setArtReady] = useState(0);
+  const viewDiff = placeDiff ?? diff ?? "easy";
+  const nodePos = placing
+    ? draft
+    : (placed[viewDiff] ?? CAMPAIGN_NODE_POS[viewDiff]);
+  const mapArt = CAMPAIGN_MAP_ART[viewDiff];
+  const showMap = placing || !needPick;
 
   const oraclePos = useMemo(() => {
     const idx = Math.min(campaign.cleared, CAMPAIGN_NODES - 1);
-    const pos = nodePos[campaign.cleared === 0 ? 0 : idx]!;
-    return pos;
+    const pos = nodePos[campaign.cleared === 0 ? 0 : idx] ?? nodePos[0];
+    return pos ?? { x: 50, y: 90 };
   }, [campaign.cleared, nodePos]);
 
-  useEffect(() => {
-    const wrap = mapRef.current;
-    if (!wrap || needPick) return;
-    const stage = wrap.querySelector(".campaign-map-stage");
-    if (!(stage instanceof HTMLElement)) return;
-    const focus = nodePos[Math.max(0, (next ?? 1) - 1)] ?? nodePos[0]!;
-    const top =
-      (focus.y / 100) * stage.clientHeight - wrap.clientHeight * 0.62;
-    wrap.scrollTop = Math.max(0, top);
-  }, [needPick, next, nodePos, diff, artReady]);
+  const startPlace = (id: CampaignDifficulty) => {
+    setPlaceDiff(id);
+    setDraft([]);
+    setPreview(null);
+  };
+
+  const placeFlag = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!placing || draft.length >= CAMPAIGN_NODES) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const x = ((e.clientX - rect.left) / rect.width) * 100;
+    const y = ((e.clientY - rect.top) / rect.height) * 100;
+    setDraft((prev) => [
+      ...prev,
+      {
+        x: Math.round(Math.min(100, Math.max(0, x)) * 10) / 10,
+        y: Math.round(Math.min(100, Math.max(0, y)) * 10) / 10,
+      },
+    ]);
+  };
+
+  const finishPlace = () => {
+    if (!placeDiff || draft.length !== CAMPAIGN_NODES) return;
+    savePlacedCampaignFlags(placeDiff, draft);
+    setPlaced(loadPlacedCampaignFlags());
+    setPlaceDiff(null);
+    setDraft([]);
+  };
 
   const previewNode = preview;
 
@@ -96,13 +128,45 @@ export function CampaignMap({
         </span>
       </header>
 
-      {locked && (
+      {placing && (
+        <div className="campaign-place-bar">
+          <p>
+            {CAMPAIGN_DIFFICULTY_META[placeDiff].title}: тапни флаг {Math.min(draft.length + 1, CAMPAIGN_NODES)} из {CAMPAIGN_NODES}, снизу вверх по тропе.
+          </p>
+          <button
+            type="button"
+            className="ghost"
+            disabled={draft.length === 0}
+            onClick={() => setDraft((prev) => prev.slice(0, -1))}
+          >
+            Шаг назад
+          </button>
+          <button
+            type="button"
+            className="ghost"
+            disabled={draft.length === 0}
+            onClick={() => setDraft([])}
+          >
+            Сначала
+          </button>
+          <button
+            type="button"
+            className="primary"
+            disabled={draft.length !== CAMPAIGN_NODES}
+            onClick={finishPlace}
+          >
+            Готово
+          </button>
+        </div>
+      )}
+
+      {locked && !placing && (
         <p className="campaign-lock-banner">
           Попытки кончились — тропа закрыта до завтра. С новым днём забег
           начнётся с начала.
         </p>
       )}
-      {!locked && meta && (
+      {!locked && meta && !placing && (
         <p className="hint" style={{ margin: "0.5rem 1rem" }}>
           {meta.title}: осталось доп. попыток{" "}
           <strong>{campaign.retriesLeft}</strong>. Финиш — пакет осколков ×
@@ -110,7 +174,7 @@ export function CampaignMap({
         </p>
       )}
 
-      {needPick && (
+      {needPick && !placing && (
         <div className="campaign-diff-pick">
           <h2>Выбери сложность</h2>
           <p className="hint">
@@ -138,36 +202,48 @@ export function CampaignMap({
               },
             )}
           </div>
+          <div className="campaign-place-open">
+            <p className="hint">Флаги на картах можно расставить самому.</p>
+            {(Object.keys(CAMPAIGN_DIFFICULTY_META) as CampaignDifficulty[]).map(
+              (id) => (
+                <button
+                  key={id}
+                  type="button"
+                  className="ghost"
+                  onClick={() => startPlace(id)}
+                >
+                  Расставить флаги: {CAMPAIGN_DIFFICULTY_META[id].title}
+                </button>
+              ),
+            )}
+          </div>
         </div>
       )}
 
-      {!needPick && (
+      {showMap && (
         <>
-          <div className="campaign-map-wrap" ref={mapRef}>
-            <div className="campaign-map-stage">
+          {!placing && (
+            <div className="campaign-place-bar">
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => startPlace(viewDiff)}
+              >
+                Расставить флаги
+              </button>
+            </div>
+          )}
+          <div className="campaign-map-wrap">
+            <div
+              className={`campaign-map-stage${placing ? " is-placing" : ""}`}
+              onClick={placeFlag}
+            >
             <img
               className="campaign-map-art"
               src={mapArt}
               alt="Карта испытаний"
               draggable={false}
-              onLoad={() => setArtReady((n) => n + 1)}
             />
-
-            <svg
-              className="campaign-path"
-              viewBox="0 0 100 100"
-              preserveAspectRatio="none"
-              aria-hidden
-            >
-              <polyline
-                fill="none"
-                stroke="rgba(240, 208, 96, 0.45)"
-                strokeWidth="0.9"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                points={nodePos.map((p) => `${p.x},${p.y}`).join(" ")}
-              />
-            </svg>
 
             {nodePos.map((pos, i) => {
               const node = i + 1;
@@ -189,17 +265,22 @@ export function CampaignMap({
                   type="button"
                   className={cls}
                   style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
-                  disabled={!fightable}
+                  disabled={placing || !fightable}
                   title={
-                    cleared
-                      ? `Пройден · ${campaignFoeName(node)}`
-                      : fightable
-                        ? `Бой ${node}: ${campaignFoeName(node)}`
-                        : locked
-                          ? "Закрыто до завтра"
-                          : "Сначала предыдущие бои"
+                    placing
+                      ? `Флаг ${node}`
+                      : cleared
+                        ? `Пройден · ${campaignFoeName(node)}`
+                        : fightable
+                          ? `Бой ${node}: ${campaignFoeName(node)}`
+                          : locked
+                            ? "Закрыто до завтра"
+                            : "Сначала предыдущие бои"
                   }
-                  onClick={() => setPreview(node)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (!placing) setPreview(node);
+                  }}
                 >
                   <span className="campaign-node-num">{node}</span>
                   {cleared && (
@@ -211,6 +292,7 @@ export function CampaignMap({
               );
             })}
 
+            {!placing && nodePos.length > 0 && (
             <div
               className="campaign-oracle"
               style={{ left: `${oraclePos.x}%`, top: `${oraclePos.y}%` }}
@@ -218,9 +300,11 @@ export function CampaignMap({
             >
               <img src={orakulArtUrl(hero)} alt="" draggable={false} />
             </div>
+            )}
             </div>
           </div>
 
+          {!placing && (
           <div className="campaign-milestones">
             {([5, 10, 15] as const).map((m) => {
               const done = campaign.claimed.includes(m);
@@ -257,10 +341,11 @@ export function CampaignMap({
               );
             })}
           </div>
+          )}
         </>
       )}
 
-      {previewNode != null && diff && (
+      {previewNode != null && diff && !placing && (
         <div
           className="overlay campaign-preview-overlay"
           onClick={() => setPreview(null)}

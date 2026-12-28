@@ -6521,6 +6521,8 @@ html.is-hand-dragging .oracle-folio {
 
 /* —— Кампания: тропа испытаний —— */
 .campaign-screen {
+  height: 100vh;
+  height: 100dvh;
   min-height: 100vh;
   min-height: 100dvh;
   width: 100%;
@@ -6528,6 +6530,15 @@ html.is-hand-dragging .oracle-folio {
   flex-direction: column;
   padding: 0 0 0.65rem;
   box-sizing: border-box;
+  overflow: hidden;
+}
+
+@media (min-width: 721px) {
+  .campaign-screen {
+    width: min(430px, 100%);
+    margin-left: auto;
+    margin-right: auto;
+  }
 }
 
 .campaign-screen .page-bar {
@@ -6621,45 +6632,44 @@ html.is-hand-dragging .oracle-folio {
   margin: 0.35rem 0.35rem 0.5rem;
   width: calc(100% - 0.7rem);
   max-width: none;
-  height: min(68vh, calc(100dvh - 11.5rem));
-  min-height: 320px;
+  min-height: 0;
   border-radius: 16px;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
   border: 2px solid color-mix(in srgb, var(--gold, #e8c547) 45%, transparent);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
   background: #12141c;
-  -webkit-overflow-scrolling: touch;
 }
 
 .campaign-map-stage {
   position: relative;
-  width: 100%;
+  width: min(100cqw, calc(100cqh * 720 / 1280));
+  height: min(100cqh, calc(100cqw * 1280 / 720));
+  aspect-ratio: 720 / 1280;
+}
+
+.campaign-map-stage.is-placing {
+  cursor: crosshair;
 }
 
 .campaign-map-art {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
+  object-fit: fill;
   border-radius: 14px;
   user-select: none;
   pointer-events: none;
 }
 
-.campaign-path {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 1;
-}
-
 .campaign-node {
   position: absolute;
   z-index: 3;
-  width: 2.15rem;
-  height: 2.15rem;
+  width: 1.55rem;
+  height: 1.55rem;
   margin: 0;
   padding: 0;
   transform: translate(-50%, -50%);
@@ -6723,6 +6733,14 @@ html.is-hand-dragging .oracle-folio {
   cursor: default;
 }
 
+.campaign-map-stage.is-placing .campaign-node {
+  pointer-events: none;
+}
+
+.campaign-map-stage.is-placing .campaign-node:disabled {
+  opacity: 1;
+}
+
 @keyframes campaign-node-pulse {
   0%,
   100% {
@@ -6733,11 +6751,32 @@ html.is-hand-dragging .oracle-folio {
   }
 }
 
+.campaign-place-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+  padding: 0.15rem 0.55rem 0.35rem;
+  flex: 0 0 auto;
+}
+
+.campaign-place-bar p {
+  margin: 0;
+  flex: 1 1 100%;
+  font-size: 0.86rem;
+}
+
+.campaign-place-open {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.75rem;
+}
+
 .campaign-oracle {
   position: absolute;
   z-index: 4;
-  width: 3.1rem;
-  height: 3.1rem;
+  width: 2.2rem;
+  height: 2.2rem;
   /* Чуть выше узла, но без вылета за верх карты */
   transform: translate(-50%, calc(-100% - 0.2rem));
   border-radius: 50%;
