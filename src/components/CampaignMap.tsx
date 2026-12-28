@@ -25,44 +25,24 @@ import type { OwnedState } from "../game/types";
 import { FloatingBackButton } from "./FloatingBackButton";
 import { GameIcon } from "./GameIcon";
 
-function DiffIcon({ id }: { id: CampaignDifficulty }) {
-  if (id === "easy") {
-    return (
-      <svg className="campaign-diff-icon" viewBox="0 0 64 64" aria-hidden>
-        <circle cx="32" cy="32" r="28" fill="#2a4a28" stroke="#d4b15a" strokeWidth="2.5" />
-        <path
-          d="M32 14c8 8 12 14 12 22a12 12 0 1 1-24 0c0-8 4-14 12-22z"
-          fill="#8fce6a"
-        />
-        <path d="M32 22v22" stroke="#1d3a1c" strokeWidth="2.2" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  if (id === "medium") {
-    return (
-      <svg className="campaign-diff-icon" viewBox="0 0 64 64" aria-hidden>
-        <circle cx="32" cy="32" r="28" fill="#3a2a16" stroke="#d4b15a" strokeWidth="2.5" />
-        <path
-          d="M20 40 L32 16 L44 40 Z"
-          fill="#e0a84a"
-          stroke="#f3d48a"
-          strokeWidth="1.5"
-        />
-        <path d="M24 40h16" stroke="#f3d48a" strokeWidth="2.4" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  return (
-    <svg className="campaign-diff-icon" viewBox="0 0 64 64" aria-hidden>
-      <circle cx="32" cy="32" r="28" fill="#3a1814" stroke="#d4b15a" strokeWidth="2.5" />
-      <path
-        d="M32 14 L38 26 L52 28 L42 38 L45 52 L32 45 L19 52 L22 38 L12 28 L26 26 Z"
-        fill="#e07048"
-        stroke="#f0b090"
-        strokeWidth="1.4"
-      />
-    </svg>
-  );
+/** Хитбоксы табличек на арте 720×1280. */
+const DIFF_HIT: Record<
+  CampaignDifficulty,
+  { left: string; top: string; width: string; height: string }
+> = {
+  easy: { left: "6.4%", top: "24.1%", width: "87.8%", height: "15.6%" },
+  medium: { left: "6.4%", top: "40.8%", width: "87.8%", height: "15.3%" },
+  hard: { left: "6.4%", top: "57.2%", width: "87.8%", height: "16.4%" },
+};
+
+function diffRetryLine(retries: number, shards: number): string {
+  const tries =
+    retries <= 0
+      ? "Без доп. попыток"
+      : retries === 1
+        ? "1 доп. попытка"
+        : `${retries} доп. попытки`;
+  return `${tries} · ${shards} осколков`;
 }
 
 type Props = {
@@ -207,7 +187,10 @@ export function CampaignMap({
   const previewNode = preview;
 
   return (
-    <div className="campaign-screen">
+    <div
+      className={`campaign-screen${needPick && !placing && holdMap == null ? " is-diff-pick" : ""}`}
+    >
+      {needPick && !placing && holdMap == null ? null : (
       <header className="page-bar">
         <span className="page-bar-slot" aria-hidden />
         <h1>Тропа испытаний</h1>
@@ -216,6 +199,7 @@ export function CampaignMap({
           {meta ? ` · ${meta.title}` : ""}
         </span>
       </header>
+      )}
 
       {placing && (
         <div className="campaign-place-bar">
@@ -264,12 +248,13 @@ export function CampaignMap({
       )}
 
       {needPick && !placing && holdMap == null && (
-        <div className="campaign-diff-pick">
-          <h2>Выбери сложность</h2>
-          <p className="campaign-diff-lead">
-            Одна тропа в день, чем больше сложность — тем больше награда!
-          </p>
-          <div className="campaign-diff-grid">
+        <div className="campaign-diff-stage">
+          <div
+            className="campaign-diff-frame"
+            style={{
+              backgroundImage: 'url("/trails/campaign-diff-pick.jpg?v=1")',
+            }}
+          >
             {(Object.keys(CAMPAIGN_DIFFICULTY_META) as CampaignDifficulty[]).map(
               (id) => {
                 const m = CAMPAIGN_DIFFICULTY_META[id];
@@ -277,40 +262,39 @@ export function CampaignMap({
                   <button
                     key={id}
                     type="button"
-                    className={`campaign-diff-card is-${id}`}
+                    className={`campaign-diff-hit is-${id}`}
+                    style={DIFF_HIT[id]}
+                    aria-label={`${m.title}. ${diffRetryLine(m.retries, m.shards)}`}
                     onClick={() => onSelectDifficulty(id)}
                   >
-                    <DiffIcon id={id} />
-                    <strong>{m.title}</strong>
-                    <span>{m.blurb}</span>
-                    <em className="inline-icos">
-                      Финиш: {m.shards} осколков · вехи ×{m.rewardMult}
-                    </em>
+                    <span className="campaign-diff-hit-sub">
+                      {diffRetryLine(m.retries, m.shards)}
+                    </span>
                   </button>
                 );
               },
             )}
+            {flagsAdmin && (
+              <div className="campaign-place-open campaign-diff-admin">
+                <p className="hint">Админ: флаги тропы испытаний.</p>
+                {(Object.keys(CAMPAIGN_DIFFICULTY_META) as CampaignDifficulty[]).map(
+                  (id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      className="ghost"
+                      onClick={() => startPlace(id)}
+                    >
+                      Расставить флаги: {CAMPAIGN_DIFFICULTY_META[id].title}
+                    </button>
+                  ),
+                )}
+                <button type="button" className="ghost" onClick={() => void copyFlags()}>
+                  {copied ? "Скопировано" : "Скопировать координаты"}
+                </button>
+              </div>
+            )}
           </div>
-          {flagsAdmin && (
-            <div className="campaign-place-open">
-              <p className="hint">Админ: флаги тропы испытаний.</p>
-              {(Object.keys(CAMPAIGN_DIFFICULTY_META) as CampaignDifficulty[]).map(
-                (id) => (
-                  <button
-                    key={id}
-                    type="button"
-                    className="ghost"
-                    onClick={() => startPlace(id)}
-                  >
-                    Расставить флаги: {CAMPAIGN_DIFFICULTY_META[id].title}
-                  </button>
-                ),
-              )}
-              <button type="button" className="ghost" onClick={() => void copyFlags()}>
-                {copied ? "Скопировано" : "Скопировать координаты"}
-              </button>
-            </div>
-          )}
         </div>
       )}
 

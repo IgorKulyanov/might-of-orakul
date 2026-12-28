@@ -6655,6 +6655,79 @@ html.is-hand-dragging .oracle-folio {
   font-size: 0.9rem;
 }
 
+.campaign-screen.is-diff-pick {
+  padding: 0;
+  background: #1a120c;
+}
+
+.campaign-screen.is-diff-pick::before {
+  background-image: none;
+  background-color: #1a120c;
+}
+
+.campaign-diff-stage {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+}
+
+.campaign-diff-frame {
+  position: absolute;
+  inset: 0;
+  background-color: #1a120c;
+  background-size: 100% 100%;
+  background-position: center center;
+  background-repeat: no-repeat;
+}
+
+.campaign-diff-hit {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.campaign-diff-hit:focus-visible {
+  outline: 2px solid #e8c547;
+  outline-offset: 1px;
+}
+
+.campaign-diff-hit:active {
+  background: rgba(255, 220, 140, 0.08);
+}
+
+.campaign-diff-hit-sub {
+  position: absolute;
+  left: 7.5%;
+  bottom: 11%;
+  padding: 0.08rem 0.35rem 0.12rem;
+  border-radius: 4px;
+  background: rgba(8, 6, 4, 0.72);
+  color: #efe2c4;
+  font-family: "Yeseva One", var(--display), serif;
+  font-size: clamp(0.62rem, 2.7vw, 0.86rem);
+  line-height: 1.2;
+  text-shadow: 0 1px 2px #000;
+  pointer-events: none;
+}
+
+.campaign-diff-admin {
+  position: absolute;
+  left: 0.6rem;
+  right: 0.6rem;
+  bottom: 0.4rem;
+  z-index: 2;
+  padding: 0.4rem;
+  border-radius: 10px;
+  background: rgba(10, 8, 6, 0.78);
+}
+
 .campaign-diff-pick {
   margin: 0.75rem 1rem 1rem;
   padding: 1rem 1.1rem 1.15rem;
