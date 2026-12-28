@@ -35,16 +35,6 @@ const DIFF_HIT: Record<
   hard: { left: "6.4%", top: "57.2%", width: "87.8%", height: "16.4%" },
 };
 
-function diffRetryLine(retries: number, shards: number): string {
-  const tries =
-    retries <= 0
-      ? "Без доп. попыток"
-      : retries === 1
-        ? "1 доп. попытка"
-        : `${retries} доп. попытки`;
-  return `${tries} · ${shards} осколков`;
-}
-
 type Props = {
   owned: OwnedState;
   campaign: CampaignState;
@@ -264,13 +254,9 @@ export function CampaignMap({
                     type="button"
                     className={`campaign-diff-hit is-${id}`}
                     style={DIFF_HIT[id]}
-                    aria-label={`${m.title}. ${diffRetryLine(m.retries, m.shards)}`}
+                    aria-label={m.title}
                     onClick={() => onSelectDifficulty(id)}
-                  >
-                    <span className="campaign-diff-hit-sub">
-                      {diffRetryLine(m.retries, m.shards)}
-                    </span>
-                  </button>
+                  />
                 );
               },
             )}

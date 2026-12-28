@@ -6702,21 +6702,6 @@ html.is-hand-dragging .oracle-folio {
   background: rgba(255, 220, 140, 0.08);
 }
 
-.campaign-diff-hit-sub {
-  position: absolute;
-  left: 7.5%;
-  bottom: 11%;
-  padding: 0.08rem 0.35rem 0.12rem;
-  border-radius: 4px;
-  background: rgba(8, 6, 4, 0.72);
-  color: #efe2c4;
-  font-family: "Yeseva One", var(--display), serif;
-  font-size: clamp(0.62rem, 2.7vw, 0.86rem);
-  line-height: 1.2;
-  text-shadow: 0 1px 2px #000;
-  pointer-events: none;
-}
-
 .campaign-diff-admin {
   position: absolute;
   left: 0.6rem;
