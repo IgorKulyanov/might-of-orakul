@@ -78,23 +78,69 @@ export function campaignMilestoneReward(
   };
 }
 
-export const CAMPAIGN_NODE_POS: Array<{ x: number; y: number }> = [
-  { x: 10, y: 78 },
-  { x: 22, y: 72 },
-  { x: 36, y: 76 },
-  { x: 50, y: 70 },
-  { x: 64, y: 74 },
-  { x: 76, y: 68 },
-  { x: 68, y: 62 },
-  { x: 54, y: 66 },
-  { x: 40, y: 60 },
-  { x: 58, y: 58 },
-  { x: 72, y: 56 },
-  { x: 84, y: 52 },
-  { x: 78, y: 48 },
-  { x: 66, y: 50 },
-  { x: 74, y: 44 },
-];
+export const CAMPAIGN_MAP_ART: Record<CampaignDifficulty, string> = {
+  easy: "/trails/campaign-easy.jpg",
+  medium: "/trails/campaign-medium.jpg",
+  hard: "/trails/campaign-hard.jpg",
+};
+
+/** Флаги снизу вверх по нарисованной тропе, финиш у сокровища или портала. */
+export const CAMPAIGN_NODE_POS: Record<
+  CampaignDifficulty,
+  Array<{ x: number; y: number }>
+> = {
+  easy: [
+    { x: 48, y: 89 },
+    { x: 54, y: 84 },
+    { x: 59, y: 79 },
+    { x: 56, y: 74 },
+    { x: 50, y: 69 },
+    { x: 45, y: 66 },
+    { x: 44, y: 61 },
+    { x: 56, y: 56 },
+    { x: 64, y: 51 },
+    { x: 58, y: 45 },
+    { x: 52, y: 39 },
+    { x: 46, y: 33 },
+    { x: 58, y: 27 },
+    { x: 62, y: 20 },
+    { x: 60, y: 12 },
+  ],
+  medium: [
+    { x: 51.8, y: 97 },
+    { x: 45.2, y: 89.7 },
+    { x: 53.2, y: 81 },
+    { x: 58.8, y: 72.9 },
+    { x: 64.4, y: 65.7 },
+    { x: 72.4, y: 61.1 },
+    { x: 56, y: 56.2 },
+    { x: 54, y: 49.4 },
+    { x: 37.3, y: 44.8 },
+    { x: 49.5, y: 37.3 },
+    { x: 55.2, y: 32.3 },
+    { x: 48, y: 26.2 },
+    { x: 55, y: 20.6 },
+    { x: 52.5, y: 16.2 },
+    { x: 50, y: 13.2 },
+  ],
+  hard: [
+    { x: 56, y: 97 },
+    { x: 59.7, y: 89.9 },
+    { x: 55.9, y: 82.2 },
+    { x: 44.8, y: 76.1 },
+    { x: 44.2, y: 71.1 },
+    { x: 53.3, y: 66.3 },
+    { x: 62.8, y: 61.4 },
+    { x: 47.9, y: 57.1 },
+    { x: 48.8, y: 49.9 },
+    { x: 62.6, y: 44.9 },
+    { x: 55.3, y: 37.5 },
+    { x: 54.4, y: 31 },
+    { x: 68.2, y: 25.8 },
+    { x: 63.8, y: 18.4 },
+    { x: 57.6, y: 12 },
+  ],
+};
 
 export type CampaignState = {
   cleared: number;

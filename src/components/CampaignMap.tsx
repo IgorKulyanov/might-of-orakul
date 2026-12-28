@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getHero, orakulArtUrl } from "../game/heroes";
 import { activeHeroId, playerLevel } from "../game/owned";
 import {
   CAMPAIGN_DIFFICULTY_META,
+  CAMPAIGN_MAP_ART,
   CAMPAIGN_NODE_POS,
   CAMPAIGN_NODES,
   campaignFoeLevel,
@@ -60,12 +61,27 @@ export function CampaignMap({
   };
   const diff = campaign.difficulty;
   const meta = diff ? CAMPAIGN_DIFFICULTY_META[diff] : null;
+  const nodePos = CAMPAIGN_NODE_POS[diff ?? "easy"];
+  const mapArt = CAMPAIGN_MAP_ART[diff ?? "easy"];
+  const mapRef = useRef<HTMLDivElement>(null);
+  const [artReady, setArtReady] = useState(0);
 
   const oraclePos = useMemo(() => {
     const idx = Math.min(campaign.cleared, CAMPAIGN_NODES - 1);
-    const pos = CAMPAIGN_NODE_POS[campaign.cleared === 0 ? 0 : idx]!;
+    const pos = nodePos[campaign.cleared === 0 ? 0 : idx]!;
     return pos;
-  }, [campaign.cleared]);
+  }, [campaign.cleared, nodePos]);
+
+  useEffect(() => {
+    const wrap = mapRef.current;
+    if (!wrap || needPick) return;
+    const stage = wrap.querySelector(".campaign-map-stage");
+    if (!(stage instanceof HTMLElement)) return;
+    const focus = nodePos[Math.max(0, (next ?? 1) - 1)] ?? nodePos[0]!;
+    const top =
+      (focus.y / 100) * stage.clientHeight - wrap.clientHeight * 0.62;
+    wrap.scrollTop = Math.max(0, top);
+  }, [needPick, next, nodePos, diff, artReady]);
 
   const previewNode = preview;
 
@@ -127,12 +143,14 @@ export function CampaignMap({
 
       {!needPick && (
         <>
-          <div className="campaign-map-wrap">
+          <div className="campaign-map-wrap" ref={mapRef}>
+            <div className="campaign-map-stage">
             <img
               className="campaign-map-art"
-              src="/campaign-map.jpg"
+              src={mapArt}
               alt="Карта испытаний"
               draggable={false}
+              onLoad={() => setArtReady((n) => n + 1)}
             />
 
             <svg
@@ -147,11 +165,11 @@ export function CampaignMap({
                 strokeWidth="0.9"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                points={CAMPAIGN_NODE_POS.map((p) => `${p.x},${p.y}`).join(" ")}
+                points={nodePos.map((p) => `${p.x},${p.y}`).join(" ")}
               />
             </svg>
 
-            {CAMPAIGN_NODE_POS.map((pos, i) => {
+            {nodePos.map((pos, i) => {
               const node = i + 1;
               const cleared = node <= campaign.cleared;
               const current = node === next;
@@ -199,6 +217,7 @@ export function CampaignMap({
               title={hero.name}
             >
               <img src={orakulArtUrl(hero)} alt="" draggable={false} />
+            </div>
             </div>
           </div>
 
