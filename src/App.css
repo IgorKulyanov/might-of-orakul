@@ -264,11 +264,11 @@ button {
 
 /* Экран «Ежедневные миссии»: кадр 9:16 = арт, кнопки в % картинки */
 .splash.is-dailies-menu .splash-stage {
-  background: #1a2230;
+  background: #07090f;
 }
 
 .splash-slide.is-dailies {
-  background: #1a2230;
+  background: #07090f;
 }
 
 .dailies-hub {
@@ -448,6 +448,30 @@ button {
 
 .dailies-hub-back:active {
   transform: translateX(-50%) scale(0.98);
+}
+
+/* ПК: то же квадратное поле, что у главного меню, а не узкая полоска замка */
+@media (min-width: 769px) {
+  .dailies-hub-frame {
+    width: min(100vw, 100dvh);
+    height: min(100dvh, 100vw);
+    max-width: none;
+    max-height: none;
+    aspect-ratio: 1 / 1;
+    background-size: cover;
+    background-position: center 32%;
+  }
+
+  .dailies-hub-plaque,
+  .dailies-hub-trail,
+  .dailies-hub-quests,
+  .dailies-hub-arena {
+    font-size: clamp(18px, 2.15vw, 28px);
+  }
+
+  .dailies-hub-back {
+    font-size: clamp(16px, 1.6vw, 20px);
+  }
 }
 
 /* Панель ручной подгонки надписей */
