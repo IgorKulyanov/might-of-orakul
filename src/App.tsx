@@ -26,6 +26,7 @@ import { MultiMenu } from "./components/MultiMenu";
 import { OnboardingScreen } from "./components/OnboardingScreen";
 import { NameOnboarding } from "./components/NameOnboarding";
 import { PrologueScreen } from "./components/PrologueScreen";
+import { TrailsWelcomeScreen } from "./components/TrailsWelcomeScreen";
 import { SchoolTrailsScreen } from "./components/SchoolTrailsScreen";
 import { HubTutorial } from "./components/HubTutorial";
 import { FactionWarMap } from "./components/FactionWarMap";
@@ -37,8 +38,11 @@ import {
 } from "./game/warApi";
 import {
   clearPrologueSeen,
+  clearTrailsWelcomeSeen,
   hasSeenPrologue,
+  hasSeenTrailsWelcome,
   markPrologueSeen,
+  markTrailsWelcomeSeen,
   playerHasSeenPrologue,
   withPrologueSeen,
 } from "./game/prologue";
@@ -375,6 +379,8 @@ function freshSeekerAfterBackToTrails(user: ApiUser): OwnedState {
   // Две заставки пролога снова с нуля (не выкидывать искателя сразу на карту).
   if (user.login) clearPrologueSeen(user.login);
   if (user.displayName) clearPrologueSeen(user.displayName);
+  if (user.login) clearTrailsWelcomeSeen(user.login);
+  if (user.displayName) clearTrailsWelcomeSeen(user.displayName);
   // Обучение бою — снова на первом бое тропы.
   resetBattleTutorial();
   const next = blankOnboardingOwned();
@@ -992,6 +998,11 @@ export default function App() {
   const [token, setToken] = useState<string | null>(() => getToken());
   const [user, setUser] = useState<ApiUser | null>(() => getCachedUser());
   const [screen, setScreen] = useState<Screen>("menu");
+  const [trailsWelcomeClosed, setTrailsWelcomeClosed] = useState(false);
+
+  useEffect(() => {
+    setTrailsWelcomeClosed(false);
+  }, [user?.login, user?.displayName]);
   const [owned, setOwned] = useState<OwnedState>(() => loadOwned());
   const [campaign, setCampaign] = useState<CampaignState>(() => {
     // Брошенный бой тропы/арены (закрыл вкладку) = поражение на сегодня.
@@ -1837,9 +1848,12 @@ export default function App() {
     if (u.pendingBackToTrails) {
       if (u.login) clearPrologueSeen(u.login);
       if (u.displayName) clearPrologueSeen(u.displayName);
+      if (u.login) clearTrailsWelcomeSeen(u.login);
+      if (u.displayName) clearTrailsWelcomeSeen(u.displayName);
       try {
         for (const k of Object.keys(localStorage)) {
           if (/^orakul-prologue-seen:/i.test(k)) localStorage.removeItem(k);
+          if (/^orakul-trails-welcome-seen:/i.test(k)) localStorage.removeItem(k);
         }
       } catch {
         /* ignore */
@@ -2625,6 +2639,9 @@ export default function App() {
       clearTrailFinale();
       clearTrailIntroSeen();
       clearTrailFinaleSeen();
+      if (user?.login) clearTrailsWelcomeSeen(user.login);
+      if (user?.displayName) clearTrailsWelcomeSeen(user.displayName);
+      setTrailsWelcomeClosed(false);
       persistOwnedPatch(next);
     };
 
@@ -2763,6 +2780,22 @@ export default function App() {
   }
 
   if (screen === "school_trails") {
+    if (
+      seeker &&
+      !trailsWelcomeClosed &&
+      !hasSeenTrailsWelcome(loginKey)
+    ) {
+      return (
+        <TrailsWelcomeScreen
+          onDone={() => {
+            markTrailsWelcomeSeen(loginKey);
+            if (user.login) markTrailsWelcomeSeen(user.login);
+            if (user.displayName) markTrailsWelcomeSeen(user.displayName);
+            setTrailsWelcomeClosed(true);
+          }}
+        />
+      );
+    }
     return (
       <SchoolTrailsScreen
         owned={owned}
@@ -2794,6 +2827,9 @@ export default function App() {
                 clearTrailFinale();
                 clearTrailIntroSeen();
                 clearTrailFinaleSeen();
+                if (user?.login) clearTrailsWelcomeSeen(user.login);
+                if (user?.displayName) clearTrailsWelcomeSeen(user.displayName);
+                setTrailsWelcomeClosed(false);
                 saveOwned(next);
                 setOwned(next);
                 ownedRef.current = next;

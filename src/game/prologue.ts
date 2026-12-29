@@ -72,6 +72,46 @@ export function clearPrologueSeen(login: string): void {
   }
 }
 
+/** Приветствие на тропах школ — один раз после вступительного ролика. */
+export const TRAILS_WELCOME_ART = "/trails/prologue/welcome.jpg?v=1";
+
+function trailsWelcomeKey(login: string): string {
+  return `orakul-trails-welcome-seen:v1:${login.trim().toLowerCase()}`;
+}
+
+export function hasSeenTrailsWelcome(login: string): boolean {
+  if (!login.trim()) return false;
+  const key = trailsWelcomeKey(login);
+  if (seenMemory.has(key)) return true;
+  try {
+    return localStorage.getItem(key) === "1";
+  } catch {
+    return seenMemory.has(key);
+  }
+}
+
+export function markTrailsWelcomeSeen(login: string): void {
+  if (!login.trim()) return;
+  const key = trailsWelcomeKey(login);
+  seenMemory.add(key);
+  try {
+    localStorage.setItem(key, "1");
+  } catch {
+    /* private mode */
+  }
+}
+
+export function clearTrailsWelcomeSeen(login: string): void {
+  if (!login.trim()) return;
+  const key = trailsWelcomeKey(login);
+  seenMemory.delete(key);
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    /* ignore */
+  }
+}
+
 export function withPrologueSeen(owned: OwnedState): OwnedState {
   if (owned.prologueSeen) return owned;
   return { ...owned, prologueSeen: true };

@@ -10667,6 +10667,51 @@ html.is-hand-dragging .oracle-folio {
   background: rgba(8, 10, 14, 0.45);
 }
 
+.trails-welcome-screen {
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.trails-welcome-stage {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background-size: cover;
+  background-position: center 28%;
+  background-color: #0a0c12;
+}
+
+.trails-welcome-veil {
+  background: linear-gradient(
+    180deg,
+    rgba(8, 10, 14, 0.08) 0%,
+    rgba(8, 10, 14, 0.18) 38%,
+    rgba(8, 10, 14, 0.78) 68%,
+    rgba(8, 10, 14, 0.94) 100%
+  ) !important;
+}
+
+.trails-welcome-copy {
+  max-width: 28rem;
+}
+
+.trails-welcome-copy .prologue-title {
+  font-size: clamp(1.25rem, 5.2vw, 1.85rem);
+  margin-bottom: 0.55rem;
+}
+
+.trails-welcome-copy .prologue-body {
+  font-size: clamp(0.82rem, 3.4vw, 1rem);
+  line-height: 1.38;
+  margin-bottom: 0.55rem;
+}
+
+.trails-welcome-luck {
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #f5e6a8;
+}
+
 .trail-intro-stage {
   background-position: center center;
   background-size: cover;
