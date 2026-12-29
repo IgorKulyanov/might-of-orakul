@@ -7252,22 +7252,22 @@ html.is-hand-dragging .oracle-folio {
 
 .arena-track-hit {
   position: absolute;
-  top: 17.85%;
-  height: 6.2%;
+  top: 18.67%;
+  height: 5%;
   box-sizing: border-box;
   border-radius: 3px;
   border: 2px solid transparent;
 }
 
-.arena-track-hit.is-r1 { left: 3.2%; width: 17.4%; }
-.arena-track-hit.is-r2 { left: 22.7%; width: 17.5%; }
-.arena-track-hit.is-r3 { left: 42.2%; width: 17.5%; }
-.arena-track-hit.is-r4 { left: 61.6%; width: 17.5%; }
-.arena-track-hit.is-r5 { left: 80.8%; width: 16.6%; }
+.arena-track-hit.is-r1 { left: 3.33%; width: 16.53%; }
+.arena-track-hit.is-r2 { left: 22.36%; width: 16.81%; }
+.arena-track-hit.is-r3 { left: 41.53%; width: 16.81%; }
+.arena-track-hit.is-r4 { left: 60.83%; width: 16.81%; }
+.arena-track-hit.is-r5 { left: 80.28%; width: 16.67%; }
 
 .arena-track-hit.is-got {
   background: rgba(8, 16, 10, 0.28);
-  box-shadow: inset 0 0 0 1px rgba(110, 200, 140, 0.55);
+  border-color: rgba(120, 220, 150, 0.95);
 }
 
 .arena-track-hit.is-current {
@@ -7282,7 +7282,7 @@ html.is-hand-dragging .oracle-folio {
   width: 82%;
   height: 19.2%;
   overflow: auto;
-  padding: 0.15rem 0.2rem;
+  padding: 0.15rem 0.2rem 0.15rem calc(0.2rem + 4px);
   box-sizing: border-box;
   color: #f3e6c8;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
