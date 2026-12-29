@@ -81,6 +81,7 @@ export function ArenaHub({
                 key={r}
                 className={[
                   "arena-track-hit",
+                  `is-r${r}`,
                   got ? "is-got" : "",
                   current ? "is-current" : "",
                 ]
