@@ -7203,6 +7203,194 @@ html.is-hand-dragging .oracle-folio {
   box-sizing: border-box;
 }
 
+.arena-screen.is-art {
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  padding: 0;
+  background: #120e0a;
+}
+
+.arena-screen.is-art::before {
+  background-image: none;
+  background-color: #120e0a;
+}
+
+.arena-art-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background-color: #120e0a;
+  background-size: 100% 100%;
+  background-position: center center;
+  background-repeat: no-repeat;
+}
+
+.arena-help-hit {
+  position: absolute;
+  left: 85.5%;
+  top: 8.6%;
+  width: 12%;
+  height: 7.2%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.arena-track-hits {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  position: absolute;
+  left: 3.2%;
+  top: 17.6%;
+  width: 93.6%;
+  height: 7.4%;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 1.4%;
+  pointer-events: none;
+}
+
+.arena-track-hit {
+  border-radius: 8px;
+  border: 2px solid transparent;
+}
+
+.arena-track-hit.is-got {
+  background: rgba(8, 16, 10, 0.28);
+  box-shadow: inset 0 0 0 1px rgba(110, 200, 140, 0.55);
+}
+
+.arena-track-hit.is-current {
+  border-color: #f0d060;
+  box-shadow: 0 0 12px rgba(240, 208, 96, 0.7);
+}
+
+.arena-scroll-copy {
+  position: absolute;
+  left: 9%;
+  top: 33.2%;
+  width: 82%;
+  height: 21.5%;
+  overflow: auto;
+  padding: 0.15rem 0.2rem;
+  box-sizing: border-box;
+  color: #f3e6c8;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+
+.arena-scroll-note,
+.arena-scroll-meta,
+.arena-scroll-past {
+  margin: 0 0 0.28rem;
+  font-size: clamp(0.62rem, 2.5vw, 0.8rem);
+  line-height: 1.25;
+}
+
+.arena-scroll-note.is-bad { color: #ffc9d4; }
+.arena-scroll-note.is-good { color: #f5e6a8; }
+
+.arena-scroll-meta {
+  color: #ffe7a8;
+  text-align: center;
+}
+
+.arena-scroll-past strong {
+  color: #ffe9b8;
+}
+
+.arena-scroll-new {
+  margin: 0.15rem 0 0.3rem;
+}
+
+.arena-scroll-new-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+
+.arena-scroll-new strong {
+  font-family: "Viaoda Libre", "Yeseva One", var(--display), serif;
+  font-size: clamp(0.95rem, 4vw, 1.2rem);
+  font-weight: 400;
+  color: #ffe9a8;
+}
+
+.arena-scroll-new em {
+  font-style: normal;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 0.08rem 0.32rem;
+  border-radius: 999px;
+  color: #1a1208;
+  background: #e8c547;
+}
+
+.arena-scroll-new p {
+  margin: 0.15rem 0 0;
+  font-size: clamp(0.68rem, 2.8vw, 0.86rem);
+  line-height: 1.28;
+}
+
+.arena-screen.is-art .arena-later-toggle {
+  color: #f0d060;
+  padding: 0.1rem 0;
+}
+
+.arena-fight-hit {
+  position: absolute;
+  left: 20%;
+  top: 84.6%;
+  width: 60%;
+  height: 8.2%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.arena-fight-hit.is-off {
+  background: rgba(8, 6, 4, 0.35);
+  cursor: not-allowed;
+}
+
+.arena-back-hit {
+  position: absolute;
+  left: 50%;
+  bottom: 1.1%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 0.15rem 0.7rem;
+  border: none;
+  background: transparent;
+  color: #f6e7c2;
+  font-family: "Viaoda Libre", "Yeseva One", var(--display), serif;
+  font-size: 0.92rem;
+  text-shadow: 0 1px 3px #000;
+  cursor: pointer;
+}
+
+.arena-reset-hit {
+  position: absolute;
+  right: 3%;
+  bottom: 1.2%;
+  border: none;
+  background: transparent;
+  color: #e8d7b0;
+  font-size: 0.7rem;
+  text-shadow: 0 1px 2px #000;
+  cursor: pointer;
+}
+
 .arena-screen.is-compact {
   height: 100vh;
   height: 100dvh;
